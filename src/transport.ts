@@ -24,13 +24,19 @@ function token() {
 }
 
 export async function request(path: string, init: RequestInit = {}, scope: 'core' | 'extension' = 'core') {
-  if (!(path.startsWith('/api/') || path === '/graphql')) throw new ApiError('허용되지 않은 요청입니다.', 'INVALID_PATH');
+  const method = (init.method ?? 'GET').toUpperCase();
+  // KMS official HTTP transport standard (ADR 0012): POST /graphql for all business/control operations,
+  // and /api/files for binary upload/download only (no DELETE /api/files/{id} or ad-hoc JSON REST).
+  const allowed = (path === '/graphql' && method === 'POST')
+    || (path === '/api/files' && method === 'POST')
+    || (path.startsWith('/api/files/') && path.length > '/api/files/'.length && (method === 'GET' || method === 'PUT'));
+  if (!allowed) throw new ApiError('허용되지 않은 요청입니다.', 'INVALID_PATH');
   const epoch = legacyAccess.generation;
   const deadline = AbortSignal.timeout(REQUEST_DEADLINE);
   const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
   const headers = new Headers(init.headers);
   headers.set('Accept-Language', 'ko-KR');
-  if (init.method && init.method !== 'GET') headers.set('X-XSRF-TOKEN', await token());
+  if (method !== 'GET') headers.set('X-XSRF-TOKEN', await token());
   if (epoch !== legacyAccess.generation) throw new ApiError('접근 권한이 변경되었습니다.', 'ACCESS_DENIED');
   let response: Response;
   try { response = await fetch(path, { ...init, headers, signal, credentials: 'same-origin', cache: 'no-store' }); }

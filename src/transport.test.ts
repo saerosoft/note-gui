@@ -89,3 +89,32 @@ it('keeps access-loss priority when a pending response body is interrupted after
   await expect(pending).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: '접근 권한이 변경되었습니다.' });
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+it.each([
+  { path: '/api/files/file-1', method: 'DELETE' },
+  { path: '/api/files', method: 'GET' },
+  { path: '/api/files/', method: 'GET' },
+  { path: '/api/notes', method: 'GET' },
+  { path: '/api/notes', method: 'POST' },
+  { path: '/graphql', method: 'GET' },
+  { path: '/health/service', method: 'GET' },
+])('rejects non-standard KMS transport call $method $path before calling fetch', async ({ path, method }) => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  await expect(request(path, { method })).rejects.toMatchObject({ code: 'INVALID_PATH' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  { path: '/graphql', method: 'POST' },
+  { path: '/api/files', method: 'POST' },
+  { path: '/api/files/file-1', method: 'GET' },
+  { path: '/api/files/upload-1', method: 'PUT' },
+])('allows standard ADR 0012 KMS transport call $method $path', async ({ path, method }) => {
+  document.cookie = 'XSRF-TOKEN=test-token';
+  const fetch = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  const response = await request(path, { method });
+  expect(response.status).toBe(200);
+  expect(fetch).toHaveBeenCalledOnce();
+});

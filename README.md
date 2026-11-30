@@ -16,9 +16,10 @@ KMS adoption, data validation and release milestones are outside this project's
 completion criteria.
 See [CONTRACT.md](CONTRACT.md) for exact operations, lifecycle, errors and migration.
 See [OPERATIONS.md](OPERATIONS.md) for contract-led SemVer versions, release
-promotion and qualification. Package identity is declared in `package.json` and
-published as `@saerosoft/note-gui` on GitHub Packages. Consumer adoption remains
-a separate check.
+promotion and qualification. Package identity is declared solely in `package.json`
+and resolved at import time via `package.json` / `pnpm-lock.yaml` from GitHub
+Packages (`@saerosoft/note-gui`); static version/fingerprint documents are
+prohibited. Consumer adoption remains a separate check.
 Hosts choose their own web framework; Vite is an optional development and demo
 harness. Preserve the retained original Docmost stylesheets;
 host-specific layout additions support tabs, panes and embedding rather than
@@ -82,7 +83,8 @@ with `skipLibCheck: false`.
 
 The package is published as `@saerosoft/note-gui` to GitHub Packages npm (`https://npm.pkg.github.com`).
 Configure `@saerosoft:registry=https://npm.pkg.github.com` in the consuming project's `.npmrc`,
-manage the version through standard `package.json` / `pnpm-lock.yaml` dependency resolution,
+manage the version solely through standard `package.json` / `pnpm-lock.yaml` dependency resolution
+(no static release/fingerprint/checksum files are published or required),
 and retain its bundled `dist/` tree, notices, and corresponding-source offer.
 Prior historical releases (such as [0.8.3](https://github.com/saerosoft/note-gui/releases/tag/release/v0.8.3)) remain
 immutable on GitHub Releases and GitHub Packages; release history is recorded in [OPERATIONS.md](OPERATIONS.md).
@@ -165,10 +167,14 @@ isolated example origin. The fixture gate edits, saves, reloads and reopens
 native canvas content at desktop/narrow widths and checks the read-only viewer.
 It neither configures nor qualifies a production Draw.io deployment.
 
-The optional KMS adapter uses the host's same-origin `/graphql` and `/api`
-endpoints. Its consuming project owns the route, server configuration and
-integration checks. Other hosts inject their own API and destinations. Keep the
-matching source distribution available for the delivered library.
+The optional KMS adapter follows the KMS official HTTP transport standard (ADR 0012):
+all business, control, and non-binary operations use same-origin `POST /graphql`;
+binary file transfer uses `POST /api/files` (multipart upload), `PUT /api/files/{uploadId}`
+(direct grant upload when used), and `GET /api/files/{id}` (authorized download),
+with `GET /api/csrf` for browser CSRF cookie bootstrap (`DELETE /api/files/{id}` and
+non-standard JSON REST endpoints are prohibited). Its consuming project owns the route,
+server configuration and integration checks. Other hosts inject their own API and
+destinations. Keep the matching source distribution available for the delivered library.
 
 ## Optional Vite development and demo harness
 

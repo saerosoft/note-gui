@@ -26,7 +26,7 @@ immutable annotated `release/vMAJOR.MINOR.PATCH` tag and is published as
 
 ## Version policy
 
-The current minor contract is 0.10.0 (`version/0.10`, tag `release/v0.10.0`), which adds host-controlled `appearance` (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates to `@saerosoft/note-gui` published on GitHub Packages npm (`https://npm.pkg.github.com`), with bundled runtime dependencies kept in `devDependencies` and only `@tiptap/core` / `@tiptap/pm` declared in `dependencies` for public `JSONContent` type compatibility.
+The current minor contract is the `version/0.10` line (latest qualified patch `0.10.1`, tag `release/v0.10.1`), which adds host-controlled `appearance` (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates to `@saerosoft/note-gui` published on GitHub Packages npm (`https://npm.pkg.github.com`), enforces the KMS official HTTP transport standard (`POST /graphql`, `POST /api/files`, `GET`/`PUT /api/files/{id}`, `GET /api/csrf`; ADR 0012) in the optional `/kms` transport, removes deprecated static release/evidence files (`release.json`, `docs/producer-evidence.json`), keeps bundled runtime dependencies in `devDependencies`, and declares only `@tiptap/core` / `@tiptap/pm` in `dependencies` for public `JSONContent` type compatibility. The prior `0.10.0` release (`release/v0.10.0`, commit `17c86c5667a3583b19f060896971506aa7f223e0`) remains immutable on GitHub Releases and GitHub Packages.
 
 The prior 0.9.x contract line (`version/0.9`, latest qualified patch [release/v0.9.3](https://github.com/saerosoft/note-gui/releases/tag/release/v0.9.3) at `78fe988515293b845afc521849f2f882241c2cbd`, annotated tag object `0f3891b7acdb6c91c8f4b94525cd20ab4015e52a`) remains immutable on GitHub Releases and GitHub Packages.
 
@@ -75,7 +75,14 @@ at that run; it is not a guarantee against future vulnerabilities.
 
 ## Consumer identity
 
-For `0.9.0` and later, consume `@saerosoft/note-gui` through standard npm/pnpm dependency management (`package.json` and `pnpm-lock.yaml`) from GitHub Packages (`https://npm.pkg.github.com`) by configuring `@saerosoft:registry=https://npm.pkg.github.com`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices). No static `release.json` or contract SHA-256 fingerprint files are published or required. Hosts serving static browser assets copy the entire `dist/` tree from the installed package and load its stylesheet before mounting. The default asset base is `/note-gui/`; a different base requires a separately qualified build.
+For `0.9.0` and later, consume `@saerosoft/note-gui` exclusively through standard npm/pnpm dependency management (`package.json` and `pnpm-lock.yaml`) from GitHub Packages (`https://npm.pkg.github.com`) by configuring `@saerosoft:registry=https://npm.pkg.github.com`. Because `@saerosoft/note-gui` is imported as a package, its exact version is completely determined at import time by `package.json` and `pnpm-lock.yaml`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices).
+
+Per KMS ecosystem integration standards (ADR 0012):
+- Do **not** maintain, publish, or require static version, fingerprint, or manual checksum documents (`release.json`, `contract-identity.json`, `client-release.json`, `capabilities/releases.json`, `RELEASE_CHECKSUMS.txt`, `compatibility.json`, `producer-evidence.json`, `qualification.json`, `CONTRACT-SHA256SUMS`, `SHA256SUMS`, `*.lock.json`, `*.tgz.sha256`).
+- Runtime service-to-service compatibility (for network-called HTTP/GraphQL servers only) is governed solely by Spring configuration (`application.yml` + `supplier-compatibility.properties` SemVer ranges + `SupplierVersionRange`), not by package-level static fingerprints.
+- Retained integrity artifacts are strictly standard package lockfiles (`pnpm-lock.yaml`), runtime uploaded-file content SHA-256 (`NoteFile.checksum`), and AGPL corresponding-source archive self-integrity (`LICENSE`, `NOTICE`, `upstream-manifest.json`, `public/source.html`, `dist/source/note-gui-source.zip`, `dist/source/archive.json`, `dependency-notices/*`).
+
+Hosts serving static browser assets copy the entire `dist/` tree from the installed package and load its stylesheet before mounting. The default asset base is `/note-gui/`; a different base requires a separately qualified build.
 
 The prior 0.8.3 reproducible identity (`version/0.8`, tag `release/v0.8.3`, commit `eb6f80843db21ea6878ecde9838ad277e12009b5`) and `knowledge-engine-note-gui-0.8.3.tgz` release archive remain immutable for historical consumers.
 

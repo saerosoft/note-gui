@@ -1,10 +1,15 @@
 # Note GUI host contract
 
-This contract defines the `version/0.10` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`). It adds host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates while preserving full backward compatibility with `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.10` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current patch `0.10.1`). It adds host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates while preserving full backward compatibility with `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
-across minor versions is promised. The public declarations are
+across minor versions is promised. Because `@saerosoft/note-gui` is imported as an
+npm/pnpm package, its version is completely determined at import time by the
+consuming project's `package.json` and `pnpm-lock.yaml`; static version/fingerprint
+or checksum files (`release.json`, `contract-identity.json`, `client-release.json`,
+`RELEASE_CHECKSUMS.txt`, `compatibility.json`, `producer-evidence.json`, etc.) are
+prohibited. The public declarations are
 emitted from `src/index.tsx`, `src/model.ts`, `src/host.ts`, `src/access.ts` and `src/collaboration.ts`.
 The legacy complete API remains supported. KMS integration and version selection
 are accepted separately by the product owner.
@@ -443,6 +448,12 @@ uncertain write outcome. Only documented idempotent operations may replay their
 same key without first resolving that uncertainty.
 
 ## KMS compatibility and migration
+
+The optional `/kms` compatibility adapter follows the **KMS official HTTP transport standard (ADR 0012)**:
+
+- **`POST /graphql`**: the single standard API for all business, control, management, and non-binary operations (notes, revisions, comments, properties, relations, knowledge context, policy/associations, file metadata listings, and any non-binary file lifecycle or deletion mutations).
+- **`POST /api/files`**, **`PUT /api/files/{uploadId}`**, and **`GET /api/files/{id}`**: the only binary file transfer paths (multipart binary upload, direct single-use grant binary upload when used, and authorized binary file download / streaming). `DELETE /api/files/{id}` and ad-hoc JSON REST endpoints are prohibited and rejected by the KMS transport (`INVALID_PATH`).
+- **`GET /api/csrf`**: browser CSRF cookie bootstrap protocol exception.
 
 The complete KMS adapter requires `knowledgeCurrentItems`,
 `KnowledgeNote.authoredBody`, and `bodyOrigin` on notes and revisions. Relation
