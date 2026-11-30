@@ -13,6 +13,8 @@ updates:
     ignore:
       # Excalidraw upgrades require reapplying the version-specific pnpm patch.
       - dependency-name: "@excalidraw/excalidraw"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         patterns: ["*"]
