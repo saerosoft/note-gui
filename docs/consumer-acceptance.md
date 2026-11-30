@@ -6,7 +6,7 @@ Note GUI owns its public API, GUI behavior, optional adapters, package,
 corresponding source, tests and releases. Each consuming project decides how to
 use the library and qualifies its own integration. KMS is one optional consumer;
 its milestones, deployment, Jenkins configuration, business data, model execution
-and dependency-pin changes do not define this project's completion.
+and consumer dependency updates do not define this project's completion.
 
 The [functional specification](functional-specification.md),
 [public contract](../CONTRACT.md) and [release procedures](../OPERATIONS.md)
@@ -23,7 +23,7 @@ plan and grants no permission to change another repository.
 | Note GUI | Package exports, CSS/chunks/fonts/declarations, notices/provenance, matching source and immutable release qualification |
 | Consuming project | Framework, routes, authentication, authorization, canonical persistence/revisions and storage |
 | Consuming project | Knowledge membership, source processing, rule validation/approval, business migrations and product-scale acceptance |
-| Consuming project | Version selection, dependency pins, deployment, CI configuration and its own integration checks |
+| Consuming project | Version selection (`package.json` / `pnpm-lock.yaml`), deployment, CI configuration and its own integration checks |
 
 ## Producer qualification
 
@@ -39,8 +39,7 @@ The qualified 0.8.3 release selects commit
 It passes 3 source checks, 329 unit tests in 34 files, 46 independent browser cases,
 5 actual native Draw.io cases, strict extracted-package checks and additional
 sequence/math compatibility checks. Its dependency audit reports 0 known findings.
-All seven downloaded assets match the checksums. Exact tag identity, commands,
-source and hashes remain in `OPERATIONS.md` and the release qualification assets.
+Historical release notes remain in `OPERATIONS.md` and the immutable GitHub Release.
 Earlier releases and historical consumer observations retain their original limits.
 
 ## Optional integration
@@ -63,10 +62,10 @@ or deployment work does not enter this repository's completion queue.
 
 ## Historical integration records
 
-`producer-evidence.json` preserves dated KMS integration/load observations with
-exact source tuples, failed attempts, qualification limits and cleanup proofs.
-These records are evidence about those runs, not current producer prerequisites.
-No previous consumer acceptance flag establishes whole-library completion.
+Git history preserves earlier dated KMS integration/load observations and
+retired snapshot records. Those historical records are not current producer
+prerequisites, and no previous consumer acceptance flag establishes whole-library
+completion.
 
 The historical [current-knowledge](current-knowledge-acceptance.md),
 [populated-data](populated-data-acceptance.md) and

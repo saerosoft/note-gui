@@ -15,11 +15,10 @@ owns its authentication, backend, routes, deployment and product acceptance.
 KMS adoption, data validation and release milestones are outside this project's
 completion criteria.
 See [CONTRACT.md](CONTRACT.md) for exact operations, lifecycle, errors and migration.
-See [OPERATIONS.md](OPERATIONS.md) for contract-led versions, immutable releases,
-qualification and consumer pins. [Release 0.8.3](https://github.com/saerosoft/note-gui/releases/tag/release/v0.8.3)
-contains the qualified package, corresponding source, evidence and checksums.
-`release.json` declares identity; the published `qualification.json` records the
-exact tested commit and limits. Consumer adoption remains a separate check.
+See [OPERATIONS.md](OPERATIONS.md) for contract-led SemVer versions, release
+promotion and qualification. Package identity is declared in `package.json` and
+published as `@saerosoft/note-gui` on GitHub Packages. Consumer adoption remains
+a separate check.
 Hosts choose their own web framework; Vite is an optional development and demo
 harness. Preserve the retained original Docmost stylesheets;
 host-specific layout additions support tabs, panes and embedding rather than
@@ -83,9 +82,10 @@ with `skipLibCheck: false`.
 
 The package is published as `@saerosoft/note-gui` to GitHub Packages npm (`https://npm.pkg.github.com`).
 Configure `@saerosoft:registry=https://npm.pkg.github.com` in the consuming project's `.npmrc`,
-install an exact pinned version, and retain its bundled `dist/` tree, notices, and corresponding-source offer.
+manage the version through standard `package.json` / `pnpm-lock.yaml` dependency resolution,
+and retain its bundled `dist/` tree, notices, and corresponding-source offer.
 Prior historical releases (such as [0.8.3](https://github.com/saerosoft/note-gui/releases/tag/release/v0.8.3)) remain
-immutable; release identities and digests are recorded in [OPERATIONS.md](OPERATIONS.md).
+immutable on GitHub Releases and GitHub Packages; release history is recorded in [OPERATIONS.md](OPERATIONS.md).
 
 ## Host the public library
 
@@ -253,7 +253,7 @@ distribution at the library asset base and retain the GUI's source link; the
 product supplies its normal API routing. Vite's development server is not a
 production host.
 
-The source archive includes this client, build scripts, tests, package pins,
+The source archive includes this client, build scripts, tests, package manifest,
 lockfile and dependency notices. Environment files, temporary files and
 unrelated applications are excluded. Keep temporary logs and snapshots under
 `.tmp/`. Generated release assets in `public/source/` and `dist/` are ignored.
@@ -271,6 +271,6 @@ required for that delivered work.
 
 The [qualification record](docs/note-gui-acceptance.md) records the completed F01–F10/G01–G11 audit, exact release and retained limitations.
 [The consumer packet](docs/consumer-acceptance.md) explains the library/consumer
-responsibility boundary. Historical integration records and producer evidence
-retain their original limits. Consumer deployment, adoption and business-data
+responsibility boundary. Historical integration records retain their original
+limits. Consumer deployment, adoption and business-data
 checks do not block this independent project's completion.

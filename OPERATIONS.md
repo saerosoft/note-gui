@@ -5,7 +5,7 @@
 Note GUI owns its development, public contract, qualification and releases as
 an independent project. Consuming projects choose their versions and integration
 and qualify their own backend, deployment and product behavior. KMS milestones,
-Jenkins routing, dependency-pin publication and business-data validation are
+Jenkins routing, consumer dependency updates and business-data validation are
 outside this repository's completion criteria. Historical integration evidence
 does not authorize work in a consuming repository.
 
@@ -21,9 +21,8 @@ Qualify the exact clean release-branch result after promotion, not just its deve
 
 `main` holds the latest development. `version/MAJOR.MINOR` holds a qualified
 minor contract and receives only patches that preserve it. Each release has an
-immutable annotated `release/vMAJOR.MINOR.PATCH` tag and matching GitHub assets.
-`release.json` declares the repository, version, branch, tag, public contract
-paths and artifact kind. It declares identity; qualification is separate evidence.
+immutable annotated `release/vMAJOR.MINOR.PATCH` tag and is published as
+`@saerosoft/note-gui` under the SemVer version declared in `package.json`.
 
 ## Version policy
 
@@ -76,7 +75,7 @@ at that run; it is not a guarantee against future vulnerabilities.
 
 ## Consumer identity
 
-For `0.9.0` and later, consume `@saerosoft/note-gui` at an exact pinned version from GitHub Packages (`https://npm.pkg.github.com`) by configuring `@saerosoft:registry=https://npm.pkg.github.com`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, `release.json`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices). Hosts serving static browser assets copy the entire `dist/` tree from the installed package and load its stylesheet before mounting. The default asset base is `/note-gui/`; a different base requires a separately qualified build.
+For `0.9.0` and later, consume `@saerosoft/note-gui` through standard npm/pnpm dependency management (`package.json` and `pnpm-lock.yaml`) from GitHub Packages (`https://npm.pkg.github.com`) by configuring `@saerosoft:registry=https://npm.pkg.github.com`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices). No static `release.json` or contract SHA-256 fingerprint files are published or required. Hosts serving static browser assets copy the entire `dist/` tree from the installed package and load its stylesheet before mounting. The default asset base is `/note-gui/`; a different base requires a separately qualified build.
 
 The prior 0.8.3 reproducible identity (`version/0.8`, tag `release/v0.8.3`, commit `eb6f80843db21ea6878ecde9838ad277e12009b5`) and `knowledge-engine-note-gui-0.8.3.tgz` release archive remain immutable for historical consumers.
 
@@ -94,7 +93,7 @@ host configuration outside published assets. Run `pnpm audit --json` against the
 its result. When changing transitive overrides, verify their actual installed
 graph and the affected conversion/rendering paths.
 
-1. Update the package version, `CONTRACT.md`, release identity and operational
+1. Update the `package.json` version, `CONTRACT.md`, and operational
    references on `main`. Review status, diff and history, then commit intended
    public files. In the release session, promote eligible main-origin commits
    into the receiving version branch; record their source SHAs. Implementation
@@ -115,11 +114,14 @@ graph and the affected conversion/rendering paths.
    public source-archive file with the qualified commit/build, and exercise the
    packed exports from a fresh external consumer. Exclude all KMS/private
    configuration, environment files, temporary files and unrelated applications.
-5. Record selected main SHAs, the final release commit, relative commands,
-   exit codes, test counts, tool versions, contract SHA-256 values and artifact SHA-256 values in
-   `.tmp/release/qualification.json`. Publish that file, the real package,
-   corresponding-source archive, release identity and checksums. SHA-256
-   checksums establish byte identity; they are not cryptographic signatures.
+5. Publish the qualified `@saerosoft/note-gui` package to GitHub Packages npm
+   (`https://npm.pkg.github.com`) and attach the corresponding AGPL source archive
+   (`dist/source/note-gui-source.zip` and `dist/source/archive.json`) to the
+   GitHub release as needed. Do not maintain or publish static `release.json`,
+   `qualification.json`, `CONTRACT-SHA256SUMS`, or manual `SHA256SUMS` fingerprint
+   files; package version identity comes from `package.json` and the SemVer
+   `release/vMAJOR.MINOR.PATCH` tag, while AGPL source-archive integrity remains
+   in `dist/source/archive.json`.
 
 The independent browser gate qualifies this public library and example. Product
 Next.js `/notes/` adoption, backend compatibility and product visual acceptance
@@ -139,10 +141,10 @@ reverse direction, then create the GitHub release with
 `gh release create --verify-tag`. For repositories whose SSH key is read-only,
 use direct HTTPS and the `gh auth git-credential` helper through command-local
 Git options; do not modify global or repository Git configuration or bypass hooks.
-Verify remote peeled refs and downloaded asset checksums after publication.
+Verify remote peeled refs, the published npm package on GitHub Packages, and the AGPL source archive (`dist/source/archive.json`) after publication.
 
 If publication is interrupted, inspect the existing refs and assets before
 resuming. Keep any published identity immutable. A source defect needs a new
 qualified patch within the same contract, or a new minor/major for a changed
-contract. Consumers can return to their prior released tag and exact commit;
-they must retain the corresponding assets and source offer.
+contract. Consumers can revert to a prior published package version through their
+package manager; they must retain the corresponding assets and source offer.

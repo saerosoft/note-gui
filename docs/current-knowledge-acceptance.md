@@ -21,9 +21,9 @@ The [full historical journal](https://github.com/saerosoft/note-gui/blob/3d15c3e
 claims, later provenance limitations and failed attempts. Its earlier scope and
 work instructions are superseded; they do not govern this project.
 
-`producer-evidence.json` retains the bounded controlled populated run, ordinary
-human stale-proposal run, legacy restore and rule-location diagnostics with
-their original limits. Synthetic setup is not a claim of normal business ingress;
+The bounded controlled populated run, ordinary human stale-proposal run, legacy
+restore and rule-location diagnostics remain preserved in Git history with their
+original limits. Synthetic setup is not a claim of normal business ingress;
 location validation is not a claim of independent comparison or rule approval.
 Those qualifications remain attached to the historical evidence.
 

@@ -20,10 +20,9 @@ integration, backend semantics, deployment, data and adoption decision.
 | Dependency compatibility | Actual sequence conversion and mathematical rendering pass, including the final built library |
 | Publication | 7 downloaded assets byte-identical; 6 checksums pass; old 0.8.0/0.8.1/0.8.2 assets preserved |
 
-The release's `qualification.json`, `producer-evidence-0.8.3.tgz` and
-`SHA256SUMS` retain exact commands, tool versions, case results and hashes.
-`producer-evidence.json` records the dated publication proof. No consuming
-repository, dependency pin, service or business data was changed by this repair.
+The historical 0.8.3 GitHub release assets retain the dated publication records
+from that release. No consuming repository, service or business data was changed
+by this repair.
 
 ## Current work status
 
@@ -34,16 +33,16 @@ the completed-work-record disposition below.
 
 The functional specification and contract retain implemented behavior as ongoing
 requirements. `OPERATIONS.md` describes checks for future changes and releases;
-it does not schedule another release. Historical integration journals and dated
-pending/failure flags in `producer-evidence.json` describe their original runs,
-not an active work queue. Licenses, notices and source-provenance records remain
-required distribution material.
+it does not schedule another release. Historical integration journals preserved
+in Git history describe their original runs, not an active work queue. Licenses,
+notices and source-provenance records remain required distribution material.
 
 There is no open implementation, qualification or publication task in this
 project's current scope. Consumer adoption and future upstream updates belong to
 their respective integration and maintenance decisions. Historical limitations
-remain recorded below. Current runtime, public types and dependency pins match
-the qualified release; this documentation review does not claim new test runs.
+remain recorded below. Current runtime, public types and `package.json` /
+`pnpm-lock.yaml` dependency resolutions follow standard package management; this
+documentation review does not claim new test runs.
 
 ## Requirement mapping
 

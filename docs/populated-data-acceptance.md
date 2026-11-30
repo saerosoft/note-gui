@@ -17,10 +17,9 @@ results are not requirements or blockers for this independent library.
 
 The [full historical journal](https://github.com/saerosoft/note-gui/blob/3d15c3e096b4fdb4fec347a01277b0780ac2ce2d/docs/populated-data-acceptance.md) retains the 2026-10-24 applied
 history/rule-link observations and later 2026-11-02 bounded checks. It also records
-the controlled inputs and the unqualified rule-validation/comparison attempts.
-`producer-evidence.json` preserves their exact tuples, counts, byte/role/cleanup
-observations and limitations. No historical controlled fixture is reclassified
-as independently generated business output.
+the controlled inputs and the unqualified rule-validation/comparison attempts
+(with detailed historical run records preserved in Git history). No historical
+controlled fixture is reclassified as independently generated business output.
 
 The historical journal's pending consumer tests and retirement conditions are
 superseded as local work instructions. KMS decides whether any of those checks

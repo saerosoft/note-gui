@@ -16,7 +16,7 @@
     "./style.css": { "types": "./dist/types/style.css.d.ts", "default": "./dist/note-gui.css" },
     "./kms": { "types": "./dist/types/kms.d.ts", "import": "./dist/kms.js" }
   },
-  "files": ["dist", "LICENSE", "NOTICE", "CONTRACT.md", "OPERATIONS.md", "release.json"],
+  "files": ["dist", "LICENSE", "NOTICE", "CONTRACT.md", "OPERATIONS.md"],
   "type": "module",
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@12.21.0",

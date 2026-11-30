@@ -2,11 +2,11 @@
 
 This contract defines the `version/0.10` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`). It adds host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates while preserving full backward compatibility with `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
-0.6 package establish the reusable contract foundation. Release identity and qualification
-follow [OPERATIONS.md](OPERATIONS.md) and `release.json`; no blanket compatibility
+0.6 package establish the reusable contract foundation. Release versioning and qualification
+follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
 across minor versions is promised. The public declarations are
 emitted from `src/index.tsx`, `src/model.ts`, `src/host.ts`, `src/access.ts` and `src/collaboration.ts`.
-The legacy complete API remains supported. KMS integration and its pinned release
+The legacy complete API remains supported. KMS integration and version selection
 are accepted separately by the product owner.
 
 Note GUI is an independent project. This contract defines the library's public
