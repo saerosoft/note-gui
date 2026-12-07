@@ -25,6 +25,7 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 9090",
+    "typecheck": "tsc --noEmit",
     "build": "node scripts/source-offer.mjs && tsc --noEmit && tsc --project tsconfig.library.json && vite build --config vite.library.config.ts && node scripts/library-types.mjs && node scripts/verify-distribution.mjs",
     "test": "vitest run",
     "test:browser": "playwright test",

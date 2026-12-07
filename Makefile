@@ -1,13 +1,16 @@
 PNPM ?= pnpm
 PYTHON ?= python3
 
-.PHONY: bootstrap start-all build test import-check verify
+.PHONY: bootstrap start-all typecheck build test import-check verify-push verify-full verify
 
 bootstrap:
 	@$(PNPM) install --frozen-lockfile
 
 start-all:
 	@$(PNPM) dev
+
+typecheck:
+	@$(PNPM) typecheck
 
 build:
 	@$(PNPM) build
@@ -19,4 +22,9 @@ test:
 import-check: build
 	@$(PNPM) test:package
 
-verify: test import-check
+verify-push: typecheck test
+
+verify-full: test import-check
+	@$(PNPM) test:independent
+
+verify: verify-full

@@ -39,7 +39,7 @@ export default defineConfig({
   },
   build: { sourcemap: true },
   test: {
-    maxWorkers: 2,
+    maxWorkers: Math.max(1, Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10) || 2),
     exclude: [...configDefaults.exclude, 'e2e/**', '.tmp/**'],
     setupFiles: ['./src/test/browserLayout.ts'],
     server: { deps: { inline: [/@excalidraw\//, /roughjs/] } },

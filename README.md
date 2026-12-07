@@ -69,17 +69,20 @@ pnpm test
 pnpm build
 ```
 
-The root Makefile provides `make bootstrap`, `make test`, `make build` and
-`make verify` for this public library. `make test` also checks that temporary
-and environment files stay out of the source archive; set Make's `PYTHON`
-variable to the available Python command when needed. The build generates the
-source offer, checks TypeScript, emits declarations, runs
-`vite.library.config.ts`, copies declaration support files and verifies the
-distribution. Tests remain a separate required step in `make verify`. That gate
-also runs `make import-check`, which builds and runs `pnpm test:package`:
-a fresh consumer resolves the root, KMS and CSS
-package exports from copied distribution files and type-checks public imports
-with `skipLibCheck: false`.
+The root Makefile provides `make bootstrap`, `make typecheck`, `make test`,
+`make build`, `make import-check`, `make verify-push`, `make verify-full` and
+`make verify` (alias of `make verify-full`) for this public library. `make test`
+runs the Python source-offer exclusion check and Vitest unit/component tests
+(capped via `VITEST_MAX_WORKERS`, default `2`); set Make's `PYTHON` variable to
+the available Python command when needed. `make verify-push` is the fast
+push-time gate (`typecheck` + `test`) with no build output or browser launches.
+The build generates the source offer, checks TypeScript, emits declarations,
+runs `vite.library.config.ts`, copies declaration support files and verifies
+the distribution. `make import-check` builds once and runs `pnpm test:package`:
+a fresh consumer resolves the root, KMS and CSS package exports from copied
+distribution files and type-checks public imports with `skipLibCheck: false`.
+`make verify-full` (and `make verify`) runs `make test`, `make import-check`
+and `pnpm test:independent` against that single shared `dist/` build.
 
 The package is published as `@saerosoft/note-gui` to GitHub Packages npm (`https://npm.pkg.github.com`).
 Configure `@saerosoft:registry=https://npm.pkg.github.com` in the consuming project's `.npmrc`,

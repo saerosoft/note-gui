@@ -105,17 +105,23 @@ graph and the affected conversion/rendering paths.
    public files. In the release session, promote eligible main-origin commits
    into the receiving version branch; record their source SHAs. Implementation
    corrections must return to main first and be promoted again.
-2. On that exact clean release-branch result, run `make verify`. This runs the
-   source-offer exclusion tests, all unit/component tests, TypeScript checks, declaration and
-   production builds, distribution verification and `make import-check`. The
-   import check builds the library and runs a fresh package-name consumer with
-   strict declarations (`skipLibCheck: false`) and root/KMS/CSS export resolution.
-3. Run `pnpm test:independent`. Its Chromium scenarios use built assets and
-   real revision-checked browser persistence without KMS or Vite. They include
-   reloads, comments/files, competing Web Locks writers, retained drafts, access
-   revalidation, both named extensions, desktop/narrow layouts and configured
-   diagram retention. Draw.io's remote protocol is an offline fixture; the
-   optional extensions use deterministic fixtures around the real core store.
+2. During development and before pushing, run `make verify-push` for the fast
+   TypeScript + source-offer + unit/component gate without building `dist/` or
+   launching browsers. On the exact clean release-branch result, run
+   `make verify-full` (or its alias `make verify`). This runs the source-offer
+   exclusion tests, all unit/component tests, TypeScript checks, a single shared
+   declaration and production build with distribution verification,
+   `make import-check` (a fresh package-name consumer with `skipLibCheck: false`
+   and root/KMS/CSS export resolution), and `pnpm test:independent` against that
+   same built `dist/`.
+3. The `pnpm test:independent` Chromium suite (included in `make verify-full`,
+   or runnable directly after `make build`) uses built assets and real
+   revision-checked browser persistence without KMS or Vite. Its scenarios
+   include reloads, comments/files, competing Web Locks writers, retained
+   drafts, access revalidation, both named extensions, desktop/narrow layouts
+   and configured diagram retention. Draw.io's remote protocol is an offline
+   fixture; the optional extensions use deterministic fixtures around the real
+   core store.
 4. Pack with `npm pack --ignore-scripts --pack-destination .tmp/release --json`.
    Inspect the actual tarball, compare every shipped distribution file and every
    public source-archive file with the qualified commit/build, and exercise the

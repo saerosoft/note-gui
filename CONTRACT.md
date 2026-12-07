@@ -545,11 +545,13 @@ integration checks. Its adoption workflow is not a library completion condition.
 
 ## Independent persistent example
 
-After `make bootstrap` and `make verify`, run `pnpm example` and open
-`http://127.0.0.1:18139/example/`. `examples/independent.html` imports the built
-module/CSS and supplies only `NoteCoreApi`, a lifecycle and one home destination.
-The static example server serves no KMS API, requires no cookie or database and
-does not run Vite. `pnpm test:independent` owns and stops its own instance.
+After `make bootstrap` and `make build` (or `make verify-full` / `make verify`),
+run `pnpm example` and open `http://127.0.0.1:18139/example/`.
+`examples/independent.html` imports the built module/CSS and supplies only
+`NoteCoreApi`, a lifecycle and one home destination. The static example server
+serves no KMS API, requires no cookie or database and does not run Vite.
+`pnpm test:independent` (also included in `make verify-full`) owns and stops
+its own instance.
 That browser gate also builds a configured Draw.io test bundle under
 `.tmp/drawio-dist` and intercepts its approved HTTPS origin with an offline
 protocol fixture. The normal `dist` remains unconfigured. This checks iframe
