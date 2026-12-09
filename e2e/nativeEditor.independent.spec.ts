@@ -93,7 +93,7 @@ for (const width of [1600, 390]) test(`persists native slash, toolbar, table, li
   await toolbar.getByRole('button', { name: '미디어 삽입', exact: true }).click();
   const choosing = page.waitForEvent('filechooser'); await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click();
   await (await choosing).setFiles({ name: 'native-control.txt', mimeType: 'text/plain', buffer: Buffer.from('Native upload bytes\n') });
-  await expect(body.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
+  await expect(body.getByRole('link', { name: '다운로드', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled(); await page.reload();
   await expect(body.locator('h2')).toHaveText('Native section');
@@ -101,7 +101,7 @@ for (const width of [1600, 390]) test(`persists native slash, toolbar, table, li
   await expect(body.getByRole('link', { name: 'Linked document', exact: true })).toHaveAttribute('href', 'https://example.org/native-evidence');
   await expect(body.locator('pre code')).toHaveText('const nativeValue = 7;');
   await expect(body.locator('table')).toHaveCount(1); await expect(body.locator('th').first()).toHaveText('Header value'); await expect(body.locator('td').first()).toHaveText('Cell value');
-  const downloading = page.waitForEvent('download'); await body.getByRole('link', { name: 'Download', exact: true }).click();
+  const downloading = page.waitForEvent('download'); await body.getByRole('link', { name: '다운로드', exact: true }).click();
   const download = await downloading; expect(download.suggestedFilename()).toBe('native-control.txt');
   expect(await readFile((await download.path())!, 'utf8')).toBe('Native upload bytes\n');
   const saved = await page.evaluate(id => window.noteExample.api.note(id), note.id);

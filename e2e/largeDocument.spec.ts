@@ -41,7 +41,7 @@ test('saves a long structured document and a 20 MiB attachment without truncatio
     await expect(body).toContainText('Browser large-document edit.');
     await body.getByText('large-acceptance.bin', { exact: true }).scrollIntoViewIfNeeded();
     const downloaded = page.waitForEvent('download');
-    await body.getByRole('link', { name: 'Download', exact: true }).click();
+    await body.getByRole('link', { name: '다운로드', exact: true }).click();
     const download = await downloaded;
     mkdirSync('.tmp/acceptance', { recursive: true });
     const path = '.tmp/acceptance/large-attachment-download.bin';

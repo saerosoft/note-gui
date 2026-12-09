@@ -1484,5 +1484,12 @@
   "Loading drawing preview…": "다이어그램 미리보기를 불러오는 중…",
   "Empty drawing.": "빈 다이어그램입니다.",
   "Excalidraw drawing preview": "Excalidraw 다이어그램 미리보기",
-  "External media is not loaded in drawing previews.": "외부 주소의 미디어는 다이어그램 미리보기에서 불러오지 않습니다."
+  "External media is not loaded in drawing previews.": "외부 주소의 미디어는 다이어그램 미리보기에서 불러오지 않습니다.",
+  "To-do list": "할 일 목록",
+  "Bullet list": "글머리 표",
+  "Numbered list": "문단 번호",
+  "Skip to main content": "본문으로 건너뛰기",
+  "Download": "다운로드",
+  "Code language": "코드 언어",
+  "You have unsaved changes that will be lost.": "저장하지 않은 변경 사항이 손실됩니다."
 }

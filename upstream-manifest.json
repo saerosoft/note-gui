@@ -206,7 +206,8 @@
       "destination": "src/vendor/docmost/client/locales/ko-KR.json",
       "upstreamSha256": "5f0326e190fd30aab6b6cb436d814fcae50e9ed45279d6ed3e00a36a7bb13a9f",
       "changes": [
-        "Translate drawing preview and read-only viewing states"
+        "Translate drawing preview and read-only viewing states",
+        "Add missing Korean translations for slash-menu items, skip link, and mounted-editor controls"
       ]
     },
     {
