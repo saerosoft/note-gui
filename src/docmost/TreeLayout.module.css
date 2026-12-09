@@ -7,18 +7,15 @@
 .statusText { margin: 2px 8px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .createForm { margin: 4px 2px; padding: 10px; border-radius: 6px; background-color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7)); border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)); }
 .treeContainer { flex: 1; min-height: 12rem; }
-.treeRow { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: 32px; }
-.selection { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 2; flex-shrink: 0; opacity: 0; transition: opacity 120ms ease; }
+.treeRow { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; height: 32px; gap: 4px; }
+.treeRow > :first-child { flex: 1; min-width: 0; }
+.selection { display: inline-flex; align-items: center; flex-shrink: 0; margin-right: 4px; opacity: 0; transition: opacity 120ms ease; }
 .treeRow:hover .selection,
 .treeRow:focus-within .selection,
 .treeRow .selection[data-checked="true"],
 .navigation:has(.selection[data-checked="true"]) .selection { opacity: 1; }
-.treeRow:hover > :first-child,
-.treeRow:focus-within > :first-child,
-.navigation:has(.selection[data-checked="true"]) .treeRow > :first-child { padding-right: 28px; }
 @media (pointer: coarse) {
   .treeRow .selection { opacity: 0.7; }
-  .treeRow > :first-child { padding-right: 28px; }
 }
 .pagination { display: inline-flex; flex-shrink: 0; margin-left: 2px; }
 .pagerRow { padding: 6px 4px 2px; border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); }
