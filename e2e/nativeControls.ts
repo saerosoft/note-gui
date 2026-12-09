@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 export function noteWorkspace(page: Page) { return page.locator('[data-note-gui-host], #root'); }
 
 export async function openToolbar(page: Page) {
-  if (await page.getByRole('toolbar', { name: 'Editor toolbar', exact: true }).isVisible()) return;
+  if (await page.getByRole('toolbar', { name: '편집기 도구 모음', exact: true }).isVisible()) return;
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await page.getByRole('menuitem', { name: '서식 도구 모음 표시', exact: true }).click();
 }

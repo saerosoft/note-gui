@@ -71,7 +71,7 @@ for (const width of [1600, 390]) test(`persists native slash, toolbar, table, li
   await page.getByRole('option', { name: /제목 2/ }).click();
   await body.pressSequentially('Native section'); await body.press('Enter');
   await openToolbar(page);
-  const toolbar = page.getByRole('toolbar', { name: 'Editor toolbar', exact: true });
+  const toolbar = page.getByRole('toolbar', { name: '편집기 도구 모음', exact: true });
   await toolbar.getByRole('button', { name: '굵게', exact: true }).click();
   await body.pressSequentially('Toolbar bold text');
   await toolbar.getByRole('button', { name: '굵게', exact: true }).click();

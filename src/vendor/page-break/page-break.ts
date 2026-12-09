@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { docmostI18n } from "@knowledge/docmost/i18n";
 
 export interface PageBreakOptions {
   HTMLAttributes: Record<string, any>;
@@ -39,7 +40,7 @@ export const PageBreak = Node.create<PageBreakOptions>({
     return [
       "div",
       mergeAttributes(
-        { "data-type": this.name, class: "page-break" },
+        { "data-type": this.name, class: "page-break", "data-label": docmostI18n.t("Page break") },
         this.options.HTMLAttributes,
         HTMLAttributes,
       ),

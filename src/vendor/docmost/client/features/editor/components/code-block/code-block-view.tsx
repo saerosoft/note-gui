@@ -31,7 +31,7 @@ export default function CodeBlockView(props: NodeViewProps) {
         className={classes.menuGroup}
       >
         <Select
-          placeholder="auto"
+          placeholder={t("auto")}
           aria-label={t("Code language")}
           checkIconPosition="right"
           data={[...new Set([...codeLanguages, ...(language ? [String(language)] : [])])].sort()}

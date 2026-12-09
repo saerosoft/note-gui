@@ -29,14 +29,17 @@
       "source": "packages/editor-ext/src/lib/page-break/page-break.ts",
       "destination": "src/vendor/page-break/page-break.ts",
       "upstreamSha256": "96a240440c90c6b3e14690cc3f54dbc80747866d5da5fd736581795e8a25e2b4",
-      "changes": []
+      "changes": [
+        "Sets the localized data-label attribute from docmostI18n without altering the pageBreak schema."
+      ]
     },
     {
       "source": "apps/client/src/features/editor/components/fixed-toolbar/fixed-toolbar.tsx",
       "destination": "src/vendor/docmost/client/features/editor/components/fixed-toolbar/fixed-toolbar.tsx",
       "upstreamSha256": "095c1e8cd573dd7260cb657532b04a83238c15c33c6b74b73f8c12c9c80e1334",
       "changes": [
-        "Uses the pane editor atom and scoped link, upload and diagram controls; keeps the core toolbar layout inside the pane."
+        "Uses the pane editor atom and scoped link, upload and diagram controls; keeps the core toolbar layout inside the pane.",
+        "Translates the fixed toolbar container aria-label through useTranslation()."
       ]
     },
     {
@@ -133,7 +136,9 @@
       "source": "apps/client/src/features/editor/styles/page-break.css",
       "destination": "src/vendor/docmost/client/features/editor/styles/page-break.css",
       "upstreamSha256": "d7bae40569e59efbfa57300a79fcc34d0f6faba512166c9f102ce9879b700f77",
-      "changes": []
+      "changes": [
+        "Renders the localized pseudo-element label via attr(data-label)."
+      ]
     },
     {
       "source": "apps/client/src/features/editor/full-editor.tsx",
@@ -176,7 +181,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/slash-menu/command-list.tsx",
       "upstreamSha256": "d84b6358472d316ec0e16d90c4b7b71cde35c406489ab55f06791a13fe3da8c7",
       "changes": [
-        "Retains grouped core command presentation and keyboard navigation scoped to the current editor; uses unique option IDs."
+        "Retains grouped core command presentation and keyboard navigation scoped to the current editor; uses unique option IDs.",
+        "Translates slash-menu group aria-label and visible category header via t()."
       ]
     },
     {
@@ -207,7 +213,8 @@
       "upstreamSha256": "5f0326e190fd30aab6b6cb436d814fcae50e9ed45279d6ed3e00a36a7bb13a9f",
       "changes": [
         "Translate drawing preview and read-only viewing states",
-        "Add missing Korean translations for slash-menu items, skip link, and mounted-editor controls"
+        "Add missing Korean translations for slash-menu items, skip link, and mounted-editor controls",
+        "Add Korean translations for slash-menu category, editor toolbar label, code-block auto placeholder, and untitled attachment fallback"
       ]
     },
     {
@@ -289,7 +296,9 @@
       "source": "apps/client/src/features/page/tree/styles/tree.module.css",
       "destination": "src/vendor/docmost/client/features/page/tree/styles/tree.module.css",
       "upstreamSha256": "20701b9c37e6c805628cefeb0e355559ba73762de6ce82cd14bb3624582b32b6",
-      "changes": []
+      "changes": [
+        "Keeps .actions directly clickable without pointer-events: none and reveals row actions at 0.7 opacity on coarse pointers."
+      ]
     },
     {
       "source": "apps/client/src/features/comment/components/comment-list-with-tabs.tsx",
@@ -551,7 +560,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/code-block/code-block-view.tsx",
       "upstreamSha256": "c6b9745503851d720504a8a272f99d11ac5909d01414df2835381cb2ccc5848e",
       "changes": [
-        "Keeps core language selection, syntax-highlighted code content and copy controls using local lowlight languages and current edit permission; removes unsupported Mermaid code attributes."
+        "Keeps core language selection, syntax-highlighted code content and copy controls using local lowlight languages and current edit permission; removes unsupported Mermaid code attributes.",
+        "Translates the code language placeholder via t(\"auto\") while keeping stored language values unchanged."
       ]
     },
     {
@@ -559,7 +569,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/attachment/attachment-view.tsx",
       "upstreamSha256": "ddce9f399bc72daad8fe1fdfc306422a23389c96a40f3d5acdd3889d2b1cd500",
       "changes": [
-        "Keeps the core file card and download controls using lazy authorized attachment blobs and object-URL cleanup; removes raw upstream storage URLs and unsupported previews."
+        "Keeps the core file card and download controls using lazy authorized attachment blobs and object-URL cleanup; removes raw upstream storage URLs and unsupported previews.",
+        "Translates the untitled attachment fallback label via t(\"attachment\")."
       ]
     },
     {

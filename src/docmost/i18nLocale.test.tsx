@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
+import { useEffect } from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MantineProvider } from '@mantine/core';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Editor } from '@tiptap/react';
+import { useAtomValue } from 'jotai';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '../api';
 import { SkipToMain } from '../vendor/docmost/client/components/ui/skip-to-main';
+import { pageEditorAtom } from '../vendor/docmost/client/features/editor/atoms/editor-atoms';
 import CommandList from '../vendor/docmost/client/features/editor/components/slash-menu/command-list';
 import { getSuggestionItems } from '../vendor/docmost/client/features/editor/components/slash-menu/menu-items';
+import { FullEditor } from '../vendor/docmost/client/features/editor/full-editor';
+import { DocmostPaneProvider } from './DocmostPaneProvider';
 import { docmostI18n } from './i18n';
 
 function collectTsFiles(dir: string): string[] {
@@ -36,6 +42,14 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
     configurable: true,
     value: vi.fn(),
+  });
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(),
   });
   vi.stubGlobal(
     'ResizeObserver',
@@ -98,6 +112,8 @@ it('renders translated Korean titles, descriptions, and live status in CommandLi
   );
 
   const listbox = screen.getByRole('listbox', { name: '슬래시 명령어' });
+  const basicGroup = within(listbox).getByRole('group', { name: '기본' });
+  expect(basicGroup).toBeTruthy();
   const options = within(listbox).getAllByRole('option');
   expect(options).toHaveLength(flatItems.length);
 
@@ -111,6 +127,8 @@ it('renders translated Korean titles, descriptions, and live status in CommandLi
   });
 
   const listboxText = listbox.textContent ?? '';
+  expect(listboxText).toContain('기본');
+  expect(listboxText).not.toMatch(/\bbasic\b/i);
   for (const item of flatItems) {
     expect(listboxText).not.toContain(item.title);
   }
@@ -184,17 +202,26 @@ it('resolves all literal and dynamic vendor editor translation keys in ko-KR', (
   }
 
   const dynamicKeys = [
-    // BubbleMenu
-    'Bold',
-    'Italic',
-    'Underline',
-    'Strike',
-    'Code',
-    // ExcalidrawView
-    'Edit drawing',
-    'View drawing',
-    'Double-click to edit Excalidraw diagram',
-    'Double-click to view Excalidraw diagram',
+    ...new Set([
+      // BubbleMenu
+      'Bold',
+      'Italic',
+      'Underline',
+      'Strike',
+      'Code',
+      // ExcalidrawView
+      'Edit drawing',
+      'View drawing',
+      'Double-click to edit Excalidraw diagram',
+      'Double-click to view Excalidraw diagram',
+      // Slash menu categories, toolbar, code block, attachment, page break (R16-02)
+      ...Object.keys(getSuggestionItems({ query: '' })),
+      'basic',
+      'Editor toolbar',
+      'auto',
+      'attachment',
+      'Page break',
+    ]),
   ];
   for (const key of dynamicKeys) {
     expect(docmostI18n.exists(key, { lng: 'ko-KR' }), `Missing dynamic ko-KR key "${key}"`).toBe(
@@ -204,4 +231,94 @@ it('resolves all literal and dynamic vendor editor translation keys in ko-KR', (
     expect(translated.trim().length).toBeGreaterThan(0);
     expect(translated).toMatch(/[\uAC00-\uD7A3]/);
   }
+});
+
+it('renders Korean labels for mounted FullEditor toolbar, code block placeholder, page break, and untitled attachment while preserving stored values', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+
+  let capturedEditor: Editor | null = null;
+  function CaptureEditor() {
+    const editor = useAtomValue(pageEditorAtom);
+    useEffect(() => {
+      capturedEditor = editor;
+    }, [editor]);
+    return null;
+  }
+
+  const onChange = vi.fn();
+  render(
+    <I18nextProvider i18n={docmostI18n}>
+      <MantineProvider env="test">
+        <DocmostPaneProvider>
+          <section className="pane">
+            <FullEditor
+              showToolbar
+              api={api}
+              pageId="i18n-mounted-editor"
+              title="테스트 노트"
+              content={{
+                type: 'doc',
+                content: [
+                  {
+                    type: 'codeBlock',
+                    attrs: { language: null },
+                    content: [{ type: 'text', text: 'const x = 1;' }],
+                  },
+                  { type: 'pageBreak' },
+                  { type: 'attachment', attrs: { fileId: 'att-1', title: '', alt: '' } },
+                ],
+              }}
+              editable
+              onTitleChange={vi.fn()}
+              onChange={onChange}
+              onInvalid={vi.fn()}
+            />
+            <CaptureEditor />
+          </section>
+        </DocmostPaneProvider>
+      </MantineProvider>
+    </I18nextProvider>,
+  );
+
+  await waitFor(() => expect(capturedEditor).not.toBeNull());
+
+  expect(screen.getByRole('toolbar', { name: '편집기 도구 모음' })).toBeTruthy();
+  expect(screen.queryByRole('toolbar', { name: 'Editor toolbar' })).toBeNull();
+
+  const languageSelect = screen.getByRole('combobox', { name: '코드 언어' });
+  expect(languageSelect.getAttribute('placeholder')).toBe('자동');
+  expect(languageSelect.getAttribute('placeholder')).not.toBe('auto');
+
+  const initialCodeBlock = capturedEditor!
+    .getJSON()
+    .content?.find((node) => node.type === 'codeBlock');
+  expect(initialCodeBlock?.attrs?.language).toBeNull();
+
+  fireEvent.click(languageSelect);
+  const tsOption = await screen.findByRole('option', { name: 'typescript' });
+  await act(async () => {
+    fireEvent.click(tsOption);
+  });
+
+  await waitFor(() => {
+    const updatedCodeBlock = capturedEditor!
+      .getJSON()
+      .content?.find((node) => node.type === 'codeBlock');
+    expect(updatedCodeBlock?.attrs?.language).toBe('typescript');
+  });
+  expect(document.querySelector('pre code')?.className).toContain('language-typescript');
+
+  const pageBreakEl = document.querySelector('.ProseMirror [data-type="pageBreak"]');
+  expect(pageBreakEl).not.toBeNull();
+  expect(pageBreakEl?.getAttribute('data-label')).toBe('페이지 나누기');
+
+  expect(screen.getByText('첨부파일')).toBeTruthy();
+  expect(screen.queryByText('attachment')).toBeNull();
 });

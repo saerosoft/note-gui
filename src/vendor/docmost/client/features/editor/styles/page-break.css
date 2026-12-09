@@ -17,7 +17,7 @@
 }
 
 .ProseMirror .page-break::after {
-  content: "Page break";
+  content: attr(data-label);
   position: absolute;
   top: 50%;
   left: 50%;

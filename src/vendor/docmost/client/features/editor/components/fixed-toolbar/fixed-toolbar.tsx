@@ -11,10 +11,12 @@ import { HistoryGroup } from "./groups/history-group";
 import { DiagramGroup } from "@knowledge/docmost/DiagramGroup";
 import classes from "./fixed-toolbar.module.css";
 import { LinkSelector } from "../bubble-menu/link-selector";
+import { useTranslation } from "react-i18next";
 
 export function FixedToolbar() {
+  const { t } = useTranslation();
   const editor = useAtomValue(pageEditorAtom);
-  return <div className={classes.fixedToolbar} style={{ position: "sticky", top: 0, insetInlineStart: "auto", insetInlineEnd: "auto" }} data-fixed-toolbar="true" role="toolbar" aria-label="Editor toolbar" onMouseDown={event => event.preventDefault()}>
+  return <div className={classes.fixedToolbar} style={{ position: "sticky", top: 0, insetInlineStart: "auto", insetInlineEnd: "auto" }} data-fixed-toolbar="true" role="toolbar" aria-label={t("Editor toolbar")} onMouseDown={event => event.preventDefault()}>
     {editor && <ToolbarContent editor={editor}/>}
   </div>;
 }

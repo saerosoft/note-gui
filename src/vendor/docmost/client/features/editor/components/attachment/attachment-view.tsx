@@ -8,7 +8,7 @@ import { Button } from "@mantine/core";
 export default function AttachmentView(props: NodeViewProps) {
   const { t } = useTranslation();
   const { node } = props;
-  const name = String(node.attrs.title || "attachment");
+  const name = String(node.attrs.title || t("attachment"));
   const file = useAuthorizedFile(node.attrs.fileId ? String(node.attrs.fileId) : null);
   const url = file.url;
 
