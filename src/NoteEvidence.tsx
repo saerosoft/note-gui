@@ -1,21 +1,23 @@
+import { useTranslation } from 'react-i18next';
 import type { NoteAccumulation } from './model';
 import { HostLink } from './hostRuntime';
 import { useNoteDateTime } from './dateTime';
 
 
 export function NoteEvidence({ evidence, evidenceCount }: Pick<NoteAccumulation, 'evidence' | 'evidenceCount'>) {
+  const { t } = useTranslation();
   const date = useNoteDateTime();
   return <>
-    {evidence.map(item => <section key={item.id} className="note-evidence" data-visibility={item.visibility} aria-label={`${item.title} 근거`}>
+    {evidence.map(item => <section key={item.id} className="note-evidence" data-visibility={item.visibility} aria-label={t('{{title}} evidence', { title: item.title })}>
       <div className="evidence-heading">
          <HostLink destination={{ kind: 'source', spaceId: item.spaceId, revisionId: item.revisionId }}>{item.title}</HostLink>
-        {item.visibility !== 'SPACE' && <span className="visibility-label">{item.visibility === 'PRIVATE' ? '본인만' : '관리자 전용'}</span>}
+        {item.visibility !== 'SPACE' && <span className="visibility-label">{item.visibility === 'PRIVATE' ? t('Only me') : t('Admins only')}</span>}
       </div>
       <blockquote>{item.quote}</blockquote>
-      {item.quoteTruncated && <p className="context-muted">원문 일부입니다. 전체 내용은 원본에서 확인해 주세요.</p>}
+      {item.quoteTruncated && <p className="context-muted">{t('This is part of the original text. Check the full content in the source.')}</p>}
       <p className="context-muted">{item.locator}</p>
-      <p className="context-muted">{item.occurredAt ? `원본 발생 ${date(item.occurredAt)}` : '원본 발생 시점 미상'} · {item.effectiveAt ? `효력 시점 ${date(item.effectiveAt)}` : '효력 시점 미상'}</p>
+      <p className="context-muted">{item.occurredAt ? t('Occurred {{date}}', { date: date(item.occurredAt) }) : t('Occurrence time unknown')} · {item.effectiveAt ? t('Effective {{date}}', { date: date(item.effectiveAt) }) : t('Effective time unknown')}</p>
     </section>)}
-    {evidenceCount > evidence.length && <p className="context-muted">열람 가능한 근거 {evidence.length}개를 표시했습니다. 전체 반영 기록에서 나머지 근거를 확인해 주세요.</p>}
+    {evidenceCount > evidence.length && <p className="context-muted">{t('Showing {{shown}} viewable evidence items. Check the full application record for the rest.', { shown: evidence.length })}</p>}
   </>;
 }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import './docmost/i18n';
 import type { NoteAccumulationChange as Change, NoteKnowledgeContextApi } from './model';
 
 export function NoteAccumulationChange({ api, id }: { api: NoteKnowledgeContextApi; id: string }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState<Change>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -12,21 +15,21 @@ export function NoteAccumulationChange({ api, id }: { api: NoteKnowledgeContextA
       .catch(failure => { if (alive) setError((failure as Error).message); });
     return () => { alive = false; };
   }, [api, id, attempt]);
-  if (error) return <div role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>변경 내역 다시 읽기</button></div>;
-  if (!value) return <p role="status">변경 내역을 읽는 중…</p>;
-  return <section className="accumulation-comparison" aria-label="변경 전후와 반영 기준">
-    <h4>변경 전</h4>
-    {value.before ? <><p>버전 {value.before.revision} · {value.before.title}</p><pre>{value.before.body}</pre></> : <p>노트 생성 전입니다.</p>}
-    <h4>반영한 제안 내용</h4><pre>{value.operationBody}</pre>
-    <h4>변경 후</h4>
-    {value.after ? <><p>버전 {value.after.revision} · {value.after.title}</p><pre>{value.after.body}</pre></> : <p>현재 열람할 수 있는 버전이 없습니다.</p>}
-    <h4>이 변경에 적용한 기준</h4>
+  if (error) return <div role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('Reload change details')}</button></div>;
+  if (!value) return <p role="status">{t('Reading the change details…')}</p>;
+  return <section className="accumulation-comparison" aria-label={t('Before and after with applied criteria')}>
+    <h4>{t('Before change')}</h4>
+    {value.before ? <><p>{t('Version {{revision}}', { revision: value.before.revision })} · {value.before.title}</p><pre>{value.before.body}</pre></> : <p>{t('Before the note was created.')}</p>}
+    <h4>{t('Applied proposal content')}</h4><pre>{value.operationBody}</pre>
+    <h4>{t('After change')}</h4>
+    {value.after ? <><p>{t('Version {{revision}}', { revision: value.after.revision })} · {value.after.title}</p><pre>{value.after.body}</pre></> : <p>{t('No version is currently viewable.')}</p>}
+    <h4>{t('Criteria applied to this change')}</h4>
     <ul>
-      <li>{value.preserveHumanFields ? '사람 편집 보존' : '사람 편집 변경 제안 포함'}</li>
-      <li>{value.requireEvidence ? '근거 필수' : '근거 필수 조건 없음'}</li>
-      <li>{value.excludePrivateExamples ? '개인 예시 제외' : '현재 권한에서 허용된 예시 사용'}</li>
+      <li>{value.preserveHumanFields ? t('Human edits preserved') : t('Includes proposals that change human edits')}</li>
+      <li>{value.requireEvidence ? t('Evidence required') : t('No evidence requirement')}</li>
+      <li>{value.excludePrivateExamples ? t('Private examples excluded') : t('Uses examples allowed by current permissions')}</li>
     </ul>
-    <p>반영 정책: {value.reviewPolicy === 'REVIEW' ? '검토 후 반영' : value.reviewPolicy === 'SAFE_AUTO_KNOWLEDGE' ? '안전한 지식 변경만 자동 반영' : value.reviewPolicy}</p>
-    <p>허용 문서: {value.allowedDocumentTypes.join(', ') || '별도 형식 제한 없음'}</p>
+    <p>{t('Application policy:')} {value.reviewPolicy === 'REVIEW' ? t('Apply after review') : value.reviewPolicy === 'SAFE_AUTO_KNOWLEDGE' ? t('Automatically apply only safe knowledge changes') : value.reviewPolicy}</p>
+    <p>{t('Allowed documents:')} {value.allowedDocumentTypes.join(', ') || t('No format restriction')}</p>
   </section>;
 }

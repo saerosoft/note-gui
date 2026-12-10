@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionIcon, Alert, Box, Button, Group, Menu, Tabs, Text, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { useTranslation } from 'react-i18next';
 import { IconDots, IconFileText, IconHistory, IconInfoCircle, IconMessage, IconPaperclip, IconRefresh } from '@tabler/icons-react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
@@ -17,6 +18,7 @@ import { NativeDraftContext } from './docmost/nativeDraft';
 
 interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
 export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
+  const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
   const narrow = useMediaQuery('(max-width: 47.99em)', undefined, { getInitialValueInEffect: false });
   const knowledgeContext = useKnowledgeContext();
@@ -52,13 +54,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
     setNativeDirty(nativeDrafts.current.size > 0);
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
-  useEffect(() => onAccessLost(() => { sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setError('접근 권한을 확인해 주세요. 열린 노트가 삭제되었습니다.'); }), []);
+  useEffect(() => onAccessLost(() => { sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setError(t('Check your access. The open notes were removed.')); }), []);
   const update = (id: string, transform: (draft: Draft) => Draft) => setDrafts(values => values[id] ? { ...values, [id]: transform(values[id]) } : values);
   async function open(id: string) {
-    if (id !== activeRef.current && nativeDrafts.current.size && !window.confirm('적용하지 않은 다이어그램 변경을 버리고 다른 노트를 열까요?')) { onLocation(activeRef.current); return; }
+    if (id !== activeRef.current && nativeDrafts.current.size && !window.confirm(t('Discard unapplied diagram changes and open another note?'))) { onLocation(activeRef.current); return; }
     const sequence = ++openSequence.current;
     if (state.current[id]) { setActive(id); onLocation(id); return; }
-    if (Object.keys(state.current).length >= 12) { setError('한 창에서 최대 12개 노트를 열 수 있습니다. 사용하지 않는 탭을 닫아 주세요.'); return; }
+    if (Object.keys(state.current).length >= 12) { setError(t('You can open up to 12 notes in one pane. Close tabs you are not using.')); return; }
     setBusy(true); setError(''); const epoch = sessionEpoch.current;
     try { const note = await api.note(id); if (epoch !== sessionEpoch.current || sequence !== openSequence.current) return; tabOwners.current[id] = Symbol(id); setDrafts(values => ({ ...values, [id]: values[id] || openDraft(note) })); setCommentDrafts(values => values[id] ? values : { ...values, [id]: { body: '', busy: false } }); setPropertyDrafts(values => values[id] ? values : { ...values, [id]: createPropertyDraft(note.revision) }); setTabs(values => values.includes(id) ? values : [...values, id]); setActive(id); onLocation(id); }
     catch (e) { if (epoch === sessionEpoch.current) setError((e as Error).message); } finally { setBusy(false); }
@@ -96,7 +98,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   const policyApi = useNotePolicy();
   const policy = useNoteContentAccess(draft?.note.spaceId ?? '');
   const canEdit = !!draft?.note.canEdit && (!policyApi || !!(policy?.capabilities.read && policy.capabilities.write));
-  const audience = policy?.mode === 'SHARED' ? '조직 구성원 공유' : policyApi && !policy ? '공개 범위 확인 중' : draft?.note.visibility === 'PRIVATE' ? '나만 보기' : draft?.note.visibility === 'ADMINISTRATORS' ? '관리자 전용' : '공간 구성원';
+  const audience = policy?.mode === 'SHARED' ? t('Shared with organization members') : policyApi && !policy ? t('Checking visibility') : draft?.note.visibility === 'PRIVATE' ? t('Only visible to me') : draft?.note.visibility === 'ADMINISTRATORS' ? t('Administrators only') : t('Space members');
   const activeOwner = active ? tabOwners.current[active] : undefined;
   const ownsTab = () => active !== null && tabOwners.current[active] === activeOwner;
   useEffect(() => { setLatest(undefined); }, [active]);
@@ -118,7 +120,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   }
   function close(id: string) {
     const draft = drafts[id];
-    if (saving.current || !canClose(draft && { ...draft, dirty: draft.dirty || (id === active && nativeDrafts.current.size > 0) || !!commentDrafts[id]?.body.trim() || !!commentDrafts[id]?.busy || !!propertyDrafts[id]?.dirty || !!propertyDrafts[id]?.busy }, () => window.confirm('저장하지 않은 변경을 버리고 탭을 닫을까요?'))) return;
+    if (saving.current || !canClose(draft && { ...draft, dirty: draft.dirty || (id === active && nativeDrafts.current.size > 0) || !!commentDrafts[id]?.body.trim() || !!commentDrafts[id]?.busy || !!propertyDrafts[id]?.dirty || !!propertyDrafts[id]?.busy }, () => window.confirm(t('Discard unsaved changes and close the tab?')))) return;
     const remaining = tabs.filter(value => value !== id); setTabs(remaining);
     delete tabOwners.current[id];
     setDrafts(values => { const next = { ...values }; delete next[id]; return next; });
@@ -132,57 +134,57 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   function toggleKnowledge() {
     setOpenedKnowledge(true); setDetails(value => value === 'knowledge' ? null : 'knowledge');
   }
-  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={`${paneId} 편집 창`} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
+  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
     <Box className="note-gui-tabs" data-has-controls={Boolean(leadingTabControls || trailingTabControls) || undefined}>
       {leadingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-leading">{leadingTabControls}</Group>}
       <Box className="note-gui-tabs-scroll"><Tabs value={active} onChange={id => { if (id) void open(id); }}>
-        <Tabs.List aria-label={`${paneId} 노트 탭`} style={{ flexWrap: 'nowrap' }}>
+        <Tabs.List aria-label={t('{{pane}} note tabs', { pane: t(paneId) })} style={{ flexWrap: 'nowrap' }}>
           {tabs.map((id, index) => <Group key={id} gap={2} wrap="nowrap" className="note-gui-tab-item">
-            <Tabs.Tab value={id} onKeyDown={event => { if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setTabs(values => reorder(values, index, index + (event.key === 'ArrowLeft' ? -1 : 1))); } }}>{drafts[id]?.title || '노트'}{drafts[id]?.dirty || (id === active && nativeDirty) || commentDrafts[id]?.body.trim() || commentDrafts[id]?.busy || propertyDrafts[id]?.dirty || propertyDrafts[id]?.busy ? ' •' : ''}</Tabs.Tab>
-            <ActionIcon size="xs" variant="subtle" color="gray" aria-label={`${drafts[id]?.title} 탭 닫기`} disabled={busy} onClick={() => close(id)}>×</ActionIcon>
-            {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label="탭 왼쪽으로 이동" disabled={index === 0} onClick={() => setTabs(values => reorder(values, index, index - 1))}>‹</ActionIcon>}
-            {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label="탭 오른쪽으로 이동" disabled={index === tabs.length - 1} onClick={() => setTabs(values => reorder(values, index, index + 1))}>›</ActionIcon>}
+            <Tabs.Tab value={id} onKeyDown={event => { if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setTabs(values => reorder(values, index, index + (event.key === 'ArrowLeft' ? -1 : 1))); } }}>{drafts[id]?.title || t('Untitled note')}{drafts[id]?.dirty || (id === active && nativeDirty) || commentDrafts[id]?.body.trim() || commentDrafts[id]?.busy || propertyDrafts[id]?.dirty || propertyDrafts[id]?.busy ? ' •' : ''}</Tabs.Tab>
+            <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Close tab {{title}}', { title: String(drafts[id]?.title) })} disabled={busy} onClick={() => close(id)}>×</ActionIcon>
+            {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Move tab left')} disabled={index === 0} onClick={() => setTabs(values => reorder(values, index, index - 1))}>‹</ActionIcon>}
+            {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Move tab right')} disabled={index === tabs.length - 1} onClick={() => setTabs(values => reorder(values, index, index + 1))}>›</ActionIcon>}
           </Group>)}
         </Tabs.List>
       </Tabs></Box>
       {trailingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-trailing">{trailingTabControls}</Group>}
     </Box>
-    {error && <Alert color="red" role="alert">{error}</Alert>}{busy && <p role="status">처리 중…</p>}
-    {!draft || !active ? <div className="empty"><h2>노트를 선택해 주세요</h2>{narrow ? <><p>노트 목록에서 노트를 열거나 새 노트를 작성할 수 있습니다.</p>{onOpenTree && <Button variant="light" size="sm" aria-controls="page-navigation" onClick={onOpenTree}>노트 목록 열기</Button>}</> : <p>왼쪽 트리에서 노트를 열거나 새 노트를 작성할 수 있습니다.</p>}</div> : <div className="note-gui-page">
-      {latest && <Alert color="orange"><p>서버 버전 {latest.note.revision} · {latest.title}. 현재 편집은 그대로 보존됩니다.</p><details><summary>서버 원문 확인</summary><pre>{JSON.stringify(latest.body, null, 2)}</pre></details><Group>
-        <Button onClick={() => { if (window.confirm('내 변경을 버리고 서버 버전을 열까요?')) { update(active, () => latest); setEditorEpoch(value => value + 1); setLatest(undefined); } }}>서버 버전 열기</Button>
-        <Button variant="subtle" onClick={() => setLatest(undefined)}>내 편집 계속</Button>
+    {error && <Alert color="red" role="alert">{error}</Alert>}{busy && <p role="status">{t('Processing…')}</p>}
+    {!draft || !active ? <div className="empty"><h2>{t('Select a note')}</h2>{narrow ? <><p>{t('Open a note from the note list or create a new note.')}</p>{onOpenTree && <Button variant="light" size="sm" aria-controls="page-navigation" onClick={onOpenTree}>{t('Open note list')}</Button>}</> : <p>{t('Open a note from the tree on the left or create a new note.')}</p>}</div> : <div className="note-gui-page">
+      {latest && <Alert color="orange"><p>{t('Server version {{revision}} · {{title}}. Your current edits are kept.', { revision: latest.note.revision, title: latest.title })}</p><details><summary>{t('View server original')}</summary><pre>{JSON.stringify(latest.body, null, 2)}</pre></details><Group>
+        <Button onClick={() => { if (window.confirm(t('Discard your changes and open the server version?'))) { update(active, () => latest); setEditorEpoch(value => value + 1); setLatest(undefined); } }}>{t('Open server version')}</Button>
+        <Button variant="subtle" onClick={() => setLatest(undefined)}>{t('Keep my edits')}</Button>
       </Group></Alert>}
       <Page editorKey={`${paneId}:${active}:${editorEpoch}`} header={<>
-        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb"><IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || '제목 없음'}</Text></Group>
+        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb"><IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || t('Untitled')}</Text></Group>
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
-        <Tooltip label="최신 버전 확인" withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label="최신 버전 확인" disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
-        <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'blue' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>저장</Button>
-        <Tooltip label="댓글" withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label="댓글 및 노트 상세" aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
-         {knowledgeContext && <Tooltip label="현재 정리·근거·누적 이력" withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label="지식 정보" aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
-        <Menu position="bottom-end" withinPortal={false}><Menu.Target><ActionIcon variant="subtle" color="gray" aria-label="페이지 메뉴"><IconDots size={20}/></ActionIcon></Menu.Target>
+        <Tooltip label={t('Check latest version')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
+        <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'blue' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{t('Save')}</Button>
+        <Tooltip label={t('Comments')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
+         {knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
+        <Menu position="bottom-end" withinPortal={false}><Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Menu.Target>
           <Menu.Dropdown>
-            <Menu.Label>{audience} · 버전 {draft.note.revision}</Menu.Label>
-            <Menu.Item leftSection={<IconHistory size={16}/>} onClick={() => openDetails('history')}>페이지 이력</Menu.Item>
-            <Menu.Item onClick={() => openDetails('properties')}>속성</Menu.Item>
-             {relations && <Menu.Item onClick={() => openDetails('relations')}>관계</Menu.Item>}
-             {associations && <Menu.Item onClick={() => openDetails('associations')}>노트 연결</Menu.Item>}
-            <Menu.Item leftSection={<IconPaperclip size={16}/>} onClick={() => openDetails('attachments')}>첨부파일</Menu.Item>
-             {knowledgeContext && <Menu.Item onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>현재 정리·근거·누적 이력</Menu.Item>}
+            <Menu.Label>{audience} · {t('Version {{revision}}', { revision: draft.note.revision })}</Menu.Label>
+            <Menu.Item leftSection={<IconHistory size={16}/>} onClick={() => openDetails('history')}>{t('Page revision history')}</Menu.Item>
+            <Menu.Item onClick={() => openDetails('properties')}>{t('Properties')}</Menu.Item>
+             {relations && <Menu.Item onClick={() => openDetails('relations')}>{t('Relations')}</Menu.Item>}
+             {associations && <Menu.Item onClick={() => openDetails('associations')}>{t('Note links')}</Menu.Item>}
+            <Menu.Item leftSection={<IconPaperclip size={16}/>} onClick={() => openDetails('attachments')}>{t('Attached files')}</Menu.Item>
+             {knowledgeContext && <Menu.Item onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>{t('Current summary, evidence, and history')}</Menu.Item>}
             <Menu.Divider/>
-            <Menu.Item onClick={() => setShowToolbar(value => !value)}>{showToolbar ? '서식 도구 모음 숨기기' : '서식 도구 모음 표시'}</Menu.Item>
+            <Menu.Item onClick={() => setShowToolbar(value => !value)}>{showToolbar ? t('Hide formatting toolbar') : t('Show formatting toolbar')}</Menu.Item>
           </Menu.Dropdown>
         </Menu>
       </Group></>} editor={{
         api, pageId: active, title: draft.title, content: draft.body, showToolbar, editable: canEdit && !invalid[active],
-         byline: <Text size="xs" c="dimmed" className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? '사람이 작성한 본문 · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? '기존 본문 · ' : ''}{audience} · 버전 {draft.note.revision} · {draft.dirty ? '저장하지 않은 변경' : '저장됨'}</Text>,
+         byline: <Text size="xs" c="dimmed" className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })} · {draft.dirty ? t('Unsaved edits') : t('Saved')}</Text>,
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),
         onChange: body => update(active, value => editDraft(value, { body })),
-      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge) && <Aside title={details === 'knowledge' ? '지식 정보' : '노트 상세'} onClose={() => setDetails(null)}>
+      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge) && <Aside title={details === 'knowledge' ? t('Knowledge info') : t('Note details')} onClose={() => setDetails(null)}>
          {openedKnowledge && knowledgeContext && <div key={contextEpoch} hidden={details !== 'knowledge'} className="note-knowledge-panels">
-           {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) && <Text size="xs" c="dimmed">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? '사람이 작성한 본문' : '기존 본문'}</Text>}
-           {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <Text size="sm">사람이 작성한 내용과 이전 자동 정리가 구분되지 않은 본문입니다. 원문을 보존했습니다.</Text>}
+           {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) && <Text size="xs" c="dimmed">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') : t('Existing body')}</Text>}
+           {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <Text size="sm">{t('This body does not separate human-written content from earlier automatic summaries. The original was preserved.')}</Text>}
            <NoteCurrentKnowledge key={`${active}:${draft.note.revision}`} api={knowledgeContext} noteId={active} spaceId={draft.note.spaceId}/>
            <NoteKnowledgeContext api={knowledgeContext} note={draft.note}/>
         </div>}

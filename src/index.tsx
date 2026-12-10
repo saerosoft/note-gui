@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client';
-import { lazy, Suspense, useLayoutEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { DEFAULT_THEME, localStorageColorSchemeManager, MantineProvider, type MantineColorSchemeManager } from '@mantine/core';
-import { I18nextProvider } from 'react-i18next';
-import { docmostI18n } from './docmost/i18n';
+import { I18nextProvider, useTranslation } from 'react-i18next';
+import { activeNoteLocale, docmostI18n, normalizeNoteLocale } from './docmost/i18n';
+import { approvedDrawioOrigin, NoteDrawioOriginContext } from './docmost/diagramFiles';
 import '@mantine/core/styles.layer.css';
 import '@excalidraw/excalidraw/index.css';
 import '@fontsource-variable/noto-sans-kr/wght.css';
@@ -13,8 +14,8 @@ import { Workspace } from './Workspace';
 import { createNoteSession, NoteDirtyContext, NoteHostProvider, type NoteSession } from './hostRuntime';
 import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
 import { createNoteAppearanceStore, NoteAppearanceContext, type NoteAppearanceStore } from './appearance';
-import type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteGuiOptions } from './host';
-export type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteDestination, NoteGuiHostModule, NoteGuiOptions, NoteHost } from './host';
+import type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteGuiOptions, NoteLocale } from './host';
+export type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteDestination, NoteGuiHostModule, NoteGuiOptions, NoteHost, NoteLocale } from './host';
 
 export type * from './model';
 export type * from './collaboration';
@@ -40,6 +41,13 @@ function createHostAwareColorSchemeManager(getForced: () => NoteColorScheme | un
   };
 }
 
+function LocalizedDateTime({ timeZone, children }: { timeZone?: string; children: ReactNode }) {
+  useTranslation(undefined, { i18n: docmostI18n });
+  const locale = activeNoteLocale();
+  const dateTime = useMemo(() => createNoteDateTimeFormatter(timeZone, locale), [timeZone, locale]);
+  return <NoteDateTimeContext.Provider value={dateTime}>{children}</NoteDateTimeContext.Provider>;
+}
+
 /** The extracted Docmost workspace, including its original theme and editor styles. */
 function NoteGui({ appearanceStore, colorSchemeManager, session, ...options }: (NoteGuiOptions | NoteCoreGuiOptions) & {
   appearanceStore: NoteAppearanceStore;
@@ -61,7 +69,10 @@ function NoteGui({ appearanceStore, colorSchemeManager, session, ...options }: (
 
 /** Mounts an isolated React root; the host must import the distributed CSS as well. */
 export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | NoteCoreGuiOptions = {}): MountedNoteGui {
-  const dateTime = createNoteDateTimeFormatter(options.timeZone);
+  createNoteDateTimeFormatter(options.timeZone);
+  const locale = normalizeNoteLocale(options.locale);
+  const drawioOrigin = options.drawioOrigin === undefined ? undefined : approvedDrawioOrigin(options.drawioOrigin);
+  if (drawioOrigin === null) throw new RangeError('drawioOrigin must be an HTTPS origin without a path, query or credentials.');
   const appearanceStore = createNoteAppearanceStore(options.appearance);
   const colorSchemeManager = createHostAwareColorSchemeManager(() => appearanceStore.get().colorScheme);
   const root = createRoot(container);
@@ -72,13 +83,18 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     if (disposed || value === dirty) return;
     dirty = value; options.onDirtyChange?.(value);
   };
+  void docmostI18n.changeLanguage(locale);
   session?.connect();
-  root.render(<NoteDirtyContext.Provider value={reportDirty}><NoteDateTimeContext.Provider value={dateTime}><NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/></NoteDateTimeContext.Provider></NoteDirtyContext.Provider>);
+  root.render(<NoteDirtyContext.Provider value={reportDirty}><NoteDrawioOriginContext.Provider value={drawioOrigin}><LocalizedDateTime timeZone={options.timeZone}><NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/></LocalizedDateTime></NoteDrawioOriginContext.Provider></NoteDirtyContext.Provider>);
   return {
     hasUnsavedChanges: () => !disposed && dirty,
     setAppearance: (appearance: NoteAppearance) => {
       if (disposed) return;
       appearanceStore.set(appearance);
+    },
+    setLocale: (next: NoteLocale) => {
+      const value = normalizeNoteLocale(next);
+      if (!disposed) void docmostI18n.changeLanguage(value);
     },
     unmount: () => {
       if (disposed) return;

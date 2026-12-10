@@ -107,10 +107,11 @@ The module exports `mountNoteCoreGui`, `mountNoteGui`, `createNoteAccess`,
 Use `mountNoteCoreGui(container, { api, host })` for an injected host, or
 `mountNoteGui(container, options?)` for the complete compatibility entrypoint.
 [The host contract](CONTRACT.md#imports-and-mount-lifetime) defines the optional
-capabilities, time zone, host-controlled `appearance` (`colorScheme` and `chrome`),
+capabilities, time zone, `locale` (`ko-KR` or `en-US`), runtime `drawioOrigin`,
+host-controlled `appearance` (`colorScheme` and `chrome`),
 navigation callbacks and returned mount handle, including `unmount()`,
-`hasUnsavedChanges()` and `setAppearance(appearance)`. Its public types include
-`NoteApi`, `NoteGuiOptions`, `NoteColorScheme`, `NoteAppearance`,
+`hasUnsavedChanges()`, `setAppearance(appearance)` and `setLocale(locale)`. Its public types include
+`NoteApi`, `NoteGuiOptions`, `NoteColorScheme`, `NoteAppearance`, `NoteLocale`,
 `MountedNoteGui` and `NoteGuiHostModule`.
 
 Consumers installing the published package from GitHub Packages import types/modules from
@@ -223,7 +224,8 @@ CORS_ALLOWED_ORIGINS=http://localhost:9088,http://127.0.0.1:9088,http://localhos
 Restart the API after changing that setting. The development proxy preserves
 the browser's Origin and the API's CSRF checks.
 
-`VITE_DRAWIO_ORIGIN` selects an approved HTTPS embed origin. Preserve the pinned
+`VITE_DRAWIO_ORIGIN` selects an approved HTTPS embed origin at build time; a host's
+`drawioOrigin` mount option overrides it at runtime. Preserve the pinned
 SDK patch and local font assets when building. Native diagram behavior belongs
 to [F08](docs/functional-specification.md#f08-native-diagrams-and-files);
 [CONTRACT.md](CONTRACT.md) defines the exact configured-origin/file protocol.

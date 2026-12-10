@@ -7,6 +7,7 @@ import { Link } from '@tiptap/extension-link';
 import { Image } from '@tiptap/extension-image';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { codeLowlight } from '../docmost/codeLanguages';
+import { docmostI18n } from '../docmost/i18n';
 import CodeBlockView from '../vendor/docmost/client/features/editor/components/code-block/code-block-view';
 import { Attachment } from '../vendor/attachment/attachment';
 import { Callout } from '../vendor/callout/callout';
@@ -31,7 +32,7 @@ const NoteLink = Node.create({
   name: 'noteLink', group: 'inline', inline: true, atom: true,
   addAttributes() { return { noteId: { default: null } }; },
   parseHTML() { return [{ tag: 'a[data-note-id]' }]; },
-  renderHTML({ node }) { return ['a', { href: `?note=${encodeURIComponent(String(node.attrs.noteId))}`, 'data-note-id': node.attrs.noteId }, '연결된 노트']; },
+  renderHTML({ node }) { return ['a', { href: `?note=${encodeURIComponent(String(node.attrs.noteId))}`, 'data-note-id': node.attrs.noteId }, docmostI18n.t('Linked note')]; },
 });
 export function editorExtensions() {
   return [

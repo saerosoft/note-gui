@@ -49,7 +49,7 @@ export default function ExcalidrawView(props: NodeViewProps) {
       const scene = await loadFromBlob(new Blob([stored.source], { type: "application/json" }), null, null);
       if (props.editor.isDestroyed || !mounted.current || !authorized.current || sequence !== openSequence.current) return;
       setExcalidrawData(scene); setDirty(false); isInitialLoadRef.current = true; open();
-    } catch { if (mounted.current && authorized.current && sequence === openSequence.current) setLoadError("Excalidraw 원문을 열지 못했습니다. 원본 파일은 보존됩니다."); }
+    } catch { if (mounted.current && authorized.current && sequence === openSequence.current) setLoadError(t("Could not open the Excalidraw source. The original file is preserved.")); }
     finally { if (mounted.current && sequence === openSequence.current) setOpening(false); }
   };
   const saveData = useCallback(async () => {
@@ -59,8 +59,8 @@ export default function ExcalidrawView(props: NodeViewProps) {
       const { serializeAsJSON } = await loadExcalidraw();
       const source = serializeAsJSON(excalidrawAPI.getSceneElements(), excalidrawAPI.getAppState(), excalidrawAPI.getFiles(), "local");
       if (await stored.saveData(source)) { setDirty(false); close(); }
-    } catch { if (mounted.current) setLoadError("Excalidraw 원문을 저장하지 못했습니다. 다시 시도해 주세요."); }
-  }, [excalidrawAPI, stored.busy, stored.saveData, close]);
+    } catch { if (mounted.current) setLoadError(t("Could not save the Excalidraw source. Please try again.")); }
+  }, [excalidrawAPI, stored.busy, stored.saveData, close, t]);
   const handleClose = useCallback(() => {
     if (stored.busy) return;
     if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) { setDirty(false); close(); setExcalidrawAPI(null); }
@@ -68,14 +68,14 @@ export default function ExcalidrawView(props: NodeViewProps) {
 
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={false}>
-      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label="Excalidraw 닫기" disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
+      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
         <LoadingOverlay visible={stored.busy}/>
         <Group justify="flex-end" wrap="nowrap" bg="var(--mantine-color-body)" p="xs">
           <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save & Exit")}</Button>
           <Button onClick={handleClose} color="red" size="compact-sm" disabled={stored.busy}>{t("Exit")}</Button>
         </Group>
         {(stored.error || loadError) && <Text role="alert" c="red">{stored.error || loadError}</Text>}
-        <div style={{ height: "80vh" }}><Suspense fallback={<Text role="status">편집기 읽는 중…</Text>}>
+        <div style={{ height: "80vh" }}><Suspense fallback={<Text role="status">{t("Loading editor…")}</Text>}>
           {excalidrawData && <ExcalidrawComponent langCode={excalidrawLanguageCode(i18n.resolvedLanguage || i18n.language)} excalidrawAPI={setExcalidrawAPI} onChange={(elements, _appState, files) => {
             const fingerprint = `${elements.length}:${elements.reduce((sum, element) => sum + (element.version || 0), 0)}:${Object.keys(files).length}`;
             if (isInitialLoadRef.current) { lastFingerprintRef.current = fingerprint; isInitialLoadRef.current = false; return; }

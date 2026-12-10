@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { ActionIcon, Button, Group, Select, Text, TextInput } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { useTranslation } from 'react-i18next';
 import { IconChevronLeft, IconChevronRight, IconPlus, IconRefresh } from '@tabler/icons-react';
 import type { CreateNote, NoteCoreApi, NoteSummary, Page, Space, TreeNote, Visibility } from './model';
 import { NotePicker } from './NotePicker';
@@ -17,6 +18,7 @@ import { useContext } from 'react';
 interface Props { api: NoteCoreApi; spaceId: string; activeNoteId: string | null; onOpen: (id: string) => void }
 interface BranchPage { cursor: string | null; previous: (string | null)[] }
 export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
+  const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const policyApi = useNotePolicy();
   const policy = useNoteContentAccess(spaceId);
@@ -118,7 +120,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
       }
     }
     const path = pathTo(tree) ?? [value];
-    if (ancestors.length + path.length > 32) { setError('한 번에 표시할 수 있는 경로 깊이는 32단계입니다. 노트를 직접 열어 주세요.'); return; }
+    if (ancestors.length + path.length > 32) { setError(t('A path can show at most 32 levels at once. Open the note directly.')); return; }
     setAncestors(values => [...values, ...path.map((item, index) => ({ id: index ? path[index - 1].id : parentId, title: item.title }))]); setParentId(value.id); setCursor(null); setPrevious([]);
   }
   async function loadBranch(id: string, branchCursor: string | null, previousCursors: (string | null)[]) {
@@ -179,7 +181,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
     const start = epoch.current; setMoved(null);
     try { await api.move(ids, parent, targetSpace); } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'INVALID_INPUT' && failure.field === 'parentId') {
-        throw new ApiError('이동 대상 상위 노트를 확인해 주세요. 공간·경로·공개 범위·개인 노트 소유자 조건에 맞는 다른 상위 노트 또는 루트를 선택해 주세요. ' + failure.message, failure.code, failure.field);
+        throw new ApiError(t('Check the destination parent note. Choose another parent note or the root that meets the space, path, visibility, and private note owner conditions.') + ' ' + failure.message, failure.code, failure.field);
       }
       throw failure;
     }
@@ -208,18 +210,18 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
       pendingCreate.current = undefined; setTitle(''); setCreateOpen(false); onOpen(note.id);
     });
   }
-  return <nav className={`note-tree ${treeStyles.navigation}`} aria-label="노트 트리">
-    <Group justify="space-between" className={treeStyles.headerRow}><Text size="xs" fw={600} c="dimmed">페이지</Text><Group gap={2}>
-      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="새로고침" disabled={busy} onClick={invalidateTree}><IconRefresh size={15}/></ActionIcon>
-      {canWrite && <ActionIcon size="sm" variant="subtle" color="gray" aria-label="새 페이지" aria-expanded={createOpen} disabled={busy || locating} onClick={() => setCreateOpen(value => !value)}><IconPlus size={16}/></ActionIcon>}
+  return <nav className={`note-tree ${treeStyles.navigation}`} aria-label={t('Note tree')}>
+    <Group justify="space-between" className={treeStyles.headerRow}><Text size="xs" fw={600} c="dimmed">{t('Pages')}</Text><Group gap={2}>
+      <ActionIcon size="sm" variant="subtle" color="gray" aria-label={t('Refresh')} disabled={busy} onClick={invalidateTree}><IconRefresh size={15}/></ActionIcon>
+      {canWrite && <ActionIcon size="sm" variant="subtle" color="gray" aria-label={t('New page')} aria-expanded={createOpen} disabled={busy || locating} onClick={() => setCreateOpen(value => !value)}><IconPlus size={16}/></ActionIcon>}
     </Group></Group>
-    <Group gap={4} className={treeStyles.locationRow}><TreeLocationDropButton label="루트" contextId={dragContextId} parentId={null} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(null); setAncestors([]); setCursor(null); setPrevious([]); }}/>
-      {ancestors.length > 0 && <TreeLocationDropButton label="상위" contextId={dragContextId} parentId={ancestors.at(-1)!.id} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(ancestors.at(-1)!.id); setAncestors(values => values.slice(0, -1)); setCursor(null); setPrevious([]); }}/>}
-      {activeNoteId && <Button size="compact-xs" variant="subtle" color="gray" fw={500} disabled={locating} onClick={() => { forceLocation.current = true; setLocateAttempt(value => value + 1); }}>현재 노트 위치</Button>}
+    <Group gap={4} className={treeStyles.locationRow}><TreeLocationDropButton label={t('Root')} contextId={dragContextId} parentId={null} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(null); setAncestors([]); setCursor(null); setPrevious([]); }}/>
+      {ancestors.length > 0 && <TreeLocationDropButton label={t('Parent')} contextId={dragContextId} parentId={ancestors.at(-1)!.id} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(ancestors.at(-1)!.id); setAncestors(values => values.slice(0, -1)); setCursor(null); setPrevious([]); }}/>}
+      {activeNoteId && <Button size="compact-xs" variant="subtle" color="gray" fw={500} disabled={locating} onClick={() => { forceLocation.current = true; setLocateAttempt(value => value + 1); }}>{t('Current note location')}</Button>}
     </Group>
     {ancestors.length > 0 && <p className={`breadcrumb ${treeStyles.breadcrumb}`}>{ancestors.map(value => value.title).join(' / ')}</p>}
-    {error && <p role="alert" className={treeStyles.statusText}>{error}</p>}{locationError && <p role="alert" className={treeStyles.statusText}>{locationError}</p>}{locating && <p role="status" className={treeStyles.statusText}>노트 위치 읽는 중…</p>}{busy && <p role="status" className={treeStyles.statusText}>읽는 중…</p>}
-    <DocTree uniqueContextId={dragContextId} data={tree} openIds={renderedOpenIds} selectedId={activeNoteId || undefined} aria-label="현재 경로의 노트"
+    {error && <p role="alert" className={treeStyles.statusText}>{error}</p>}{locationError && <p role="alert" className={treeStyles.statusText}>{locationError}</p>}{locating && <p role="status" className={treeStyles.statusText}>{t('Reading note location…')}</p>}{busy && <p role="status" className={treeStyles.statusText}>{t('Reading…')}</p>}
+    <DocTree uniqueContextId={dragContextId} data={tree} openIds={renderedOpenIds} selectedId={activeNoteId || undefined} aria-label={t('Notes in the current path')}
       readOnly={busy || !canWrite} rowHeight={narrow ? 44 : 32} getDragLabel={node => node.title}
       onSelect={onOpen}
       onMove={async (id, op) => {
@@ -237,21 +239,21 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
           onCheck={canWrite ? () => setSelected(values => values.includes(props.node.id) ? values.filter(id => id !== props.node.id) : [...values, props.node.id]) : undefined}
           onOpen={onOpen} onFocusTree={() => descend(props.node)}
           pageControls={props.isOpen && branch && (branch.previous.length > 0 || branchPage?.nextCursor != null) ? <>
-            <ActionIcon size={20} variant="subtle" color="gray" aria-label={`${props.node.title} 하위 노트 이전`} disabled={!branch.previous.length || loadingBranches.has(props.node.id)} onClick={event => { event.stopPropagation(); void loadBranch(props.node.id, branch.previous.at(-1) ?? null, branch.previous.slice(0, -1)); }}><IconChevronLeft size={15}/></ActionIcon>
-            <ActionIcon size={20} variant="subtle" color="gray" aria-label={`${props.node.title} 하위 노트 다음`} disabled={branchPage?.nextCursor == null || loadingBranches.has(props.node.id)} onClick={event => { event.stopPropagation(); if (branchPage?.nextCursor != null) void loadBranch(props.node.id, branchPage.nextCursor, [...branch.previous, branch.cursor]); }}><IconChevronRight size={15}/></ActionIcon>
+            <ActionIcon size={20} variant="subtle" color="gray" aria-label={t('Previous child notes of {{title}}', { title: props.node.title })} disabled={!branch.previous.length || loadingBranches.has(props.node.id)} onClick={event => { event.stopPropagation(); void loadBranch(props.node.id, branch.previous.at(-1) ?? null, branch.previous.slice(0, -1)); }}><IconChevronLeft size={15}/></ActionIcon>
+            <ActionIcon size={20} variant="subtle" color="gray" aria-label={t('Next child notes of {{title}}', { title: props.node.title })} disabled={branchPage?.nextCursor == null || loadingBranches.has(props.node.id)} onClick={event => { event.stopPropagation(); if (branchPage?.nextCursor != null) void loadBranch(props.node.id, branchPage.nextCursor, [...branch.previous, branch.cursor]); }}><IconChevronRight size={15}/></ActionIcon>
           </> : undefined}/>;
       }}
     />
-    {!page.items.length && !busy && !locating && !locationError && <p className={treeStyles.statusText}>이 경로에 노트가 없습니다.</p>}
-    {(previous.length > 0 || page.nextCursor !== null) && <Group justify="space-between" className={treeStyles.pagerRow}><Button size="compact-xs" variant="subtle" color="gray" disabled={!previous.length || busy || locating} onClick={() => { setCursor(previous.at(-1) ?? null); setPrevious(values => values.slice(0, -1)); }}>이전</Button><Button size="compact-xs" variant="subtle" color="gray" disabled={page.nextCursor === null || busy || locating} onClick={() => { setPrevious(values => [...values.slice(-30), cursor]); setCursor(page.nextCursor); }}>다음</Button></Group>}
-    {canWrite && <>{createOpen && <form className={treeStyles.createForm} aria-label="새 페이지" onSubmit={event => { event.preventDefault(); void create(); }}>{policy?.mode === 'SHARED' ? <Text size="sm">조직 구성원 공유</Text> : <Select comboboxProps={{ withinPortal: false }} label="공유 범위" value={visibility} disabled={busy || locating} data={[{value:"SPACE",label:"공간 구성원"},{value:"PRIVATE",label:"나만 보기"}]} onChange={value => setVisibility(value === "PRIVATE" ? "PRIVATE" : "SPACE")}/>}<TextInput label="새 노트 제목" value={title} disabled={busy || locating} required maxLength={300} onChange={event => setTitle(event.currentTarget.value)}/>{parentId && <p>새 노트는 루트에 만든 뒤 이동할 수 있습니다.</p>}<Button type="submit" size="xs" disabled={busy || locating || !title.trim() || parentId !== null}>현재 경로에 만들기</Button></form>}
-    <details className={treeStyles.bulkMove}><summary>선택한 노트 이동 · {selected.length}</summary><form onSubmit={event => { event.preventDefault(); if (destination && selected.includes(destination.id)) { setError('선택한 노트를 자기 하위로 이동할 수 없습니다.'); return; } void perform(() => move(selected, destination?.id ?? null, moveSpace)); }}>
-      <Select comboboxProps={{ withinPortal: false }} label="대상 공간" data={writableSpaces.map(value => ({ value: value.id, label: value.name }))} value={moveSpace} disabled={busy} onChange={value => { if (value) { setMoveSpace(value); setDestination(null); } }}/>
-      <NotePicker api={api} spaceId={moveSpace} label="대상 상위 노트 (선택하지 않으면 루트)" selected={destination} onSelect={setDestination} exclude={selected} disabled={busy}/>
-      <p>노트를 끌어 다른 노트 위에 놓으면 그 아래로, 루트·상위 버튼에 놓으면 그 위치로 이동합니다. 선택한 노트를 끌면 선택한 노트 전체가 이동합니다.</p>
-      <p>선택한 노트와 모든 하위 노트를 함께 이동합니다. 같은 조직의 다른 공간을 선택할 수 있으며, 공유 범위와 개인 소유자는 유지됩니다. 첨부 이력이나 트리 밖의 연결이 있으면 전체 이동이 거절됩니다.</p><Button type="submit" size="xs" disabled={!selected.length || busy}>선택 노트 이동</Button>
+    {!page.items.length && !busy && !locating && !locationError && <p className={treeStyles.statusText}>{t('No notes in this path.')}</p>}
+    {(previous.length > 0 || page.nextCursor !== null) && <Group justify="space-between" className={treeStyles.pagerRow}><Button size="compact-xs" variant="subtle" color="gray" disabled={!previous.length || busy || locating} onClick={() => { setCursor(previous.at(-1) ?? null); setPrevious(values => values.slice(0, -1)); }}>{t('Previous')}</Button><Button size="compact-xs" variant="subtle" color="gray" disabled={page.nextCursor === null || busy || locating} onClick={() => { setPrevious(values => [...values.slice(-30), cursor]); setCursor(page.nextCursor); }}>{t('Next')}</Button></Group>}
+    {canWrite && <>{createOpen && <form className={treeStyles.createForm} aria-label={t('New page')} onSubmit={event => { event.preventDefault(); void create(); }}>{policy?.mode === 'SHARED' ? <Text size="sm">{t('Shared with organization members')}</Text> : <Select comboboxProps={{ withinPortal: false }} label={t('Sharing scope')} value={visibility} disabled={busy || locating} data={[{value:"SPACE",label:t('Space members')},{value:"PRIVATE",label:t('Only visible to me')}]} onChange={value => setVisibility(value === "PRIVATE" ? "PRIVATE" : "SPACE")}/>}<TextInput label={t('New note title')} value={title} disabled={busy || locating} required maxLength={300} onChange={event => setTitle(event.currentTarget.value)}/>{parentId && <p>{t('Create new notes at the root, then move them.')}</p>}<Button type="submit" size="xs" disabled={busy || locating || !title.trim() || parentId !== null}>{t('Create in current path')}</Button></form>}
+    <details className={treeStyles.bulkMove}><summary>{t('Move selected notes · {{selected}}', { selected: selected.length })}</summary><form onSubmit={event => { event.preventDefault(); if (destination && selected.includes(destination.id)) { setError(t('Selected notes cannot be moved under themselves.')); return; } void perform(() => move(selected, destination?.id ?? null, moveSpace)); }}>
+      <Select comboboxProps={{ withinPortal: false }} label={t('Destination space')} data={writableSpaces.map(value => ({ value: value.id, label: value.name }))} value={moveSpace} disabled={busy} onChange={value => { if (value) { setMoveSpace(value); setDestination(null); } }}/>
+      <NotePicker api={api} spaceId={moveSpace} label={t('Destination parent note (root if none is selected)')} selected={destination} onSelect={setDestination} exclude={selected} disabled={busy}/>
+      <p>{t('Drop notes on another note to move them under it, or on the root or parent button to move them there. Dragging a selected note moves all selected notes.')}</p>
+      <p>{t('Selected notes move together with all their child notes. You can choose another space in the same organization; visibility and private owners are kept. The whole move is rejected if attachment history or links outside the tree exist.')}</p><Button type="submit" size="xs" disabled={!selected.length || busy}>{t('Move selected')}</Button>
     </form></details></>}
-    {moved && <p role="status" className={treeStyles.statusText}>노트를 이동했습니다. <a href={`${window.location.pathname}?${new URLSearchParams({ space: moved.spaceId, note: moved.id })}`} target="_blank" rel="noreferrer">이동한 공간에서 열기</a></p>}
+    {moved && <p role="status" className={treeStyles.statusText}>{t('Notes moved.')} <a href={`${window.location.pathname}?${new URLSearchParams({ space: moved.spaceId, note: moved.id })}`} target="_blank" rel="noreferrer">{t('Open in the destination space')}</a></p>}
   </nav>;
 }
 

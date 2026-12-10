@@ -1,6 +1,7 @@
 import { Avatar, Button, Group, Popover, Select, Text } from '@mantine/core';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import classes from './switch-space.module.css';
 
 interface Props {
@@ -9,13 +10,14 @@ interface Props {
   onChange: (value: string) => void;
 }
 export function SwitchSpace({ spaces, value, onChange }: Props) {
+  const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
-  const name = spaces.find(space => space.id === value)?.name ?? '공간 선택';
+  const name = spaces.find(space => space.id === value)?.name ?? t('Select space');
   return <Popover width={280} position="bottom" withArrow shadow="md" opened={opened}
     onChange={setOpened} trapFocus returnFocus withinPortal={false}>
     <Popover.Target>
       <Button variant="subtle" fullWidth justify="space-between" color="gray" px={10}
-        aria-label="공간 선택" aria-expanded={opened}
+        aria-label={t('Select space')} aria-expanded={opened}
         rightSection={opened ? <IconChevronUp size={18}/> : <IconChevronDown size={18}/>}
         onClick={() => setOpened(value => !value)}>
         <Group gap="xs" wrap="nowrap">
@@ -25,7 +27,7 @@ export function SwitchSpace({ spaces, value, onChange }: Props) {
       </Button>
     </Popover.Target>
     <Popover.Dropdown>
-      <Select label="공간" searchable nothingFoundMessage="접근 가능한 공간이 없습니다."
+      <Select label={t('Current space')} searchable nothingFoundMessage={t('No accessible spaces.')}
         data={spaces.map(space => ({ value: space.id, label: space.name }))} value={value}
         comboboxProps={{ withinPortal: false }} onChange={id => { if (id) { onChange(id); setOpened(false); } }}/>
     </Popover.Dropdown>

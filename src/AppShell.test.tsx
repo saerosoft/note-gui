@@ -56,13 +56,13 @@ function show() { return render(<MantineProvider env="test"><App/></MantineProvi
 
 it('collapses and restores native navigation without remounting a dirty page', () => {
   show();
-  const draft = screen.getByLabelText('왼쪽 draft') as HTMLInputElement;
+  const draft = screen.getByLabelText('Left draft') as HTMLInputElement;
   fireEvent.change(draft, { target: { value: 'Unsubmitted text' } });
   const toggles = screen.getAllByRole('button', { name: '페이지 탐색' });
   const toggle = toggles.find(button => button.getAttribute('aria-expanded') === 'true') ?? toggles[0];
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.getByLabelText('왼쪽 draft')).toBe(draft);
+  expect(screen.getByLabelText('Left draft')).toBe(draft);
   expect(draft.value).toBe('Unsubmitted text');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -72,15 +72,15 @@ it('collapses and restores native navigation without remounting a dirty page', (
 it('keeps the dirty right pane when closing is cancelled and clears only its unload guard after discard', () => {
   show();
   fireEvent.click(screen.getByRole('button', { name: '두 창으로' }));
-  fireEvent.change(screen.getByLabelText('오른쪽 draft'), { target: { value: 'Right unsaved text' } });
+  fireEvent.change(screen.getByLabelText('Right draft'), { target: { value: 'Right unsaved text' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   fireEvent.click(screen.getByRole('button', { name: '한 창으로' }));
-  expect((screen.getByLabelText('오른쪽 draft') as HTMLInputElement).value).toBe('Right unsaved text');
+  expect((screen.getByLabelText('Right draft') as HTMLInputElement).value).toBe('Right unsaved text');
   expect(confirm).toHaveBeenCalledOnce();
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: '한 창으로' }));
-  expect(screen.queryByLabelText('오른쪽 draft')).toBeNull();
-  expect(screen.getByLabelText('왼쪽 draft')).toBeTruthy();
+  expect(screen.queryByLabelText('Right draft')).toBeNull();
+  expect(screen.getByLabelText('Left draft')).toBeTruthy();
   const leave = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(leave);
   expect(leave.defaultPrevented).toBe(false);
@@ -88,26 +88,26 @@ it('keeps the dirty right pane when closing is cancelled and clears only its unl
 
 it('opens search in the active pane and preserves the other pane draft', async () => {
   show();
-  fireEvent.change(screen.getByLabelText('왼쪽 draft'), { target: { value: 'Keep the left draft' } });
+  fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep the left draft' } });
   fireEvent.click(screen.getByRole('button', { name: '두 창으로' }));
-  fireEvent.focus(screen.getByLabelText('오른쪽 draft'));
+  fireEvent.focus(screen.getByLabelText('Right draft'));
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const search = await screen.findByRole('dialog', { name: '노트 검색' });
   fireEvent.click(within(search).getByRole('button', { name: 'Search result' }));
-  expect(screen.getByText('오른쪽: search-result')).toBeTruthy();
-  expect((screen.getByLabelText('왼쪽 draft') as HTMLInputElement).value).toBe('Keep the left draft');
+  expect(screen.getByText('Right: search-result')).toBeTruthy();
+  expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep the left draft');
   expect(new URL(window.location.href).searchParams.get('right')).toBe('search-result');
 });
 
 it('lets the host navigate only after dirty-pane confirmation succeeds', () => {
   const onNavigate = vi.fn(() => true);
   render(<MantineProvider env="test"><App onNavigate={onNavigate}/></MantineProvider>);
-  fireEvent.change(screen.getByLabelText('왼쪽 draft'), { target: { value: 'Keep until navigation is approved' } });
+  fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep until navigation is approved' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const home = screen.getByRole('link', { name: /^홈$/ });
   expect(fireEvent.click(home)).toBe(false);
   expect(onNavigate).not.toHaveBeenCalled();
-  expect((screen.getByLabelText('왼쪽 draft') as HTMLInputElement).value).toBe('Keep until navigation is approved');
+  expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep until navigation is approved');
   confirm.mockReturnValue(true);
   expect(fireEvent.click(home)).toBe(false);
   expect(onNavigate).toHaveBeenCalledExactlyOnceWith(home.getAttribute('href'));
@@ -123,13 +123,13 @@ it('preserves native Alt-click navigation instead of invoking the host router', 
 
 it('requires confirmation before a native space selection discards pane drafts', async () => {
   show();
-  fireEvent.change(screen.getByLabelText('왼쪽 draft'), { target: { value: 'Keep the first workspace draft' } });
+  fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep the first workspace draft' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   fireEvent.click(screen.getByRole('button', { name: '공간 선택' }));
   fireEvent.click(await screen.findByRole('combobox', { name: '공간' }));
   fireEvent.click(await screen.findByRole('option', { name: 'Second workspace' }));
   expect(confirm).toHaveBeenCalledOnce();
-  expect((screen.getByLabelText('왼쪽 draft') as HTMLInputElement).value).toBe('Keep the first workspace draft');
+  expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep the first workspace draft');
   expect(new URL(window.location.href).searchParams.get('space')).toBe('space');
 });
 
@@ -142,7 +142,7 @@ it('removes protected search and pane state on access loss while preserving the 
   const { act } = await import('@testing-library/react');
   await act(async () => clearAccess());
   expect(screen.queryByRole('dialog', { name: '노트 검색' })).toBeNull();
-  expect(screen.queryByText('왼쪽: first-note')).toBeNull();
+  expect(screen.queryByText('Left: first-note')).toBeNull();
   expect(window.location.href).toBe(location);
   expect(screen.getByRole('link', { name: '로그인' })).toBeTruthy();
 });
@@ -150,7 +150,7 @@ it('removes protected search and pane state on access loss while preserving the 
 
 it('withholds portaled search content while authority revalidation is unavailable, without discarding drafts', async () => {
   const view = show();
-  fireEvent.change(screen.getByLabelText('왼쪽 draft'), { target: { value: 'Retain while checking access' } });
+  fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Retain while checking access' } });
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   expect(await screen.findByRole('dialog', { name: '노트 검색' })).toBeTruthy();
   accessState.failure = new Error('Access check is unavailable');
@@ -159,5 +159,5 @@ it('withholds portaled search content while authority revalidation is unavailabl
   expect(screen.getByRole('alert').textContent).toContain('Access check is unavailable');
   accessState.failure = undefined;
   view.rerender(<MantineProvider env="test"><App/></MantineProvider>);
-  expect((screen.getByLabelText('왼쪽 draft') as HTMLInputElement).value).toBe('Retain while checking access');
+  expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Retain while checking access');
 });

@@ -1,5 +1,6 @@
 import { Group, Switch, Text } from '@mantine/core';
 import { useAtom, useAtomValue } from 'jotai';
+import { useTranslation } from 'react-i18next';
 import type { NoteCoreApi, Page, Revision } from '../model';
 import { AttachmentContext } from '../editor/attachmentContext';
 import HistoryList from '../vendor/docmost/client/features/page-history/components/history-list';
@@ -16,6 +17,7 @@ interface Props {
   onLoadMore: () => void;
 }
 export function DocmostHistory({ api, noteId, history, busy, canRestore, onRestore, onLoadMore }: Props) {
+  const { t } = useTranslation();
   const active = useAtomValue(activeHistoryIdAtom);
   const pair = useAtomValue(comparePairAtom);
   const counts = useAtomValue(diffCountsAtom);
@@ -27,9 +29,9 @@ export function DocmostHistory({ api, noteId, history, busy, canRestore, onResto
     <HistoryList pageId={noteId} historyItems={history.items} isLoading={busy} hasNextPage={history.nextCursor !== null} fetchNextPage={onLoadMore} canRestore={canRestore}
       confirmRestore={id => { const revision = history.items.find(item => item.id === id); if (canRestore && revision) onRestore(revision); }}/>
     {current && <>
-       {(current.presentation?.bodyOrigin ?? current.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <p className="legacy-body-notice">이 버전은 작성 구분을 확인해야 하는 기존 본문입니다. 복원할 때도 원문과 작성 구분을 유지합니다.</p>}
-      <Group justify="space-between" my="sm"><Switch label="변경 표시" checked={highlight} onChange={event => setHighlight(event.currentTarget.checked)}/>
-        {counts && <Text size="xs">추가 {counts.added} · 삭제 {counts.deleted}</Text>}
+       {(current.presentation?.bodyOrigin ?? current.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <p className="legacy-body-notice">{t('This version is an existing body whose authorship classification needs review. Restoring keeps both the source and its authorship classification.')}</p>}
+      <Group justify="space-between" my="sm"><Switch label={t('Show changes')} checked={highlight} onChange={event => setHighlight(event.currentTarget.checked)}/>
+        {counts && <Text size="xs">{t('Added {{added}} · Deleted {{deleted}}', { added: counts.added, deleted: counts.deleted })}</Text>}
       </Group>
       <HistoryEditor title={current.title} content={current.bodyJson} previousContent={previous?.bodyJson}/>
     </>}

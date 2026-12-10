@@ -5,6 +5,7 @@ import { editorExtensions } from "@knowledge/editor/extensions";
 import type { JSONContent } from "@tiptap/core";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { Title } from "@mantine/core";
+import { useTranslation } from "react-i18next";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import historyClasses from "./css/history.module.css";
 import { recreateTransform } from "../../../../editor-ext/recreate-transform";
@@ -27,6 +28,7 @@ export function HistoryEditor({
   content,
   previousContent,
 }: HistoryEditorProps) {
+  const { t } = useTranslation();
   const [error, setError] = useState("");
   const [highlightChanges] = useAtom(highlightChangesAtom);
   const [, setDiffCounts] = useAtom(diffCountsAtom);
@@ -34,7 +36,7 @@ export function HistoryEditor({
   const editor = useEditor({
     extensions: editorExtensions(),
     editable: false,
-    editorProps: { attributes: { role: "textbox", "aria-label": "버전 원문" } },
+    editorProps: { attributes: { role: "textbox", "aria-label": t("Version source") } },
   });
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function HistoryEditor({
     queueMicrotask(() => {
       if (!active || editor.isDestroyed) return;
       if (!validateDocument(content, editor.schema) || (previousContent && !validateDocument(previousContent, editor.schema))) {
-        setError("이 버전에는 지원하지 않는 내용이 있습니다. 원문은 보존됩니다."); return;
+        setError("This version contains unsupported content. The source is preserved."); return;
       }
       setError("");
       let decorationSet = DecorationSet.empty;
@@ -165,7 +167,7 @@ export function HistoryEditor({
 
           decorationSet = DecorationSet.create(newContent, decorations);
         } catch {
-          setError("버전 비교를 표시하지 못했습니다. 선택한 원문은 변경되지 않습니다.");
+          setError("Could not show the version comparison. The selected source is unchanged.");
           editor.commands.setContent(content);
         }
       } else {
@@ -196,7 +198,7 @@ export function HistoryEditor({
   return (
     <div>
       <Title order={1}>{title}</Title>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {editor && !error && (
         <EditorContent
           editor={editor}

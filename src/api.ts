@@ -1,4 +1,5 @@
 import { graphql, request, ApiError } from './transport';
+import { docmostI18n } from './docmost/i18n';
 import type { JSONContent } from '@tiptap/core';
 import type { AttachmentRevision, Comment, CurrentKnowledgePage, KnowledgeBodyOrigin, Note, NoteAccumulation, NoteAccumulationChange, NoteApi, NoteFile, Page, PropertyValue, Provenance, Relation, RelationEvidence, RelationKind, RelationPredicate, RelationReviewState, RelationTargetPage, Revision, Space, TreeNote, Visibility } from './model';
 
@@ -18,7 +19,7 @@ const key = () => crypto.randomUUID();
 export function parseBody(value: string | null, plain: string): JSONContent {
   if (!value) return { type: 'doc', content: plain.split('\n').map(text => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) })) };
   const parsed: JSONContent = JSON.parse(value);
-  if (parsed.type !== 'doc') throw new ApiError('지원하지 않는 문서 형식입니다. 원문을 변경하지 않았습니다.', 'SCHEMA');
+  if (parsed.type !== 'doc') throw new ApiError(docmostI18n.t('Unsupported document format. The original was not changed.'), 'SCHEMA');
   return parsed;
 }
 async function mapNote(value: WireNote): Promise<Note> {
@@ -36,7 +37,7 @@ export const api: NoteApi = {
   },
   async note(id) {
     const result = (await graphql<{ knowledgeNote: WireNote | null }>(`query($id:UUID!){knowledgeNote(id:$id){${fields}}}`, { id })).knowledgeNote;
-    if (!result) throw new ApiError('노트를 찾을 수 없거나 열람 권한이 없습니다.', 'NOT_FOUND');
+    if (!result) throw new ApiError(docmostI18n.t('The note was not found or you cannot view it.'), 'NOT_FOUND');
     return mapNote(result);
   },
   async findNotes(spaceId, query) {
@@ -46,13 +47,13 @@ export const api: NoteApi = {
     const offset = Number(cursor ?? 0);
     const text = query.trim();
     if (!Number.isInteger(offset) || offset < 0 || offset > 100000 || text.length > 200) {
-      throw new ApiError('검색어와 대상 페이지를 확인해 주세요.', 'INVALID_INPUT');
+      throw new ApiError(docmostI18n.t('Check the search text and target page.'), 'INVALID_INPUT');
     }
     const value = (await graphql<{ knowledgeRelationTargets: Omit<RelationTargetPage, 'nextCursor'> & { hasNext: boolean } }>(
       'query($noteId:UUID!,$query:String,$offset:Int!){knowledgeRelationTargets(noteId:$noteId,query:$query,offset:$offset,limit:20){noteId total hasNext items{id title}}}',
       { noteId, query: text || null, offset },
     )).knowledgeRelationTargets;
-    if (value.noteId !== noteId) throw new ApiError('연결할 노트 목록을 확인하지 못했습니다. 다시 검색해 주세요.', 'RESPONSE_MISMATCH');
+    if (value.noteId !== noteId) throw new ApiError(docmostI18n.t('Could not confirm the list of notes to link. Please search again.'), 'RESPONSE_MISMATCH');
     return { noteId: value.noteId, total: value.total, items: value.items, nextCursor: value.hasNext ? String(offset + 20) : null };
   },
   async provenance(note) {
@@ -73,7 +74,7 @@ export const api: NoteApi = {
     };
   },
   async create({ spaceId, title, parentId, visibility, idempotencyKey }) {
-    if (parentId) throw new ApiError('새 노트는 루트에 만든 뒤 선택 이동해 주세요.', 'UNSUPPORTED_PARENT_CREATE');
+    if (parentId) throw new ApiError(docmostI18n.t('Create the new note at the root, then move it.'), 'UNSUPPORTED_PARENT_CREATE');
     return mapNote((await graphql<{ createKnowledgeNote: WireNote }>(`mutation($input:CreateNoteInput!){createKnowledgeNote(input:$input){${fields}}}`, { input: { spaceId, title, body: '', visibility, idempotencyKey } })).createKnowledgeNote);
   },
   async accumulations(noteId, cursor) {
@@ -104,7 +105,7 @@ export const api: NoteApi = {
   async move(noteIds, parentId, spaceId) {
     const notes = await Promise.all(noteIds.map(id => api.note(id)));
     const result = await graphql<{ moveNotes: boolean | null }>('mutation($input:MoveNotesInput!){moveNotes(input:$input)}', { input: { spaceId, parentId, items: notes.map(note => ({ id: note.id, expectedRevision: note.revision })) } });
-    if (result.moveNotes !== true) throw new ApiError('노트 이동을 확인하지 못했습니다.', 'MOVE_NOT_ACKNOWLEDGED');
+    if (result.moveNotes !== true) throw new ApiError(docmostI18n.t('Could not confirm the note move.'), 'MOVE_NOT_ACKNOWLEDGED');
     window.dispatchEvent(new Event('note-moved'));
     window.dispatchEvent(new Event('note-changed'));
   },
@@ -117,22 +118,22 @@ export const api: NoteApi = {
   async comments(noteId, cursor) {
     const offset = Number(cursor || 0);
     const values = (await graphql<{ noteComments: { id: string; body: string; createdAt: string; authorName: string | null }[] }>('query($noteId:UUID!,$offset:Int!){noteComments(noteId:$noteId,offset:$offset,limit:20){id body createdAt authorName}}', { noteId, offset })).noteComments;
-    return { items: values.map(value => ({ ...value, authorName: value.authorName ?? '알 수 없는 사용자' })), nextCursor: values.length === 20 ? String(offset + 20) : null } as Page<Comment>;
+    return { items: values.map(value => ({ ...value, authorName: value.authorName ?? docmostI18n.t('Unknown user') })), nextCursor: values.length === 20 ? String(offset + 20) : null } as Page<Comment>;
   },
   async comment(noteId, input) { await graphql('mutation($noteId:UUID!,$input:AddCommentInput!){addNoteComment(noteId:$noteId,input:$input){id}}', { noteId, input }); },
   async properties(noteId) {
     return (await graphql<{ noteProperties: WireProperty[] }>('query($noteId:UUID!){noteProperties(noteId:$noteId){id name valueType textValue numberValue dateValue booleanValue}}', { noteId })).noteProperties.map(value => ({ id: value.id, key: value.name, valueType: value.valueType, value: String(value.textValue ?? value.numberValue ?? value.dateValue ?? value.booleanValue ?? '') }));
   },
   async setProperties(noteId, values, expectedRevision) {
-    if (values.length !== 1) throw new ApiError('한 번에 속성 하나를 저장해 주세요.', 'PROPERTY_COUNT');
+    if (values.length !== 1) throw new ApiError(docmostI18n.t('Save one property at a time.'), 'PROPERTY_COUNT');
     const value = values[0];
-    if (value.valueType === 'BOOLEAN' && !['true', 'false'].includes(value.value)) throw new ApiError('논리 값은 true 또는 false여야 합니다.', 'PROPERTY_VALUE');
+    if (value.valueType === 'BOOLEAN' && !['true', 'false'].includes(value.value)) throw new ApiError(docmostI18n.t('A boolean value must be true or false.'), 'PROPERTY_VALUE');
     const field = { TEXT: 'textValue', NUMBER: 'numberValue', DATE: 'dateValue', BOOLEAN: 'booleanValue' }[value.valueType];
     await graphql('mutation($noteId:UUID!,$expectedRevision:Int!,$input:NotePropertyInput!){setNoteProperty(noteId:$noteId,expectedRevision:$expectedRevision,input:$input){id}}', { noteId, expectedRevision, input: { name: value.key, valueType: value.valueType, [field]: value.valueType === 'BOOLEAN' ? value.value === 'true' : value.value } });
   },
   async deleteProperty(noteId, propertyId, expectedRevision) {
     const result = await graphql<{ deleteNoteProperty: boolean | null }>('mutation($id:UUID!,$input:DeleteNotePropertyInput!){deleteNoteProperty(id:$id,input:$input)}', { id: propertyId, input: { noteId, expectedRevision } });
-    if (result.deleteNoteProperty !== true) throw new ApiError('속성 삭제를 확인하지 못했습니다.', 'DELETE_NOT_ACKNOWLEDGED');
+    if (result.deleteNoteProperty !== true) throw new ApiError(docmostI18n.t('Could not confirm the property deletion.'), 'DELETE_NOT_ACKNOWLEDGED');
   },
   async relations(noteId, cursor) {
     const values = (await graphql<{ noteRelations: WireRelation[] }>('query($noteId:UUID!,$after:UUID){noteRelations(noteId:$noteId,after:$after,limit:20){id fromNoteId toNoteId predicate legacyPredicate kind reviewState revision validFrom validTo evidenceIds provenance actorLabel}}', { noteId, after: cursor })).noteRelations;

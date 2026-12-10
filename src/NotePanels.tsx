@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Tabs } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
 import './docmost/i18n';
 import CommentListWithTabs from './vendor/docmost/client/features/comment/components/comment-list-with-tabs';
 import { DocmostHistory } from './docmost/DocmostHistory';
@@ -14,6 +15,7 @@ export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'a
 export interface CommentDraft { body: string; busy: boolean; error?: string; pending?: { noteId: string; input: AddComment } }
 interface Props { api: NoteCoreApi; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void }
 export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision }: Props) {
+  const { t } = useTranslation();
   const relations = useRelations();
   const associations = useNoteAssociations();
   const access = useNoteAccess();
@@ -83,18 +85,18 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     finally { if (ownsTab()) { setBusy(false); updateCommentDraft(value => ({ ...value, busy: false })); } }
     return committed;
   }
-  return <aside className="note-panels" aria-label="노트 상세">
-    <Tabs value={panel} onChange={select}><Tabs.List aria-label="노트 상세 패널">
-       <Tabs.Tab value="comments">댓글</Tabs.Tab><Tabs.Tab value="history">이력</Tabs.Tab><Tabs.Tab value="properties">속성</Tabs.Tab>{relations && <Tabs.Tab value="relations">관계</Tabs.Tab>}<Tabs.Tab value="attachments">첨부</Tabs.Tab>{associations && <Tabs.Tab value="associations">노트 연결</Tabs.Tab>}
+  return <aside className="note-panels" aria-label={t('Note details')}>
+    <Tabs value={panel} onChange={select}><Tabs.List aria-label={t('Note detail panels')}>
+       <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="properties">{t('Properties')}</Tabs.Tab>{relations && <Tabs.Tab value="relations">{t('Relations')}</Tabs.Tab>}<Tabs.Tab value="attachments">{t('Files')}</Tabs.Tab>{associations && <Tabs.Tab value="associations">{t('Note links')}</Tabs.Tab>}
     </Tabs.List></Tabs>
-    {(error || commentDraft.error) && <p role="alert">{error || commentDraft.error}</p>}{busy && <p role="status">처리 중…</p>}
-    {(error || commentDraft.error) && !busy && !commentDraft.busy && <Button variant="subtle" onClick={() => void retryRead()}>노트 상세 다시 읽기</Button>}
+    {(error || commentDraft.error) && <p role="alert">{error || commentDraft.error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
+    {(error || commentDraft.error) && !busy && !commentDraft.busy && <Button variant="subtle" onClick={() => void retryRead()}>{t('Reload note details')}</Button>}
     {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content"><CommentListWithTabs comments={comments} canComment={note.canEdit} isLoading={busy || commentDraft.busy} showEmpty={loaded} draft={commentDraft.body} onDraftChange={body => updateCommentDraft(value => ({ ...value, body }))} onSave={comment}
       onLoadMore={() => void perform(async () => { const page = await api.comments(note.id, comments.nextCursor); setComments({ items: [...comments.items, ...page.items].slice(-100), nextCursor: page.nextCursor }); })}/></div>}
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
-      {dirty && <p>현재 변경을 먼저 저장한 뒤 복원해 주세요.</p>}
+      {dirty && <p>{t('Save your current changes before restoring.')}</p>}
       <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
-        onRestore={revision => { if (window.confirm(`버전 ${revision.revision}을 새 버전으로 복원할까요?`)) void perform(async () => onRestore(await api.restore(note.id, revision.revision, note.revision))); }}
+        onRestore={revision => { if (window.confirm(t('Restore version {{revision}} as a new version?', { revision: revision.revision }))) void perform(async () => onRestore(await api.restore(note.id, revision.revision, note.revision))); }}
         onLoadMore={() => void perform(async () => { const page = await api.history(note.id, history.nextCursor); setHistory({ items: [...history.items, ...page.items].slice(-100), nextCursor: page.nextCursor }); })}/>
     </div>}
     {visited.includes('properties') && <div hidden={panel !== 'properties'} className="note-panel-content"><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></div>}

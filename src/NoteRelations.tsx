@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Group, Select, TextInput } from '@mantine/core';
 import type { Note, NoteCoreApi, NoteRelationsApi, NoteSummary, Page, Relation, RelationEvidence, RelationKind, RelationPredicate, RelationReviewState } from './model';
 import { NotePicker } from './NotePicker';
+import { useTranslation } from 'react-i18next';
 import { ApiError } from './access';
+import { activeNoteLocale } from './docmost/i18n';
 import { HostLink, useNoteAccess } from './hostRuntime';
 
 const PREDICATES: { value: RelationPredicate; label: string }[] = [
-  { value: 'RELATED_TO', label: '관련' },
-  { value: 'SUPPORTS', label: '뒷받침' },
-  { value: 'DERIVED_FROM', label: '출처' },
-  { value: 'SUPERSEDES', label: '대체' },
+  { value: 'RELATED_TO', label: 'Related' },
+  { value: 'SUPPORTS', label: 'Supports' },
+  { value: 'DERIVED_FROM', label: 'Derived from' },
+  { value: 'SUPERSEDES', label: 'Supersedes' },
 ];
-const KINDS: Record<RelationKind, string> = { RECORDED: '기록', INFERRED: '추론', UNCERTAIN: '불확실' };
-const STATES: Record<RelationReviewState, string> = { PROPOSED: '검토 대기', ACCEPTED: '확정', REJECTED: '거절' };
+const KINDS: Record<RelationKind, string> = { RECORDED: 'Recorded', INFERRED: 'Inferred', UNCERTAIN: 'Uncertain' };
+const STATES: Record<RelationReviewState, string> = { PROPOSED: 'Pending review', ACCEPTED: 'Confirmed', REJECTED: 'Rejected' };
 
 interface Props { api: NoteCoreApi; relations?: NoteRelationsApi; note: Note; onOpen: (id: string) => void; onRevision: (note: Note) => void }
 
@@ -22,6 +24,7 @@ export function NoteRelations(props: Props) {
 }
 
 function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, onRevision }: Props) {
+  const { t } = useTranslation();
   const relationApi = suppliedRelations ?? api as NoteCoreApi & NoteRelationsApi;
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const [relations, setRelations] = useState<Page<Relation>>({ items: [], nextCursor: null });
@@ -74,7 +77,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
     try { await action(isCurrent); } catch (e) {
       if (!isCurrent()) return;
       if (e instanceof ApiError && e.code === 'INVALID_INPUT' && e.field === 'toNoteId') {
-        setTargetError('연결할 노트를 다시 선택해 주세요. ' + e.message);
+        setTargetError(t('Select the note to link again. {{message}}', { message: e.message }));
       } else { if (mutation) { setLoaded(false); setTarget(null); } setError((e as Error).message); }
     } finally {
       inFlight.current = false;
@@ -83,7 +86,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   }
   function decide(relation: Relation, decision: 'ACCEPTED' | 'REJECTED') {
     if (!current() || !loaded || !note.canEdit || inFlight.current) return;
-    const reason = window.prompt(decision === 'ACCEPTED' ? '확정 이유를 입력해 주세요.' : '거절 이유를 입력해 주세요.')?.trim();
+    const reason = window.prompt(decision === 'ACCEPTED' ? t('Enter the reason for accepting.') : t('Enter the reason for rejecting.'))?.trim();
     if (!reason) return;
     void perform(async isCurrent => {
       await relationApi.decideRelation(relation.id, relation.revision, decision, reason);
@@ -92,33 +95,33 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       if (isCurrent()) setRelations(page);
     }, true);
   }
-  if (accessLost) return <p role="alert">접근 권한이 변경되었습니다. 노트를 다시 열어 주세요.</p>;
+  if (accessLost) return <p role="alert">{t('Access has changed. Reopen the note.')}</p>;
   return <>
-    {error && <p role="alert">{error}</p>}{busy && <p role="status">처리 중…</p>}
-    {error && !busy && <Button variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>관계 다시 읽기</Button>}
+    {error && <p role="alert">{error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
+    {error && !busy && <Button variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>{t('Reload relations')}</Button>}
     {relations.items.map(value => <article key={`${note.id}:${note.revision}:${value.id}`}>
       <Button variant="subtle" onClick={() => { if (current()) onOpen(value.targetNoteId); }}>{value.title}</Button>
       <p>
-        {PREDICATES.find(item => item.value === value.predicate)?.label} · {KINDS[value.kind]} · {STATES[value.reviewState]}
-        {value.legacyPredicate && ` · 이전 표기 ${value.legacyPredicate}`}
-        {value.validFrom && ` · ${new Date(value.validFrom).toLocaleDateString('ko-KR')}부터`}
-        {value.validTo && ` · ${new Date(value.validTo).toLocaleDateString('ko-KR')}까지`}
-        {value.evidenceCount > 0 && ` · 근거 ${value.evidenceCount}건`}
+        {t(PREDICATES.find(item => item.value === value.predicate)?.label ?? '')} · {t(KINDS[value.kind])} · {t(STATES[value.reviewState])}
+        {value.legacyPredicate && ` · ${t('Previous label {{predicate}}', { predicate: value.legacyPredicate })}`}
+        {value.validFrom && ` · ${t('From {{date}}', { date: new Date(value.validFrom).toLocaleDateString(activeNoteLocale()) })}`}
+        {value.validTo && ` · ${t('Until {{date}}', { date: new Date(value.validTo).toLocaleDateString(activeNoteLocale()) })}`}
+        {value.evidenceCount > 0 && ` · ${t('Evidence: {{evidence}}', { evidence: value.evidenceCount })}`}
       </p>
-      <p>{value.direction === 'OUTGOING' ? '이 노트 → 연결된 노트' : '연결된 노트 → 이 노트'}</p>
-      {value.actorLabel && <p>기록자: {value.actorLabel}</p>}
+      <p>{value.direction === 'OUTGOING' ? t('This note → Linked note') : t('Linked note → This note')}</p>
+      {value.actorLabel && <p>{t('Recorded by: {{actor}}', { actor: value.actorLabel })}</p>}
       <p style={{ whiteSpace: 'pre-wrap' }}>{value.provenance}</p>
       {value.evidenceCount > 0 && <SupportingEvidence api={relationApi} relationId={value.id}/>}
       {note.canEdit && value.reviewState === 'PROPOSED' && <Group>
-        <Button size="xs" disabled={busy || !loaded} onClick={() => decide(value, 'ACCEPTED')}>관계 확정</Button>
-        <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => decide(value, 'REJECTED')}>관계 거절</Button>
+        <Button size="xs" disabled={busy || !loaded} onClick={() => decide(value, 'ACCEPTED')}>{t('Accept relation')}</Button>
+        <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
       </Group>}
     </article>)}
-    {!relations.items.length && !busy && !error && <p>아직 관계가 없습니다.</p>}
+    {!relations.items.length && !busy && !error && <p>{t('No relations yet.')}</p>}
     {relations.nextCursor !== null && <Button disabled={busy || !loaded} onClick={() => { if (loaded) void perform(async isCurrent => {
       const page = await relationApi.relations(note.id, relations.nextCursor);
       if (isCurrent()) setRelations({ items: [...relations.items, ...page.items].slice(-100), nextCursor: page.nextCursor });
-    }); }}>관계 더 보기</Button>}
+    }); }}>{t('Show more relations')}</Button>}
     {note.canEdit && formOpened.current && <form hidden={!loaded} onSubmit={event => {
       event.preventDefault();
       if (!current() || !loaded || !note.canEdit || !target || targetError) return;
@@ -133,24 +136,26 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
         if (isCurrent()) onRevision(updated);
       }, true);
     }}>
-      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label="연결할 노트" selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); } }} disabled={busy} error={targetError}/>
-      <Select label="관계" data={PREDICATES} value={predicate} onChange={value => { if (value && current()) setPredicate(value as RelationPredicate); }} allowDeselect={false}/>
-      <TextInput type="date" label="효력 시작" value={validFrom} onChange={event => { if (current()) setValidFrom(event.currentTarget.value); }}/>
-      <TextInput type="date" label="효력 종료" value={validTo} min={validFrom || undefined} onChange={event => { if (current()) setValidTo(event.currentTarget.value); }}/>
-      <Button type="submit" disabled={busy || !loaded || !target || !!targetError}>관계 추가</Button>
+      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); } }} disabled={busy} error={targetError}/>
+      <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} onChange={value => { if (value && current()) setPredicate(value as RelationPredicate); }} allowDeselect={false}/>
+      <TextInput type="date" label={t('Effective from')} value={validFrom} onChange={event => { if (current()) setValidFrom(event.currentTarget.value); }}/>
+      <TextInput type="date" label={t('Effective until')} value={validTo} min={validFrom || undefined} onChange={event => { if (current()) setValidTo(event.currentTarget.value); }}/>
+      <Button type="submit" disabled={busy || !loaded || !target || !!targetError}>{t('Add relation')}</Button>
     </form>}
   </>;
 }
 
 function SupportingEvidence({ api, relationId }: { api: NoteRelationsApi; relationId: string }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return <section>
-    <Button size="xs" variant="subtle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? '관계 근거 접기' : '관계 근거 보기'}</Button>
+    <Button size="xs" variant="subtle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? t('Hide relation evidence') : t('Show relation evidence')}</Button>
     {open && <SupportingEvidencePage api={api} relationId={relationId}/>}
   </section>;
 }
 
 function SupportingEvidencePage({ api, relationId }: { api: NoteRelationsApi; relationId: string }) {
+  const { t } = useTranslation();
   const { onAccessLost } = useNoteAccess();
   const [cursors, setCursors] = useState<string[]>([]);
   const [page, setPage] = useState<Page<RelationEvidence>>();
@@ -159,25 +164,25 @@ function SupportingEvidencePage({ api, relationId }: { api: NoteRelationsApi; re
   const cursor = cursors.at(-1) ?? null;
   useEffect(() => {
     let alive = true; setPage(undefined); setError('');
-    const off = onAccessLost(() => { alive = false; setPage(undefined); setError('접근 권한이 변경되었습니다. 노트를 다시 열어 주세요.'); });
+    const off = onAccessLost(() => { alive = false; setPage(undefined); setError(t('Access has changed. Reopen the note.')); });
     api.relationEvidence(relationId, cursor).then(value => { if (alive) setPage(value); })
       .catch(value => { if (alive) setError((value as Error).message); });
     return () => { alive = false; off(); };
   }, [api, relationId, cursor, refresh]);
-  if (error) return <div><p role="alert">{error}</p><Button size="xs" onClick={() => setRefresh(value => value + 1)}>근거 다시 읽기</Button></div>;
-  if (!page) return <p role="status">근거를 읽는 중…</p>;
-  return <section aria-label="관계 근거">
-    {!page.items.length && <p>현재 볼 수 있는 근거가 없습니다.</p>}
+  if (error) return <div><p role="alert">{error}</p><Button size="xs" onClick={() => setRefresh(value => value + 1)}>{t('Reload evidence')}</Button></div>;
+  if (!page) return <p role="status">{t('Loading evidence…')}</p>;
+  return <section aria-label={t('Relation evidence')}>
+    {!page.items.length && <p>{t('No evidence is currently visible.')}</p>}
     {page.items.map(value => <article key={value.id}>
       <HostLink destination={{ kind: 'source', spaceId: value.spaceId, revisionId: value.sourceRevisionId }}>{value.sourceTitle}</HostLink>
-      <p>원본 버전 {value.sourceRevision} · {value.locator}</p>
+      <p>{t('Source version {{revision}} · {{locator}}', { revision: value.sourceRevision, locator: value.locator })}</p>
       <blockquote style={{ whiteSpace: 'pre-wrap' }}>{value.excerpt}</blockquote>
-      {value.excerptTruncated && <p>일부 내용입니다. 전체 문맥은 원본에서 확인하세요.</p>}
+      {value.excerptTruncated && <p>{t('This is an excerpt. See the source for full context.')}</p>}
     </article>)}
-    <Group aria-label="근거 페이지">
-      <Button size="xs" disabled={!cursors.length} onClick={() => setCursors(value => value.slice(0, -1))}>이전 근거</Button>
-      <Button size="xs" disabled={page.nextCursor === null} onClick={() => page.nextCursor !== null && setCursors(value => [...value, page.nextCursor!])}>다음 근거</Button>
-      <Button size="xs" onClick={() => setRefresh(value => value + 1)}>근거 새로고침</Button>
+    <Group aria-label={t('Evidence pages')}>
+      <Button size="xs" disabled={!cursors.length} onClick={() => setCursors(value => value.slice(0, -1))}>{t('Previous evidence')}</Button>
+      <Button size="xs" disabled={page.nextCursor === null} onClick={() => page.nextCursor !== null && setCursors(value => [...value, page.nextCursor!])}>{t('Next evidence')}</Button>
+      <Button size="xs" onClick={() => setRefresh(value => value + 1)}>{t('Refresh evidence')}</Button>
     </Group>
   </section>;
 }

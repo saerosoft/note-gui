@@ -5,6 +5,7 @@ import classes from "./comment.module.css";
 import { useFocusWithin } from "@mantine/hooks";
 import clsx from "clsx";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 interface CommentEditorProps {
   defaultContent?: string;
@@ -19,7 +20,9 @@ function plainDocument(value: string) {
   return { type: "doc", content: value.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })) };
 }
 
-const CommentEditor = forwardRef<CommentEditorHandle, CommentEditorProps>(({ defaultContent = "", onUpdate, onSave, editable, placeholder = "댓글", surface }, ref) => {
+const CommentEditor = forwardRef<CommentEditorHandle, CommentEditorProps>(({ defaultContent = "", onUpdate, onSave, editable, placeholder: placeholderProp, surface }, ref) => {
+  const { t } = useTranslation();
+  const placeholder = placeholderProp ?? t("Comment");
   const { ref: focusRef, focused } = useFocusWithin();
   const update = useRef(onUpdate); update.current = onUpdate;
   const save = useRef(onSave); save.current = onSave;

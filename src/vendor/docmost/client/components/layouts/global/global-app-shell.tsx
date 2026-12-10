@@ -1,5 +1,6 @@
 import { AppShell } from '@mantine/core';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AppHeader, type AppHeaderProps } from './app-header';
 import classes from './app-shell.module.css';
 import { SkipToMain } from '@/components/ui/skip-to-main';
@@ -22,6 +23,7 @@ interface Props {
 
 /** Docmost's core AppShell, with explicit slots instead of upstream routes and global account state. */
 export default function GlobalAppShell({ children, embedded = false, header, sidebar }: Props) {
+  const { t } = useTranslation();
   const [mobileOpened, setMobileOpened] = useState(false);
   const [desktopOpened, setDesktopOpened] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(300);
@@ -56,12 +58,12 @@ export default function GlobalAppShell({ children, embedded = false, header, sid
           toggleMobile={toggleMobile} toggleDesktop={toggleDesktop}/>
       </AppShell.Header>}
       {mobileOpened && <button type="button" className={embedded ? layout.mobileBackdrop + " " + layout.embeddedBackdrop : layout.mobileBackdrop}
-        aria-label="페이지 탐색 닫기" onClick={() => setMobileOpened(false)}/>}
+        aria-label={t('Close page navigation')} onClick={() => setMobileOpened(false)}/>}
       <AppShell.Navbar id="page-navigation" className={classes.navbar + " " + layout.navbar + (embedded ? " " + layout.embeddedNavbar : "")} withBorder={false}
-        ref={sidebarRef} aria-label="공간 탐색" onKeyDown={event => {
+        ref={sidebarRef} aria-label={t('Space sidebar')} onKeyDown={event => {
           if (event.key === 'Escape') setMobileOpened(false);
         }}>
-        <div className={classes.resizeHandle + " " + layout.resizeHandle} role="separator" aria-label="탐색 영역 너비"
+        <div className={classes.resizeHandle + " " + layout.resizeHandle} role="separator" aria-label={t('Navigation width')}
           aria-orientation="vertical" aria-valuemin={220} aria-valuemax={600}
           aria-valuenow={sidebarWidth} tabIndex={0}
           onMouseDown={event => { event.preventDefault(); setIsResizing(true); }}

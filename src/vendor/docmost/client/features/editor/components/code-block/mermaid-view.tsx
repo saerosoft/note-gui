@@ -40,13 +40,13 @@ export default function MermaidView(props: NodeViewProps) {
     if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { setDirty(false); setOpened(false); }
   }
   return <NodeViewWrapper ref={stored.container} contentEditable={false}>
-    <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { setSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? "원본 편집" : "원본 보기"}</Button></Group>
+    <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { setSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? t("Edit source") : t("View source")}</Button></Group>
     <div className={classes.mermaid} contentEditable={false} dangerouslySetInnerHTML={{ __html: preview }}/>
-    {(stored.error || error) && <p className={classes.error} role="alert">{stored.error || error} · 원문은 보존됩니다.</p>}
-    <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={close} title="Mermaid" closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': 'Mermaid 닫기' }}>
-      <Textarea label="Mermaid 원본" value={source} onChange={event => { setSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
+    {(stored.error || error) && <p className={classes.error} role="alert">{t("{{error}} · The source is preserved.", { error: stored.error || error })}</p>}
+    <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={close} title="Mermaid" closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': t('Close Mermaid') }}>
+      <Textarea label={t("Mermaid source")} value={source} onChange={event => { setSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
       {stored.error && <p role="alert">{stored.error}</p>}
-      <Button loading={stored.busy} disabled={!stored.editable} onClick={async () => { if (await stored.saveData(source)) { setDirty(false); setOpened(false); } }}>첨부 버전 저장 후 노트에 적용</Button>
+      <Button loading={stored.busy} disabled={!stored.editable} onClick={async () => { if (await stored.saveData(source)) { setDirty(false); setOpened(false); } }}>{t("Save as attachment version and apply to note")}</Button>
     </Modal>
   </NodeViewWrapper>;
 }

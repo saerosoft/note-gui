@@ -161,7 +161,8 @@
       "changes": [
         "Keeps the core Tiptap editor and menus with canonical extensions and local draft updates; removes Hocuspocus, Yjs, IndexedDB, global saving and Enterprise code. Unknown structured content blocks saving.",
         "Identified the body editing surface for scoped sizing and replaced the extra viewport-sized focus area with a compact focus target beside the KN-02 context.",
-        "Mounts pane-local menus when their container attaches, preventing first-edit plugin registration from retiring an active slash command."
+        "Mounts pane-local menus when their container attaches, preventing first-edit plugin registration from retiring an active slash command.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -169,7 +170,8 @@
       "destination": "src/vendor/docmost/client/features/editor/title-editor.tsx",
       "upstreamSha256": "64a01d6ab0501c8c113cf59701892592189ee182944739d8d162164c10b80bd8",
       "changes": [
-        "Retains the title editor and keyboard hand-off with the pane editor atom and local title drafts; removes upstream autosave, global navigation and shared user state."
+        "Retains the title editor and keyboard hand-off with the pane editor atom and local title drafts; removes upstream autosave, global navigation and shared user state.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -313,7 +315,8 @@
         "Labeled the plain-text comment list without implying public visibility and gave its inner tab a distinct accessible name.",
         "Shows authorized emptiness only after a successful projection read, preserving the comment input during read failure and retry.",
         "Accepts a tab-owned comment draft so tab switches preserve text, pending write identity and acknowledgment state.",
-        "Preserves an empty opaque continuation token; only null ends comment paging."
+        "Preserves an empty opaque continuation token; only null ends comment paging.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -321,7 +324,8 @@
       "destination": "src/vendor/docmost/client/features/comment/components/comment-list-item.tsx",
       "upstreamSha256": "a5ff7b582f4d7d1c8a729d66edc37e1eb54c3353049da77d899970c04ce14d81",
       "changes": [
-        "Renders canonical plain-text comments, authorized author names and timestamps; removes upstream threads, mentions and edit/delete operations."
+        "Renders canonical plain-text comments, authorized author names and timestamps; removes upstream threads, mentions and edit/delete operations.",
+        "Formats comment times with the host time-zone formatter."
       ]
     },
     {
@@ -330,7 +334,8 @@
       "upstreamSha256": "8d5c6e7c989b0a09f60b9c80564638c8454a341972f2fedbdecd57d9f08f9bf8",
       "changes": [
         "Keeps the core Tiptap comment input with the API-supported plain-text schema and local callbacks; preserves drafts until mutation acknowledgment.",
-        "Synchronizes restored tab draft text without emitting a new edit or resetting matching editor content."
+        "Synchronizes restored tab draft text without emitting a new edit or resetting matching editor content.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -346,7 +351,8 @@
       "changes": [
         "Keeps read-only core Tiptap revision rendering and change decorations using canonical immutable revision bodies; removes upstream history queries and excludes silent unsupported-content conversion.",
         "Schedule cancellable history content and decoration updates after the React commit to protect React node view rendering",
-        "Aligns visible Korean revision copy with version terminology without changing revision data semantics."
+        "Aligns visible Korean revision copy with version terminology without changing revision data semantics.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -354,7 +360,8 @@
       "destination": "src/vendor/docmost/client/features/page-history/components/history-list.tsx",
       "upstreamSha256": "a06284d8daf2939f27b50e7ffd6d15c81b141e2f907e329e86b7d10863b0984f",
       "changes": [
-        "Keeps core revision selection, comparison and restore controls with bounded page props and current revision-guarded domain callbacks; removes prefetch, global query cache and modal state."
+        "Keeps core revision selection, comparison and restore controls with bounded page props and current revision-guarded domain callbacks; removes prefetch, global query cache and modal state.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -363,7 +370,9 @@
       "upstreamSha256": "0fec4a58de00c41c98b2ff3694125fc020c260ce3a8d9150be1179a11e8482ee",
       "changes": [
         "Keeps core revision rows and comparison controls with canonical revision IDs, titles and timestamps; removes upstream contributor and prefetch fields.",
-        "Aligns visible Korean revision label with version terminology."
+        "Aligns visible Korean revision label with version terminology.",
+        "Routes hardcoded Korean labels through the editor locale.",
+        "Formats revision times with the host time-zone formatter."
       ]
     },
     {
@@ -450,7 +459,9 @@
         "Separates Modal content and viewport classNames so full-screen sizing keeps the native horizontal flex layout and anchors a non-portaled dialog at the viewport origin.",
         "Uses the injected access lifecycle, clears cached XML on revocation and withholds the preserved dirty dialog during attachment revalidation.",
         "Keeps the iframe edit/view URL and verified native window stable during temporary revalidation, including pending autosave after hidden-modal ref detachment.",
-        "Aligns visible Korean attachment-apply button label with version terminology."
+        "Aligns visible Korean attachment-apply button label with version terminology.",
+        "Routes hardcoded Korean labels through the editor locale.",
+        "Reads the Draw.io origin from the host mount option before the build-time setting."
       ]
     },
     {
@@ -462,7 +473,8 @@
         "Portals the diagram dialog to the document body so its controls remain inside the viewport in either editing pane, and labels its close control.",
         "Use the GUI locale and explicit guarded exit; render authorized stored scenes through sanitized local SVG previews",
         "Normalize Korean GUI language codes before selecting the explicitly enabled bundled SDK locale",
-        "Uses the injected access lifecycle and preserves the mounted dirty canvas while authorized attachment bytes are revalidated."
+        "Uses the injected access lifecycle and preserves the mounted dirty canvas while authorized attachment bytes are revalidated.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -474,7 +486,8 @@
         "Portals the diagram dialog to the document body so its controls remain inside the viewport in either editing pane, and labels its close control.",
         "Disables HTML labels at the Mermaid root configuration so sanitized SVG retains its node and edge text.",
         "Clears source and preview on injected access revocation and preserves the hidden dirty source editor during revalidation.",
-        "Aligns visible Korean attachment-apply button label with version terminology."
+        "Aligns visible Korean attachment-apply button label with version terminology.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -550,7 +563,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/link/link-editor-panel.tsx",
       "upstreamSha256": "f21c8f19d82bf6634c60e1cb5f22f4c096d3cf5dafd593495a1c54191e28412c",
       "changes": [
-        "Keeps core link editing, apply/remove and keyboard controls with the canonical URL sanitizer; removes upstream note-search coupling."
+        "Keeps core link editing, apply/remove and keyboard controls with the canonical URL sanitizer; removes upstream note-search coupling.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -574,7 +588,8 @@
       "upstreamSha256": "ddce9f399bc72daad8fe1fdfc306422a23389c96a40f3d5acdd3889d2b1cd500",
       "changes": [
         "Keeps the core file card and download controls using lazy authorized attachment blobs and object-URL cleanup; removes raw upstream storage URLs and unsupported previews.",
-        "Translates the untitled attachment fallback label via t(\"attachment\")."
+        "Translates the untitled attachment fallback label via t(\"attachment\").",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -582,7 +597,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/image/image-view.tsx",
       "upstreamSha256": "68098f885e895eaa9bbf661129b8421918e93be26204ee660b0ec69f271bc497",
       "changes": [
-        "Keeps the core image node wrapper with lazy authorized blobs and alt text; removes raw upstream storage URLs, resize and alignment fields unsupported by the canonical schema."
+        "Keeps the core image node wrapper with lazy authorized blobs and alt text; removes raw upstream storage URLs, resize and alignment fields unsupported by the canonical schema.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {
@@ -605,7 +621,8 @@
       "upstreamSha256": "8acae7e7c8fbabe351579abc52d4edb1205272cf3dae97aa468dc68599d058dd",
       "changes": [
         "Keeps the core page renderer, error boundary and header/editor composition with explicit authorized pane props; removes upstream page queries, global routes, public sharing and Enterprise controls.",
-        "Adds a pane-controlled contextual aside beside the document, combines the retained AppShell aside styling with the local pane layout, and hides the aside without unmounting it when closed."
+        "Adds a pane-controlled contextual aside beside the document, combines the retained AppShell aside styling with the local pane layout, and hides the aside without unmounting it when closed.",
+        "Routes hardcoded Korean labels through the editor locale."
       ]
     },
     {

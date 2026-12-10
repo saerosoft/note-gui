@@ -22,6 +22,6 @@ export function LinkEditorPanel({ onSetLink }: { onSetLink: (url: string) => voi
       </div></Group>
     </UnstyledButton>
   </ScrollArea.Autosize>}
-  {!!url && !safe && <Text role="alert" c="red">HTTP, HTTPS 또는 이메일 링크를 입력해 주세요.</Text>}
+  {!!url && !safe && <Text role="alert" c="red">{t("Enter an HTTP, HTTPS, or email link.")}</Text>}
   </div>;
 }

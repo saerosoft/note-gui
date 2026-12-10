@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NoteCoreApi, Space } from './model';
 import { useNoteAccess, useNoteAuthorityRefresh, useNotePolicy } from './hostRuntime';
 import { validateNoteContentAccess, type NoteContentAccess } from './collaboration';
+import { docmostI18n } from './docmost/i18n';
 
 // A 30-second interval and deadline bound stale display to 60 seconds, excluding browser scheduling; focus/visibility also checks.
 const ACCESS_CHECK_INTERVAL = 30_000;
@@ -10,7 +11,7 @@ const ACCESS_CHECK_DEADLINE = 30_000;
 function withinAccessDeadline<T>(operation: Promise<T>): Promise<T> {
   let timer = 0;
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = window.setTimeout(() => reject(new Error('접근 권한 확인 시간이 초과되었습니다. 다시 시도해 주세요.')), ACCESS_CHECK_DEADLINE);
+    timer = window.setTimeout(() => reject(new Error(docmostI18n.t('The access check timed out. Try again.'))), ACCESS_CHECK_DEADLINE);
   });
   return Promise.race([operation, deadline]).finally(() => window.clearTimeout(timer));
 }
@@ -42,7 +43,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
       const current = await withinAccessDeadline(api.spaces());
       const currentPolicies = policy ? new Map(await withinAccessDeadline(Promise.all(current.map(async space => {
         const value = validateNoteContentAccess(await policy.contentAccess(space.id), space.id);
-        if (!value.capabilities.read) throw new Error('공간의 현재 읽기 권한을 확인해 주세요.');
+        if (!value.capabilities.read) throw new Error(docmostI18n.t('Check your current read access to the space.'));
         return [space.id, value] as const;
       })))) : undefined;
       const policyStamp = JSON.stringify([...currentPolicies?.values() ?? []].map(value => [value.spaceId, value.organizationId, value.mode, value.policyRevision, value.accessEpoch, ...['read', 'write', 'review', 'manageSource', 'manageRule'].map(key => Reflect.get(value.capabilities, key))]).sort());
@@ -72,7 +73,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
       if (!active.current || stopped.current || sequence !== request.current) return;
       version.current++;
       blocked.current = true;
-      setFailure(error instanceof Error ? error : new Error('접근 권한을 확인하지 못했습니다. 다시 시도해 주세요.'));
+      setFailure(error instanceof Error ? error : new Error(docmostI18n.t('Could not check access. Try again.')));
       setRefreshing(false);
       if (hostRefresh) throw error;
     } finally {

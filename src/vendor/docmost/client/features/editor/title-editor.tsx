@@ -34,7 +34,7 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
     content: titleDocument(title), editable, immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     onUpdate: ({ editor }) => change.current(editor.getText()),
-    editorProps: { attributes: { "aria-label": "노트 제목", role: "textbox", "aria-readonly": String(!editable) } },
+    editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } },
   }, [pageId]);
 
   useEffect(() => {
@@ -48,8 +48,8 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
   }, [title, titleEditor]);
   useEffect(() => {
     titleEditor?.setEditable(editable, false);
-    titleEditor?.setOptions({ editorProps: { attributes: { "aria-label": "노트 제목", role: "textbox", "aria-readonly": String(!editable) } } });
-  }, [editable, titleEditor]);
+    titleEditor?.setOptions({ editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } } });
+  }, [editable, titleEditor, t]);
 
   function handleTitleKeyDown(event: React.KeyboardEvent) {
     if (!titleEditor || !pageEditor || !editable || event.shiftKey) return;

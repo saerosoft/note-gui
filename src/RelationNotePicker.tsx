@@ -3,6 +3,8 @@ import { Button, Group, TextInput } from '@mantine/core';
 import type { NoteRelationsApi, NoteSummary, RelationTargetPage } from './model';
 import { useNoteAccess } from './hostRuntime';
 import { ApiError } from './access';
+import { useTranslation } from 'react-i18next';
+import { activeNoteLocale } from './docmost/i18n';
 
 interface Props {
   api: NoteRelationsApi; noteId: string; label: string; selected: NoteSummary | null;
@@ -12,6 +14,7 @@ interface Revalidation { resolve: () => void; reject: (reason: unknown) => void 
 
 /** The server applies relation audience/owner rules before counting and paging. */
 export function RelationNotePicker({ api, noteId, label, selected, onSelect, disabled = false, error: fieldError }: Props) {
+  const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -76,38 +79,38 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
     if (debounce) timer = window.setTimeout(() => { void load(); }, 250); else void load();
     return () => { alive = false; generation.current++; window.clearTimeout(timer); };
   }, [api, noteId, query, cursor, refresh, revoked, selected]);
-  if (revoked) return <p role="alert">접근 권한이 변경되었습니다. 노트를 다시 열어 주세요.</p>;
+  if (revoked) return <p role="alert">{t('Access has changed. Reopen the note.')}</p>;
   if (selected && !revalidation.current) return <div className="note-picker">
     <span>{label}: <strong>{selected.title}</strong></span>
-    <Button size="xs" variant="subtle" disabled={disabled} onClick={() => onSelect(null)}>다시 선택</Button>
+    <Button size="xs" variant="subtle" disabled={disabled} onClick={() => onSelect(null)}>{t('Choose again')}</Button>
     {fieldError && <p role="alert">{fieldError}</p>}
   </div>;
   const page = answer?.noteId === noteId ? answer : null;
   return <div className="note-picker" aria-busy={loading}>
     <TextInput
       label={label}
-      description="같은 공간과 공개 범위의 노트만 연결할 수 있습니다. 개인 노트끼리는 소유자도 같아야 합니다."
-      placeholder="노트 제목이나 본문으로 찾기"
+      description={t('Only notes in the same space and visibility can be linked. Private notes must also share an owner.')}
+      placeholder={t('Search by note title or body')}
       value={query}
       disabled={disabled}
       maxLength={200}
       error={fieldError ? <span role="alert">{fieldError}</span> : undefined}
       onChange={event => { typing.current = event.currentTarget.value !== query; setQuery(event.currentTarget.value); setCursors([]); setAnswer(null); setError(''); }}
       onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}/>
-    {loading && <p role="status">연결할 노트를 읽는 중…</p>}
-    {error && <div><p role="alert">{error}</p><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}>검색 다시 시도</Button></div>}
+    {loading && <p role="status">{t('Loading notes to link…')}</p>}
+    {error && <div><p role="alert">{error}</p><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}>{t('Retry search')}</Button></div>}
     {page && <>
-      <p>연결 가능한 노트 {page.total.toLocaleString('ko-KR')}개</p>
-      {!page.items.length && <p>{page.total ? '이 페이지에 남은 대상이 없습니다. 이전 페이지로 돌아가거나 검색어를 바꿔 주세요.' : '연결 가능한 노트를 찾지 못했습니다.'}</p>}
-      {page.items.length > 0 && <ul aria-label={label + ' 검색 결과'}>
+      <p>{t('Linkable notes: {{total}}', { total: page.total.toLocaleString(activeNoteLocale()) })}</p>
+      {!page.items.length && <p>{page.total ? t('No targets remain on this page. Go back a page or change the search.') : t('No linkable notes found.')}</p>}
+      {page.items.length > 0 && <ul aria-label={t('{{label}} search results', { label })}>
         {page.items.map(value => <li key={value.id}><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => onSelect(value)}>{value.title}</Button></li>)}
       </ul>}
-      <Group aria-label={label + ' 페이지'}>
-        <Button size="xs" variant="subtle" disabled={disabled || loading || !cursors.length} onClick={() => { setAnswer(null); setCursors(value => value.slice(0, -1)); }}>이전 대상</Button>
-        <span>{cursors.length + 1}페이지</span>
+      <Group aria-label={t('{{label}} pages', { label })}>
+        <Button size="xs" variant="subtle" disabled={disabled || loading || !cursors.length} onClick={() => { setAnswer(null); setCursors(value => value.slice(0, -1)); }}>{t('Previous targets')}</Button>
+        <span>{t('Results page {{page}}', { page: cursors.length + 1 })}</span>
         <Button size="xs" variant="subtle" disabled={disabled || loading || page.nextCursor === null} onClick={() => {
           if (page.nextCursor !== null) { setAnswer(null); setCursors(value => [...value, page.nextCursor!]); }
-        }}>다음 대상</Button>
+        }}>{t('Next targets')}</Button>
       </Group>
     </>}
   </div>;

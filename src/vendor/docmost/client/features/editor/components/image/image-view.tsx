@@ -4,8 +4,10 @@ import clsx from "clsx";
 import classes from "./image-view.module.css";
 import { useAuthorizedFile } from "@knowledge/docmost/useAuthorizedFile";
 import { Button } from "@mantine/core";
+import { useTranslation } from "react-i18next";
 
 export default function ImageView(props: NodeViewProps) {
+  const { t } = useTranslation();
   const { node, selected } = props;
   const file = useAuthorizedFile(node.attrs.fileId ? String(node.attrs.fileId) : null);
   const src = file.url;
@@ -24,7 +26,7 @@ export default function ImageView(props: NodeViewProps) {
           <Image radius="md" fit="contain" src={src} alt={alt} />
         )}
         {!src && file.visible && !file.error && <Loader size={20}/>}
-        {!file.visible && <Button size="xs" variant="subtle" onClick={file.load}>이미지 열기</Button>}
+        {!file.visible && <Button size="xs" variant="subtle" onClick={file.load}>{t("Open image")}</Button>}
         {file.error && <Text role="alert" c="red">{file.error}</Text>}
       </div>
     </NodeViewWrapper>

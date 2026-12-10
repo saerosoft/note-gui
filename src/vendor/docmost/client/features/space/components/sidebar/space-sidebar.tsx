@@ -1,6 +1,7 @@
 import { Group, SegmentedControl, Text, UnstyledButton } from '@mantine/core';
 import { IconHome, IconMessages, IconSearch, IconSettings } from '@tabler/icons-react';
 import type { MouseEventHandler, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SwitchSpace } from './switch-space';
 import classes from './space-sidebar.module.css';
 import layout from '@knowledge/docmost/HostLayout.module.css';
@@ -22,6 +23,7 @@ interface Props {
 }
 export function SpaceSidebar({ spaces, spaceId, onSpaceChange, overviewHref, askHref, settingsHref,
   sourceHref, onNavigate, onSearch, split, target, onTargetChange, children }: Props) {
+  const { t } = useTranslation();
   return <div className={classes.navbar}>
     <div className={classes.section + ' ' + classes.spaceSection}>
       <Group gap={4} wrap="nowrap" justify="space-between" style={{ width: '100%' }}>
@@ -31,27 +33,27 @@ export function SpaceSidebar({ spaces, spaceId, onSpaceChange, overviewHref, ask
     <div className={classes.section}>
       <div className={classes.menuItems}>
         {overviewHref && <UnstyledButton component="a" href={overviewHref} onClick={onNavigate} className={classes.menu}>
-          <div className={classes.menuItemInner}><IconHome size={18} className={classes.menuItemIcon} stroke={2}/><span>개요</span></div>
+          <div className={classes.menuItemInner}><IconHome size={18} className={classes.menuItemIcon} stroke={2}/><span>{t('Overview')}</span></div>
         </UnstyledButton>}
         <UnstyledButton className={classes.menu} onClick={onSearch} disabled={!spaceId}>
-          <div className={classes.menuItemInner}><IconSearch size={18} className={classes.menuItemIcon} stroke={2}/><span>검색</span></div>
+          <div className={classes.menuItemInner}><IconSearch size={18} className={classes.menuItemIcon} stroke={2}/><span>{t('Search')}</span></div>
         </UnstyledButton>
         {askHref && <UnstyledButton component="a" href={askHref} onClick={onNavigate} className={classes.menu}>
-          <div className={classes.menuItemInner}><IconMessages size={18} className={classes.menuItemIcon} stroke={2}/><span>AI 대화</span></div>
+          <div className={classes.menuItemInner}><IconMessages size={18} className={classes.menuItemIcon} stroke={2}/><span>{t('AI chat')}</span></div>
         </UnstyledButton>}
         {settingsHref && <UnstyledButton component="a" href={settingsHref} onClick={onNavigate} className={classes.menu}>
-          <div className={classes.menuItemInner}><IconSettings size={18} className={classes.menuItemIcon} stroke={2}/><span>공간 설정</span></div>
+          <div className={classes.menuItemInner}><IconSettings size={18} className={classes.menuItemIcon} stroke={2}/><span>{t('Space configuration')}</span></div>
         </UnstyledButton>}
       </div>
     </div>
     {split && <div className={layout.paneTarget}>
-      <Text size="xs" c="dimmed" mb={4}>노트를 열 창</Text>
-      <SegmentedControl size="xs" fullWidth aria-label="노트를 열 창" value={target}
-        onChange={onTargetChange} data={[{ value: 'left', label: '왼쪽 창' }, { value: 'right', label: '오른쪽 창' }]}/>
+      <Text size="xs" c="dimmed" mb={4}>{t('Pane to open notes in')}</Text>
+      <SegmentedControl size="xs" fullWidth aria-label={t('Pane to open notes in')} value={target}
+        onChange={onTargetChange} data={[{ value: 'left', label: t('Left pane') }, { value: 'right', label: t('Right pane') }]}/>
     </div>}
     <div className={`${classes.section} ${classes.sectionPages} ${layout.sectionPages}`}><div className={`${classes.pages} ${layout.pages}`}>{children}</div></div>
     <div className={classes.footer}>
-      <Text size="xs" c="dimmed"><a href={sourceHref} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>소스 · AGPL</a></Text>
+      <Text size="xs" c="dimmed"><a href={sourceHref} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{t('Source · AGPL')}</a></Text>
     </div>
   </div>;
 }

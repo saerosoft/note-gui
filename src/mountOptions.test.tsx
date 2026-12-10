@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createNoteAccess } from './access';
+import { mountNoteCoreGui, type MountedNoteGui } from './index';
+import type { NoteCoreApi } from './model';
+import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
+import { docmostI18n } from './docmost/i18n';
+import { NoteDrawioOriginContext, useDrawioOrigin } from './docmost/diagramFiles';
+import HistoryItem from './vendor/docmost/client/features/page-history/components/history-item';
+import CommentListItem from './vendor/docmost/client/features/comment/components/comment-list-item';
+
+const coreApi = { spaces: async () => [] } as unknown as NoteCoreApi;
+let container: HTMLDivElement;
+let mounted: MountedNoteGui | undefined;
+
+beforeEach(() => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  container = document.createElement('div');
+  document.body.append(container);
+});
+
+afterEach(() => {
+  if (mounted) { act(() => mounted!.unmount()); mounted = undefined; }
+  container.remove();
+  cleanup();
+  void docmostI18n.changeLanguage('ko-KR');
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+function mount(options: Record<string, unknown> = {}) {
+  return mountNoteCoreGui(container, { api: coreApi, host: { access: createNoteAccess(), destinations: {} }, ...options });
+}
+
+it('applies the host locale at mount and switches it in place', async () => {
+  await act(async () => { mounted = mount({ locale: 'en-US' }); });
+  expect(docmostI18n.language).toBe('en-US');
+  expect(docmostI18n.t('Insert diagram')).toBe('Insert diagram');
+  await act(async () => { mounted!.setLocale('ko-KR'); });
+  expect(docmostI18n.language).toBe('ko-KR');
+  expect(docmostI18n.t('Insert diagram')).toBe('다이어그램 삽입');
+  expect(() => mounted!.setLocale('fr-FR' as 'ko-KR')).toThrow(RangeError);
+});
+
+it('rejects an unsupported locale or a non-origin Draw.io address before mounting', () => {
+  expect(() => mount({ locale: 'ja-JP' })).toThrow(RangeError);
+  expect(() => mount({ drawioOrigin: 'http://drawio.example.test' })).toThrow(RangeError);
+  expect(() => mount({ drawioOrigin: 'https://drawio.example.test/editor' })).toThrow(RangeError);
+  expect(container.childElementCount).toBe(0);
+});
+
+it('prefers the host Draw.io origin over the build-time setting', () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://build.example.test');
+  function Probe() { return <output>{useDrawioOrigin() ?? 'none'}</output>; }
+  render(<>
+    <section aria-label="host"><NoteDrawioOriginContext.Provider value="https://drawio.example.test"><Probe/></NoteDrawioOriginContext.Provider></section>
+    <section aria-label="build"><Probe/></section>
+  </>);
+  expect(within(screen.getByRole('region', { name: 'host' })).getByText('https://drawio.example.test')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'build' })).getByText('https://build.example.test')).toBeTruthy();
+});
+
+it('formats dates in the requested locale', () => {
+  expect(createNoteDateTimeFormatter('Asia/Seoul', 'en-US')('2026-10-27T00:00:00Z')).toBe('Oct 27, 2026, 9:00 AM (Asia/Seoul)');
+});
+
+it('shows history and comment times on the host workspace clock', () => {
+  const instant = '2026-10-27T00:00:00Z';
+  render(<MantineProvider env="test"><NoteDateTimeContext.Provider value={createNoteDateTimeFormatter('America/New_York')}>
+    <HistoryItem historyItem={{ id: 'r1', revision: 3, title: 'Plan', createdAt: instant, bodyJson: { type: 'doc' } }} index={0} onSelect={vi.fn()}
+      isActive={false} compareMode={false} isChecked={false} isCheckboxDisabled={false} canCompare={false} onToggleCompare={vi.fn()} onStartCompare={vi.fn()}/>
+    <CommentListItem comment={{ id: 'c1', body: '', createdAt: instant, authorName: 'Kim' }}/>
+  </NoteDateTimeContext.Provider></MantineProvider>);
+  expect(screen.getAllByText('2026. 10. 26. 오후 8:00 (America/New_York)')).toHaveLength(2);
+});

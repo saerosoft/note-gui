@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { NoteApi, NoteFile, Page } from './model';
 import { formatByteSize, NoteAttachments } from './NoteAttachments';
 import { clearAccess, refreshAccess } from './transport';
+import { docmostI18n } from './docmost/i18n';
 
 afterEach(cleanup);
 const file = (id: string, revision = 1): NoteFile => ({
@@ -32,6 +33,19 @@ it('lists immutable file revisions with native authorized download links and exa
   expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === '버전 2 · application/pdf · 237.2 MB')).toBeTruthy();
   expect(screen.getAllByTitle('248,710,446 바이트')).toHaveLength(2);
   expect(value.attachment).not.toHaveBeenCalled();
+});
+
+it('renders English labels in the en-US locale', async () => {
+  await docmostI18n.changeLanguage('en-US');
+  try {
+    const value = fixture();
+    value.files.mockResolvedValue(page([file('current', 2)]));
+    render(<NoteAttachments api={value.api} noteId="note" revision={3}/>);
+    expect(await screen.findByTitle('248,710,446 bytes')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Refresh attachments' })).toBeTruthy();
+    expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === 'Version 2 · application/pdf · 237.2 MB')).toBeTruthy();
+    expect(screen.getByText('Attachment page 1 · 1 files')).toBeTruthy();
+  } finally { await docmostI18n.changeLanguage('ko-KR'); }
 });
 
 it.each(['file-49', ''])('replaces bounded pages using opaque attachment cursor %s without duplicating rows', async cursor => {

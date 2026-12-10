@@ -21,8 +21,8 @@ export default function Page({ editor, editorKey, header, panels, panelOpen = tr
     }/>
   )}>
     <div className={classes.page}><MemoizedPageHeader>{header}</MemoizedPageHeader>
-      <div className={classes.content}><article className={classes.document} aria-label="노트 내용"><MemoizedFullEditor key={editorKey} {...editor}/></article>
-        {panels && <aside className={classes.aside + " " + shellClasses.aside} hidden={!panelOpen} aria-label="페이지 컨텍스트">{panels}</aside>}
+      <div className={classes.content}><article className={classes.document} aria-label={t("Note content")}><MemoizedFullEditor key={editorKey} {...editor}/></article>
+        {panels && <aside className={classes.aside + " " + shellClasses.aside} hidden={!panelOpen} aria-label={t("Page context")}>{panels}</aside>}
       </div>
     </div>
   </ErrorBoundary>;

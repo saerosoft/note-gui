@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { IconEdit } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useDiagramSource } from "@knowledge/docmost/useDiagramSource";
-import { approvedDrawioOrigin, diagramPayload } from "@knowledge/docmost/diagramFiles";
+import { diagramPayload, useDrawioOrigin } from "@knowledge/docmost/diagramFiles";
 import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
@@ -29,7 +29,7 @@ export default function DrawioView(props: NodeViewProps) {
   const computedColorScheme = useComputedColorScheme();
   const [dirty, setDirty] = useState(false);
   const [messageError, setMessageError] = useState("");
-  const origin = approvedDrawioOrigin(import.meta.env.VITE_DRAWIO_ORIGIN);
+  const origin = useDrawioOrigin();
   useDiagramUnload(opened && dirty);
   useEffect(() => access.onAccessLost(() => { authorized.current = false; frameWindow.current = null; xml.current = ""; setInitialXML(""); setDirty(false); setMessageError(""); close(); }), [access, close]);
 
@@ -67,18 +67,18 @@ export default function DrawioView(props: NodeViewProps) {
 
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={!stored.busy} withinPortal={false} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
-      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label="Draw.io 닫기" disabled={stored.busy}/></Modal.Header>
+      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label={t("Close Draw.io")} disabled={stored.busy}/></Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
-          {origin ? <><Text size="xs">이 편집기를 열면 다이어그램 원문이 승인된 {origin} 주소로 전달됩니다.</Text>
+          {origin ? <><Text size="xs">{t("Opening this editor sends the diagram source to the approved {{origin}} address.", { origin })}</Text>
             <iframe ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
               sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas"/></>
-            : <Text>Draw.io 편집기 주소가 설정되지 않았습니다. XML 원문을 편집할 수 있습니다.</Text>}
-          <details className="drawio-source" open={!origin || undefined}><summary>XML 원본 보기</summary>
+            : <Text>{t("The Draw.io editor address is not configured. You can edit the XML source.")}</Text>}
+          <details className="drawio-source" open={!origin || undefined}><summary>{t("View XML source")}</summary>
             <Textarea label="Draw.io XML" value={initialXML} readOnly={!!origin || !stored.editable || stored.busy} autosize minRows={8} maxRows={12}
               onChange={event => { xml.current = event.currentTarget.value; setInitialXML(xml.current); setDirty(true); }}/>
           </details>
           {(stored.error || messageError) && <Text role="alert" c="red">{stored.error || messageError}</Text>}
-          <Group justify="flex-end" mt="sm"><Button onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!stored.editable}>첨부 버전 저장 후 노트에 적용</Button></Group>
+          <Group justify="flex-end" mt="sm"><Button onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!stored.editable}>{t("Save as attachment version and apply to note")}</Button></Group>
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>

@@ -11,6 +11,7 @@ import clsx from "clsx";
 import type { Revision } from "@knowledge/model";
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { useNoteDateTime } from "@knowledge/dateTime";
 
 interface HistoryItemProps {
   historyItem: Revision;
@@ -44,7 +45,7 @@ const HistoryItem = memo(function HistoryItem({
   onRestore,
 }: HistoryItemProps) {
   const { t } = useTranslation();
-  const date = new Date(historyItem.createdAt).toLocaleString("ko-KR");
+  const date = useNoteDateTime()(historyItem.createdAt);
 
   const handleClick = useCallback(() => {
     if (compareMode) {
@@ -82,8 +83,8 @@ const HistoryItem = memo(function HistoryItem({
       >
         <Text size="sm">{date}</Text>
 
-        <Text size="sm" c="dimmed">버전 {historyItem.revision} · {historyItem.title}</Text>
-        <Text size="xs" c="dimmed">{historyItem.editorName ? `편집자: ${historyItem.editorName}` : '편집자 정보 없음'}</Text>
+        <Text size="sm" c="dimmed">{t("Version {{revision}} · {{title}}", { revision: historyItem.revision, title: historyItem.title })}</Text>
+        <Text size="xs" c="dimmed">{historyItem.editorName ? t('Editor: {{name}}', { name: historyItem.editorName }) : t('No editor information')}</Text>
       </UnstyledButton>
 
       {!compareMode && (

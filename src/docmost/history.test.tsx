@@ -7,6 +7,7 @@ import { NotePanels } from '../NotePanels';
 import { DocmostPaneProvider } from './DocmostPaneProvider';
 import { AttachmentContext } from '../editor/attachmentContext';
 import { HistoryEditor } from '../vendor/docmost/client/features/page-history/components/history-editor';
+import { docmostI18n } from './i18n';
 
 const body = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const note: Note = { id: 'note', spaceId: 'space', title: 'Current', revision: 7, bodyOrigin: 'HUMAN', bodyJson: body('Current'), canEdit: true, visibility: 'PRIVATE', parentId: null };
@@ -76,6 +77,18 @@ it('displays supplied revision editors without attributing an unknown editor to 
   await screen.findByText('편집자: Peer editor');
   expect(screen.getByText('편집자 정보 없음')).toBeTruthy();
   expect(screen.queryByText('편집자: 나')).toBeNull();
+});
+it('renders history labels in English when the editor locale is en-US', async () => {
+  await docmostI18n.changeLanguage('en-US');
+  try {
+    const history = async () => ({ items: [{ ...revisions[0], editorName: 'Peer editor' }, { ...revisions[1], editorName: null }], nextCursor: null });
+    render(<DocmostPaneProvider><NotePanels api={{ ...api, history }} note={note} panel="history" dirty={false} onRestore={vi.fn()} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
+    await screen.findByRole('textbox', { name: 'Version source' });
+    expect(screen.getByText('Editor: Peer editor')).toBeTruthy();
+    expect(screen.getByText('No editor information')).toBeTruthy();
+    expect(screen.getByText('Version 2 · Title 2')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Show changes' })).toBeTruthy();
+  } finally { await docmostI18n.changeLanguage('ko-KR'); }
 });
 
 it('keeps the revision viewer read-only and blocks restore while the current pane has an unsaved draft', async () => {

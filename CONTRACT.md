@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.10` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current patch `0.10.3`). It adds host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates while preserving full backward compatibility with `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.11` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current patch `0.11.0`). It adds an optional host `locale` (`ko-KR` | `en-US`) with live `MountedNoteGui.setLocale` updates and an optional runtime `drawioOrigin`, on top of the 0.10 host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates, while preserving full backward compatibility with `0.10.x` and `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -29,7 +29,7 @@ import {
   createLocalNoteApi,
   type NoteCoreApi, type NoteKnowledgeContextApi, type NoteRelationsApi,
   type NoteCoreGuiOptions, type NoteGuiOptions, type NoteHost,
-  type NoteColorScheme, type NoteAppearance,
+  type NoteColorScheme, type NoteAppearance, type NoteLocale,
   type NoteDestination, type NoteAccessLifecycle, type NoteAccessController,
   type MountedNoteGui, type NoteGuiHostModule,
 } from '@saerosoft/note-gui';
@@ -43,6 +43,7 @@ the source offer. This entry bundles the pinned React runtime.
 
 ```ts
 type NoteColorScheme = 'light' | 'dark';
+type NoteLocale = 'ko-KR' | 'en-US';
 interface NoteAppearance {
   colorScheme?: NoteColorScheme;
   chrome?: 'full' | 'embedded';
@@ -53,6 +54,7 @@ interface MountedNoteGui {
   unmount(): void;
   hasUnsavedChanges(): boolean;
   setAppearance(appearance: NoteAppearance): void;
+  setLocale(locale: NoteLocale): void;
 }
 interface NoteCoreGuiOptions {
   api: NoteCoreApi;
@@ -64,6 +66,8 @@ interface NoteCoreGuiOptions {
   timeZone?: string;
   onDirtyChange?: (dirty: boolean) => void;
   appearance?: NoteAppearance;
+  locale?: NoteLocale;
+  drawioOrigin?: string;
 }
 ```
 
@@ -95,7 +99,21 @@ extension falls back to the default API.
 
 `timeZone` is an optional IANA zone for source/application timestamps. An invalid
 zone rejects mounting before React root creation. Its absence uses the browser
-clock. The GUI keeps `space`, `note` and optional `right` selection query
+clock. Every GUI timestamp, including revision history and comment times, uses
+this zone.
+
+`locale` selects the editor's display language and date/number formatting
+(`'ko-KR'` or `'en-US'`; default `'ko-KR'`, the 0.10 behavior). Any other value
+throws `RangeError` before React root creation. `setLocale(locale)` switches the
+language in place without remounting or losing drafts, validates the same way,
+and is a no-op after `unmount()`. The language is shared by every mount in the
+same page, so the last applied locale wins.
+
+`drawioOrigin` is the HTTPS origin (no path, query, fragment or credentials) of
+the Draw.io embed server that the diagram editor and preview frame. It overrides
+the build-time `VITE_DRAWIO_ORIGIN`; an invalid value throws `RangeError` before
+React root creation. When neither is set, Draw.io diagrams open as XML source
+only. The host must also allow this origin in its `frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection query
 parameters on the current host pathname; these are GUI locations, not KMS routes.
 
 ## Appearance and embedded chrome

@@ -1,6 +1,7 @@
 import { ActionIcon, Checkbox, Loader } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconFileDescription, IconFocus2, IconPointFilled } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { TreeNote } from "@knowledge/model";
 import type { RenderRowProps } from "./doc-tree";
 import classes from "../styles/tree.module.css";
@@ -16,18 +17,19 @@ type Props = RenderRowProps<TreeNote> & {
 };
 
 export function SpaceTreeRow({ node, isOpen, hasChildren, toggleOpen, rowRef, tabIndex, treeItemProps, checked, onCheck, onOpen, onFocusTree, loading, pageControls }: Props) {
+  const { t } = useTranslation();
   return <div className={`tree-row ${layout.treeRow}`}>
     <div ref={element => { if (typeof rowRef === "function") rowRef(element); else if (rowRef) rowRef.current = element; }}
       className={classes.node} tabIndex={tabIndex} {...treeItemProps} onClick={() => onOpen(node.id)}
       onKeyDown={event => { if (event.key === "Enter") onOpen(node.id); }}>
-      <PageArrow isOpen={isOpen} hasChildren={hasChildren} onToggle={toggleOpen} label={`${node.title} 하위 트리 보기`}/>
+      <PageArrow isOpen={isOpen} hasChildren={hasChildren} onToggle={toggleOpen} label={t("Show child tree of {{title}}", { title: node.title })}/>
       <IconFileDescription size={16} stroke={1.7} className={classes.icon}/>
       <span className={classes.text} title={node.title || undefined}>{node.title}</span>
-      {loading && <Loader size={12} aria-label={`${node.title} 하위 노트 읽는 중`}/>}
+      {loading && <Loader size={12} aria-label={t("Reading child notes of {{title}}", { title: node.title })}/>}
       {pageControls && <span className={layout.pagination}>{pageControls}</span>}
-      {hasChildren && onFocusTree && <span className={classes.actions}><ActionIcon size={20} variant="subtle" color="gray" aria-label={`${node.title} 하위 트리에 집중`} onClick={event => { event.stopPropagation(); onFocusTree(); }}><IconFocus2 size={15}/></ActionIcon></span>}
+      {hasChildren && onFocusTree && <span className={classes.actions}><ActionIcon size={20} variant="subtle" color="gray" aria-label={t("Focus on child tree of {{title}}", { title: node.title })} onClick={event => { event.stopPropagation(); onFocusTree(); }}><IconFocus2 size={15}/></ActionIcon></span>}
     </div>
-    <Checkbox size="xs" className={layout.selection} data-checked={checked || undefined} aria-label={`${node.title} 선택`} checked={checked} onChange={onCheck} disabled={!onCheck}/>
+    <Checkbox size="xs" className={layout.selection} data-checked={checked || undefined} aria-label={t("Select {{title}}", { title: node.title })} checked={checked} onChange={onCheck} disabled={!onCheck}/>
   </div>;
 }
 

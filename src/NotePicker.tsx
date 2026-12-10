@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, TextInput } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
 import type { NoteCoreApi, NoteRelationsApi, NoteSummary } from './model';
 import { RelationNotePicker } from './RelationNotePicker';
 import { useNoteAccess } from './hostRuntime';
@@ -14,6 +15,7 @@ export function NotePicker(props: Props) {
 }
 
 function ReadableNotePicker({ api, spaceId, label, selected, onSelect, exclude = [], disabled = false }: Props) {
+  const { t } = useTranslation();
   const access = useNoteAccess();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<NoteSummary[] | null>(null);
@@ -49,15 +51,15 @@ function ReadableNotePicker({ api, spaceId, label, selected, onSelect, exclude =
   if (selected) {
     return <div className="note-picker">
       <span>{label}: <strong>{selected.title}</strong></span>
-      <Button size="xs" variant="subtle" disabled={disabled} onClick={() => onSelect(null)}>다시 선택</Button>
+      <Button size="xs" variant="subtle" disabled={disabled} onClick={() => onSelect(null)}>{t('Choose again')}</Button>
     </div>;
   }
   const candidates = results?.filter(value => !exclude.includes(value.id)) ?? [];
   return <div className="note-picker">
-    <TextInput label={label} placeholder="노트 제목으로 찾기" value={query} disabled={disabled} maxLength={200} onChange={event => setQuery(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}/>
+    <TextInput label={label} placeholder={t('Find by note title')} value={query} disabled={disabled} maxLength={200} onChange={event => setQuery(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}/>
     {error && <p role="alert">{error}</p>}
-    {results && !candidates.length && <p>찾은 노트가 없습니다.</p>}
-    {candidates.length > 0 && <ul aria-label={`${label} 검색 결과`}>
+    {results && !candidates.length && <p>{t('No notes found.')}</p>}
+    {candidates.length > 0 && <ul aria-label={t('{{label}} search results', { label })}>
       {candidates.map(value => <li key={value.id}><Button size="xs" variant="subtle" disabled={disabled} onClick={() => { onSelect(value); setQuery(''); }}>{value.title}</Button></li>)}
     </ul>}
   </div>;

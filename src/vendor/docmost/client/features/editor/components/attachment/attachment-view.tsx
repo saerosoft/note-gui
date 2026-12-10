@@ -30,7 +30,7 @@ export default function AttachmentView(props: NodeViewProps) {
             )}
 
             <Text component="span" size="md" truncate="end" style={{ minWidth: 0 }}>
-              {!url && file.visible && !file.error ? "첨부파일 읽는 중…" : name}
+              {!url && file.visible && !file.error ? t("Loading attachment…") : name}
             </Text>
 
             <Text component="span" size="sm" c="dimmed" style={{ flexShrink: 0 }}>
@@ -47,7 +47,7 @@ export default function AttachmentView(props: NodeViewProps) {
           )}
         </Group>
       </Paper>
-      {!file.visible && <Button size="xs" variant="subtle" onClick={file.load}>첨부파일 열기</Button>}
+      {!file.visible && <Button size="xs" variant="subtle" onClick={file.load}>{t("Open attachment")}</Button>}
       {file.error && <Text role="alert" c="red">{file.error}</Text>}
     </NodeViewWrapper>
   );

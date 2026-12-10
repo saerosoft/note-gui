@@ -138,7 +138,7 @@ function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPa
             onRestore={canRestore ? handleRestoreItem : undefined}
           />
         ))}
-        {hasNextPage && <Button disabled={isLoading} onClick={fetchNextPage}>이력 더 보기</Button>}
+        {hasNextPage && <Button disabled={isLoading} onClick={fetchNextPage}>{t("Load more history")}</Button>}
       </ScrollArea>
 
       {compareMode ? (

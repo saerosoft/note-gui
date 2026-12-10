@@ -19,6 +19,8 @@ export interface NoteHost {
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }
 export type NoteColorScheme = 'light' | 'dark';
+/** Editor display language. Defaults to 'ko-KR'. */
+export type NoteLocale = 'ko-KR' | 'en-US';
 export interface NoteAppearance {
   /** Host-controlled colour scheme. When set, the GUI ignores its own stored preference and OS setting. */
   colorScheme?: NoteColorScheme;
@@ -35,6 +37,10 @@ export interface NoteCoreGuiOptions {
   timeZone?: string;
   onDirtyChange?: (dirty: boolean) => void;
   appearance?: NoteAppearance;
+  /** Editor display language; defaults to 'ko-KR'. */
+  locale?: NoteLocale;
+  /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
+  drawioOrigin?: string;
 }
 
 export interface NoteGuiOptions {
@@ -47,12 +53,18 @@ export interface NoteGuiOptions {
   onNavigate?: (href: string) => boolean;
   onDirtyChange?: (dirty: boolean) => void;
   appearance?: NoteAppearance;
+  /** Editor display language; defaults to 'ko-KR'. */
+  locale?: NoteLocale;
+  /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
+  drawioOrigin?: string;
 }
 
 export interface MountedNoteGui {
   unmount: () => void;
   hasUnsavedChanges: () => boolean;
   setAppearance: (appearance: NoteAppearance) => void;
+  /** Switches the editor display language in place without remounting. */
+  setLocale: (locale: NoteLocale) => void;
 }
 
 /** The framework-neutral contract used by browser hosts of the ESM distribution. */

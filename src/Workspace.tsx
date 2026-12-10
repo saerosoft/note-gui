@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ActionIcon, Alert, Button, Modal, Text, Tooltip } from '@mantine/core';
 import { IconLayoutColumns, IconLayoutSidebar } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import type { NoteCoreApi } from './model';
 import { NoteTree } from './NoteTree';
 import { NotePicker } from './NotePicker';
@@ -13,6 +14,7 @@ import SidebarToggle from './vendor/docmost/client/components/ui/sidebar-toggle-
 import { SpaceSidebar } from './vendor/docmost/client/features/space/components/sidebar/space-sidebar';
 
 export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
+  const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
   const { onAccessLost } = useNoteAccess();
   const { onNavigate } = useNoteHost();
@@ -41,7 +43,7 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
     accessLost.current = true; setSpaceId(null); setLeft(null); setRight(null); setSearchOpened(false);
     dirty.current = { left: false, right: false };
     reportDirty(false);
-    setError('로그인 또는 공간 접근 권한을 확인해 주세요. 메인 화면에서 같은 계정으로 로그인한 뒤 새로고침하면 요청한 공간과 노트를 다시 엽니다.');
+    setError(t('Check your sign-in or space access. Sign in with the same account on the main screen and refresh to reopen the requested space and note.'));
   }), []);
   useEffect(() => {
     // Preserve the requested URL after access loss so a later sign-in can restore authorized locations.
@@ -72,20 +74,20 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
 
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || event.currentTarget.target === '_blank') return;
-    if ((dirty.current.left || dirty.current.right) && !window.confirm('저장하지 않은 변경이 있습니다. 메인 화면으로 이동할까요?')) {
+    if ((dirty.current.left || dirty.current.right) && !window.confirm(t('You have unsaved changes. Go to the main screen?'))) {
       event.preventDefault(); return;
     }
     if (onNavigate?.(event.currentTarget.href)) event.preventDefault();
   }
   function changeSpace(value: string) {
     if (value === spaceId) return;
-    if ((dirty.current.left || dirty.current.right) && !window.confirm('공간을 바꾸고 저장하지 않은 변경을 버릴까요?')) return;
+    if ((dirty.current.left || dirty.current.right) && !window.confirm(t('Switch spaces and discard unsaved changes?'))) return;
     setSpaceId(value); setLeft(null); setRight(null); setSearchOpened(false); setTarget('left');
     dirty.current = { left: false, right: false };
     reportDirty(false);
   }
   function toggleSplit() {
-    if (split && dirty.current.right && !window.confirm('오른쪽 창의 저장하지 않은 변경을 버릴까요?')) return;
+    if (split && dirty.current.right && !window.confirm(t('Discard unsaved changes in the right pane?'))) return;
     if (split) { dirty.current.right = false; reportDirty(dirty.current.left); }
     setSplit(value => !value); setTarget('left');
   }
@@ -95,8 +97,8 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   const currentSpace = spaces.find(value => value.id === spaceId);
   const askHref = spaceId ? destination({ kind: 'ask', spaceId }) : undefined;
   return <NotePolicyContext.Provider value={access.policies}><div className="note-gui-root" data-chrome={chrome}>
-    {access.failure && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>접근 권한 다시 확인</Button></Alert>}
-    {(!access.ready || access.refreshing) && <Text p="md" role="status">접근 권한 확인 중…</Text>}
+    {access.failure && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>{t('Recheck access')}</Button></Alert>}
+    {(!access.ready || access.refreshing) && <Text p="md" role="status">{t('Checking access…')}</Text>}
     <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={!access.ready || access.refreshing || !!access.failure}>
       <GlobalAppShell embedded={embedded} header={{
         homeHref: destination({ kind: 'home' }), askHref,
@@ -112,35 +114,35 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
           onOpen={id => { open(id); closeMobile(); }}/>}
       </SpaceSidebar>}>{controls => {
         const navControls = embedded ? <>
-          <Tooltip label="페이지 탐색" withinPortal={false}>
-            <SidebarToggle aria-label="페이지 탐색" aria-controls="page-navigation" opened={controls.mobileOpened}
+          <Tooltip label={t('Page navigation')} withinPortal={false}>
+            <SidebarToggle aria-label={t('Page navigation')} aria-controls="page-navigation" opened={controls.mobileOpened}
               onClick={controls.toggleMobile} hiddenFrom="sm" size="sm"/>
           </Tooltip>
-          <Tooltip label="페이지 탐색" withinPortal={false}>
-            <SidebarToggle aria-label="페이지 탐색" aria-controls="page-navigation" opened={controls.desktopOpened}
+          <Tooltip label={t('Page navigation')} withinPortal={false}>
+            <SidebarToggle aria-label={t('Page navigation')} aria-controls="page-navigation" opened={controls.desktopOpened}
               onClick={controls.toggleDesktop} visibleFrom="sm" size="sm"/>
           </Tooltip>
         </> : undefined;
-        const splitControl = embedded ? <Tooltip label={split ? '한 창으로' : '두 창으로'} withinPortal={false}>
+        const splitControl = embedded ? <Tooltip label={split ? t('Single pane') : t('Two panes')} withinPortal={false}>
           <ActionIcon variant="subtle" color="gray" size="sm" onClick={toggleSplit}
-            aria-label={split ? '한 창으로' : '두 창으로'} aria-pressed={split}>
+            aria-label={split ? t('Single pane') : t('Two panes')} aria-pressed={split}>
             {split ? <IconLayoutSidebar size={18}/> : <IconLayoutColumns size={18}/>}
           </ActionIcon>
         </Tooltip> : undefined;
         return <>
-          {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>로그인</a>}</Alert>}
+          {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
-            <Pane key={`${spaceId}:left`} api={api} paneId="왼쪽" requestedId={left} onLocation={setLeft}
+            <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} onLocation={setLeft}
               onDirty={leftDirty} onActivate={() => setTarget('left')} onOpenTree={spaceId ? controls.openMobile : undefined}
               leadingTabControls={navControls} trailingTabControls={!split ? splitControl : undefined}/>
-            {split && <Pane key={`${spaceId}:right`} api={api} paneId="오른쪽" requestedId={right} onLocation={setRight}
+            {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} onLocation={setRight}
               onDirty={rightDirty} onActivate={() => setTarget('right')} onOpenTree={spaceId ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;
       }}</GlobalAppShell>
-      {searchOpened && spaceId && access.ready && !access.refreshing && !access.failure && <Modal opened onClose={() => setSearchOpened(false)} title="노트 검색" centered>
-        <NotePicker key={spaceId} api={api} spaceId={spaceId} label="노트 제목" selected={null}
+      {searchOpened && spaceId && access.ready && !access.refreshing && !access.failure && <Modal opened onClose={() => setSearchOpened(false)} title={t('Search notes')} centered>
+        <NotePicker key={spaceId} api={api} spaceId={spaceId} label={t('Note title')} selected={null}
           onSelect={note => { if (note) { open(note.id); setSearchOpened(false); } }}/>
       </Modal>}
     </div>

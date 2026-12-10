@@ -4,6 +4,7 @@ import { render } from './test/legacyRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Note, NoteApi, NoteAccumulation } from './model';
 import { NoteKnowledgeContext } from './NoteKnowledgeContext';
+import { docmostI18n } from './docmost/i18n';
 
 afterEach(cleanup);
 
@@ -152,4 +153,16 @@ it.each([
   expect(screen.getByText('The earlier delivery date was Monday.')).toBeTruthy();
   expect(screen.getAllByText('Human instructions. Current delivery is Friday.')).toHaveLength(2);
   expect(value.accumulationChange).toHaveBeenCalledExactlyOnceWith('item');
+});
+
+it('renders English knowledge labels in the en-US locale', async () => {
+  await docmostI18n.changeLanguage('en-US');
+  try {
+    show(fixture().api);
+    expect(await screen.findByText(item.preview)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Criteria for applying new sources' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Accumulation history' })).toBeTruthy();
+    expect(screen.getByText('Only me')).toBeTruthy();
+    expect(screen.getByText('Reviewer', { exact: false }).textContent).toContain('Applied after review by Reviewer');
+  } finally { await docmostI18n.changeLanguage('ko-KR'); }
 });
