@@ -830,7 +830,7 @@ test('preserves a configured iframe native document and pending autosave through
     parent.postMessage(JSON.stringify({ event: 'init' }), 'http://127.0.0.1:18139');
     </script></body></html>` }));
   let frameNavigations = 0;
-  page.on('framenavigated', frame => { if (frame.url().startsWith('https://drawio.example.test/')) frameNavigations++; });
+  page.on('framenavigated', frame => { if (frame.url().startsWith('https://drawio.example.test/') && frame.url().includes('libraries=1')) frameNavigations++; });
   const original = '<mxfile><diagram name="Original"><mxGraphModel><root/></mxGraphModel></diagram></mxfile>';
   const changed = '<mxfile><diagram name="Unsent native change"><mxGraphModel><root><mxCell id="retained"/></root></mxGraphModel></diagram></mxfile>';
   const fixture = await page.evaluate(async original => {
@@ -857,7 +857,7 @@ test('preserves a configured iframe native document and pending autosave through
   const nativeBefore = await iframe.evaluate(element => {
     const frame = element as HTMLIFrameElement; return { src: frame.src };
   });
-  const nativeFrame = page.frames().find(frame => frame.url().startsWith('https://drawio.example.test/'))!;
+  const nativeFrame = (await (await iframe.elementHandle())!.contentFrame())!;
   const state = await nativeFrame.evaluate(() => ({ token: Reflect.get(window, 'nativeToken'), undo: Reflect.get(window, 'undoStack') }));
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-hold-diagram')));
   let finished = false;
@@ -867,7 +867,7 @@ test('preserves a configured iframe native document and pending autosave through
   await expect(iframe).toHaveAttribute('src', nativeBefore.src);
   const delivered = page.evaluate(() => new Promise<void>(resolve => {
     function receive(event: MessageEvent) {
-      if (event.origin === 'https://drawio.example.test' && event.source === document.querySelector('iframe')?.contentWindow && JSON.parse(event.data).event === 'autosave') { window.removeEventListener('message', receive); resolve(); }
+      if (event.origin === 'https://drawio.example.test' && event.source === document.querySelector<HTMLIFrameElement>('iframe[title="Draw.io editor"]')?.contentWindow && JSON.parse(event.data).event === 'autosave') { window.removeEventListener('message', receive); resolve(); }
     }
     window.addEventListener('message', receive);
   }));
