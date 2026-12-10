@@ -44,6 +44,8 @@
 .note-gui-pane pre code { font-family: inherit; }
 .note-attachments { overflow-wrap: anywhere; }
 .excalidraw-preview img { display: block; max-width: 100%; height: auto; max-height: 480px; }
+.drawio-preview img { display: block; max-width: 100%; height: auto; max-height: 480px; margin: 0 auto; }
+.drawio-preview-frame { position: fixed; left: -10000px; top: 0; width: 1024px; height: 768px; border: 0; visibility: hidden; pointer-events: none; }
 /* Non-portaled native dialogs still use the viewport as their horizontal origin. */
 .drawio-dialog-viewport { inset: 0; }
 .drawio-dialog { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }

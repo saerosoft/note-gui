@@ -113,7 +113,9 @@ same page, so the last applied locale wins.
 the Draw.io embed server that the diagram editor and preview frame. It overrides
 the build-time `VITE_DRAWIO_ORIGIN`; an invalid value throws `RangeError` before
 React root creation. When neither is set, Draw.io diagrams open as XML source
-only. The host must also allow this origin in its `frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection query
+only. With an origin, each visible Draw.io node also renders an off-screen preview
+frame that receives the stored diagram source and returns an SVG image, so the
+source reaches that origin without opening the editor. The host must also allow this origin in its `frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection query
 parameters on the current host pathname; these are GUI locations, not KMS routes.
 
 ## Appearance and embedded chrome

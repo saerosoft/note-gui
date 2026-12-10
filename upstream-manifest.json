@@ -461,7 +461,8 @@
         "Keeps the iframe edit/view URL and verified native window stable during temporary revalidation, including pending autosave after hidden-modal ref detachment.",
         "Aligns visible Korean attachment-apply button label with version terminology.",
         "Routes hardcoded Korean labels through the editor locale.",
-        "Reads the Draw.io origin from the host mount option before the build-time setting."
+        "Reads the Draw.io origin from the host mount option before the build-time setting.",
+        "Renders an SVG preview of the stored diagram through the approved Draw.io origin in the node card."
       ]
     },
     {

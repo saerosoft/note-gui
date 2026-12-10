@@ -168,3 +168,34 @@ it('rejects messages without a verified frame window after configured Draw.io cl
   expect(value.upload).not.toHaveBeenCalled();
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
 });
+it('previews stored Draw.io XML as an SVG exported only by the approved preview frame', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
+  render(show('drawio', client()));
+  const frame = await screen.findByTitle<HTMLIFrameElement>('Draw.io preview');
+  const url = new URL(frame.src);
+  expect(url.origin).toBe('https://drawio.example.test');
+  expect(url.searchParams.get('stealth')).toBe('1');
+  expect(url.searchParams.get('drafts')).toBe('0');
+  const target = frame.contentWindow!;
+  const post = vi.spyOn(target, 'postMessage').mockImplementation(() => {});
+  const send = (origin: string, source: Window | null, data: object) => act(() => { window.dispatchEvent(new MessageEvent('message', { origin, source, data: JSON.stringify(data) })); });
+  send('https://wrong.example.test', target, { event: 'init' });
+  send('https://drawio.example.test', window, { event: 'init' });
+  expect(post).not.toHaveBeenCalled();
+  send('https://drawio.example.test', target, { event: 'init' });
+  expect(post).toHaveBeenLastCalledWith(JSON.stringify({ action: 'load', xml }), 'https://drawio.example.test');
+  send('https://drawio.example.test', target, { event: 'load' });
+  expect(post).toHaveBeenLastCalledWith(JSON.stringify({ action: 'export', format: 'svg' }), 'https://drawio.example.test');
+  send('https://drawio.example.test', target, { event: 'export', data: 'data:text/html;base64,PHNjcmlwdD4=' });
+  expect(screen.queryByRole('img', { name: 'Draw.io 다이어그램 미리보기' })).toBeNull();
+  const svg = 'data:image/svg+xml;base64,PHN2Zy8+';
+  send('https://drawio.example.test', target, { event: 'export', data: svg });
+  expect((await screen.findByRole<HTMLImageElement>('img', { name: 'Draw.io 다이어그램 미리보기' })).src).toBe(svg);
+  expect(screen.queryByTitle('Draw.io preview')).toBeNull();
+});
+it('does not frame a Draw.io preview without an approved origin', async () => {
+  render(show('drawio', client()));
+  await screen.findByRole('button', { name: '다이어그램 편집' });
+  await act(async () => {});
+  expect(screen.queryByTitle('Draw.io preview')).toBeNull();
+});

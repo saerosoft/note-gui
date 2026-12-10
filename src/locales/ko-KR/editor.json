@@ -38,5 +38,6 @@
   "Added {{added}} · Deleted {{deleted}}": "추가 {{added}} · 삭제 {{deleted}}",
   "Enter valid Draw.io XML.": "올바른 Draw.io XML을 입력해 주세요.",
   "Enter a valid Excalidraw scene.": "올바른 Excalidraw 장면을 입력해 주세요.",
-  "Linked note": "연결된 노트"
+  "Linked note": "연결된 노트",
+  "Draw.io diagram preview": "Draw.io 다이어그램 미리보기"
 }

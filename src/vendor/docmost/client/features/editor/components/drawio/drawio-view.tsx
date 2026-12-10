@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useDiagramSource } from "@knowledge/docmost/useDiagramSource";
 import { diagramPayload, useDrawioOrigin } from "@knowledge/docmost/diagramFiles";
 import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
+import { DrawioPreview } from "@knowledge/docmost/DrawioPreview";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
 
@@ -83,6 +84,7 @@ export default function DrawioView(props: NodeViewProps) {
       </Modal.Content>
     </Modal.Root>
     <Card radius="md" onClick={event => event.detail === 2 && handleOpen()} p="xs" withBorder className={clsx(props.selected && "ProseMirror-selectednode")}>
+      <DrawioPreview source={stored.loaded ? stored.source : undefined} origin={origin}/>
       <Group justify="center"><ActionIcon variant="transparent" color="gray" aria-label={t("Edit diagram")} onClick={handleOpen} disabled={!stored.loaded}><IconEdit size={18}/></ActionIcon>
         <Text component="span" size="lg" c="dimmed">{t("Double-click to edit Draw.io diagram")}</Text>
       </Group>
