@@ -15,7 +15,7 @@ export const MediaGroup: FC = () => {
     <>
     <input ref={input} type="file" hidden multiple disabled={busy} onChange={event => { void upload(Array.from(event.currentTarget.files || [])); event.currentTarget.value = ""; }} />
     {error && <span role="alert">{error}</span>}
-    <Menu shadow="md" position="bottom-start" withArrow={false}>
+    <Menu shadow="md" position="bottom-start" withArrow={false} floatingStrategy="fixed">
       <Menu.Target>
         <Tooltip label={t("Insert media")} withArrow>
           <ActionIcon

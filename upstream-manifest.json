@@ -62,14 +62,17 @@
       "source": "apps/client/src/features/editor/components/fixed-toolbar/groups/block-type-group.tsx",
       "destination": "src/vendor/docmost/client/features/editor/components/fixed-toolbar/groups/block-type-group.tsx",
       "upstreamSha256": "5aa8888769e3ae4da758e763ad92d6ab27ca54ec8cb4db4c55ce34ea23e68c29",
-      "changes": []
+      "changes": [
+        "Positions the dropdown with a fixed floating strategy so the scrolling toolbar cannot clip it."
+      ]
     },
     {
       "source": "apps/client/src/features/editor/components/fixed-toolbar/groups/inline-marks-group.tsx",
       "destination": "src/vendor/docmost/client/features/editor/components/fixed-toolbar/groups/inline-marks-group.tsx",
       "upstreamSha256": "27dcaeb8c97c0ef3d51aa291628ab5844b2981cf65fff07cab1319fc6eabdb7a",
       "changes": [
-        "Keeps canonical inline marks and removes unsupported subscript and superscript commands."
+        "Keeps canonical inline marks and removes unsupported subscript and superscript commands.",
+        "Positions the dropdown with a fixed floating strategy so the scrolling toolbar cannot clip it."
       ]
     },
     {
@@ -97,7 +100,8 @@
       "destination": "src/vendor/docmost/client/features/editor/components/fixed-toolbar/groups/media-group.tsx",
       "upstreamSha256": "8d1701195d21a1857422a3d23f0054a8263e3d3edd5a9e3acebdc4dc8e153cc0",
       "changes": [
-        "Routes file selection through the authorized immutable attachment adapter; removes upstream upload and embed services."
+        "Routes file selection through the authorized immutable attachment adapter; removes upstream upload and embed services.",
+        "Positions the dropdown with a fixed floating strategy so the scrolling toolbar cannot clip it."
       ]
     },
     {
