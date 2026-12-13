@@ -14,8 +14,31 @@ import { Workspace } from './Workspace';
 import { createNoteSession, NoteDirtyContext, NoteHostProvider, type NoteSession } from './hostRuntime';
 import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
 import { createNoteAppearanceStore, NoteAppearanceContext, type NoteAppearanceStore } from './appearance';
+import { createAssistantController, NoteAssistantContext } from './assistantRuntime';
+import { captureDiagram } from './docmost/diagramCapture';
 import type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteGuiOptions, NoteLocale } from './host';
-export type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteDestination, NoteGuiHostModule, NoteGuiOptions, NoteHost, NoteLocale } from './host';
+export type {
+  MountedNoteGui,
+  NoteActiveDraftSnapshot,
+  NoteAppearance,
+  NoteApplyDraftPatch,
+  NoteColorScheme,
+  NoteCoreGuiOptions,
+  NoteDestination,
+  NoteDiagramCaptureResult,
+  NoteDiagramIssue,
+  NoteDiagramKind,
+  NoteDiagramModalContext,
+  NoteDiagramPatchItem,
+  NoteDocumentAssistantContext,
+  NoteEditorSelection,
+  NoteGuiHostModule,
+  NoteGuiOptions,
+  NoteHost,
+  NoteHostAssistantBridge,
+  NoteLocale,
+} from './host';
+export { captureDiagram } from './docmost/diagramCapture';
 
 export type * from './model';
 export type * from './collaboration';
@@ -77,6 +100,11 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   const colorSchemeManager = createHostAwareColorSchemeManager(() => appearanceStore.get().colorScheme);
   const root = createRoot(container);
   const session = 'host' in options ? createNoteSession(options) : undefined;
+  const assistantController = createAssistantController(options.assistant, (kind, source, captureOptions) =>
+    captureDiagram(kind, source, {
+      theme: captureOptions?.theme ?? appearanceStore.get().colorScheme ?? 'light',
+      drawioOrigin: drawioOrigin ?? import.meta.env.VITE_DRAWIO_ORIGIN,
+    }));
   let disposed = false;
   let dirty = false;
   const reportDirty = (value: boolean) => {
@@ -85,7 +113,17 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   };
   void docmostI18n.changeLanguage(locale);
   session?.connect();
-  root.render(<NoteDirtyContext.Provider value={reportDirty}><NoteDrawioOriginContext.Provider value={drawioOrigin}><LocalizedDateTime timeZone={options.timeZone}><NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/></LocalizedDateTime></NoteDrawioOriginContext.Provider></NoteDirtyContext.Provider>);
+  root.render(
+    <NoteDirtyContext.Provider value={reportDirty}>
+      <NoteDrawioOriginContext.Provider value={drawioOrigin}>
+        <NoteAssistantContext.Provider value={assistantController}>
+          <LocalizedDateTime timeZone={options.timeZone}>
+            <NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/>
+          </LocalizedDateTime>
+        </NoteAssistantContext.Provider>
+      </NoteDrawioOriginContext.Provider>
+    </NoteDirtyContext.Provider>,
+  );
   return {
     hasUnsavedChanges: () => !disposed && dirty,
     setAppearance: (appearance: NoteAppearance) => {
@@ -96,10 +134,15 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
       const value = normalizeNoteLocale(next);
       if (!disposed) void docmostI18n.changeLanguage(value);
     },
+    getActiveDraft: () => assistantController.getActiveDraft(),
+    subscribeActiveDraft: listener => assistantController.subscribeActiveDraft(listener),
+    applyDraftPatch: patch => assistantController.applyDraftPatch(patch),
+    captureDiagram: (kind, source, captureOptions) => assistantController.captureDiagram(kind, source, captureOptions),
     unmount: () => {
       if (disposed) return;
       disposed = true;
       const wasDirty = dirty; dirty = false;
+      assistantController.dispose();
       appearanceStore.dispose();
       session?.dispose(); root.unmount();
       if (wasDirty) options.onDirtyChange?.(false);

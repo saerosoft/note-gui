@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionIcon, Alert, Box, Button, Group, Menu, Tabs, Text, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
-import { IconDots, IconFileText, IconHistory, IconInfoCircle, IconMessage, IconPaperclip, IconRefresh } from '@tabler/icons-react';
+import { IconDots, IconFileText, IconHistory, IconInfoCircle, IconMessage, IconPaperclip, IconRefresh, IconSparkles } from '@tabler/icons-react';
+import type { JSONContent } from '@tiptap/core';
+import type { Editor } from '@tiptap/react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
 import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, reorder, type Draft } from './paneState';
@@ -15,11 +17,16 @@ import { NoteCurrentKnowledge } from './NoteCurrentKnowledge';
 import { ApiError } from './access';
 import { useNoteAccess, useNoteCore, useKnowledgeContext, useRelations, useNotePolicy, useNoteContentAccess, useNoteAssociations } from './hostRuntime';
 import { NativeDraftContext } from './docmost/nativeDraft';
+import { DocumentAssistantSlot, NotePaneMetaContext, useNoteAssistant } from './assistantRuntime';
+import { diagramPayload } from './docmost/diagramFiles';
+import { validateDocument } from './docmost/validateDocument';
+import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteDiagramKind } from './host';
 
 interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
 export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
+  const assistant = useNoteAssistant();
   const narrow = useMediaQuery('(max-width: 47.99em)', undefined, { getInitialValueInEffect: false });
   const knowledgeContext = useKnowledgeContext();
   const relations = useRelations();
@@ -35,16 +42,20 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [contextEpoch, setContextEpoch] = useState(0);
   const [latest, setLatest] = useState<Draft>();
-  const [details, setDetails] = useState<'details' | 'knowledge' | null>(null);
+  const [details, setDetails] = useState<'details' | 'knowledge' | 'assistant' | null>(null);
   const [detailPanel, setDetailPanel] = useState<NotePanel>('comments');
   const [openedDetails, setOpenedDetails] = useState(false);
   const [openedKnowledge, setOpenedKnowledge] = useState(false);
+  const [openedAssistant, setOpenedAssistant] = useState(false);
   const [showToolbar, setShowToolbar] = useState(false);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const state = useRef(drafts); state.current = drafts;
   const sessionEpoch = useRef(0);
   const openSequence = useRef(0);
   const activeRef = useRef(active); activeRef.current = active;
+  const editorRef = useRef<Editor | null>(null);
+  const canEditRef = useRef(false);
+  const invalidRef = useRef(invalid); invalidRef.current = invalid;
   const saving = useRef(false);
   const tabOwners = useRef<Record<string, symbol>>({});
   const nativeDrafts = useRef(new Set<symbol>());
@@ -54,7 +65,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
     setNativeDirty(nativeDrafts.current.size > 0);
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
-  useEffect(() => onAccessLost(() => { sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setError(t('Check your access. The open notes were removed.')); }), []);
+  useEffect(() => onAccessLost(() => { sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId); }), [assistant, paneId]);
   const update = (id: string, transform: (draft: Draft) => Draft) => setDrafts(values => values[id] ? { ...values, [id]: transform(values[id]) } : values);
   async function open(id: string) {
     if (id !== activeRef.current && nativeDrafts.current.size && !window.confirm(t('Discard unapplied diagram changes and open another note?'))) { onLocation(activeRef.current); return; }
@@ -98,9 +109,90 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   const policyApi = useNotePolicy();
   const policy = useNoteContentAccess(draft?.note.spaceId ?? '');
   const canEdit = !!draft?.note.canEdit && (!policyApi || !!(policy?.capabilities.read && policy.capabilities.write));
+  canEditRef.current = canEdit;
   const audience = policy?.mode === 'SHARED' ? t('Shared with organization members') : policyApi && !policy ? t('Checking visibility') : draft?.note.visibility === 'PRIVATE' ? t('Only visible to me') : draft?.note.visibility === 'ADMINISTRATORS' ? t('Administrators only') : t('Space members');
   const activeOwner = active ? tabOwners.current[active] : undefined;
   const ownsTab = () => active !== null && tabOwners.current[active] === activeOwner;
+  const getDraftSnapshot = useCallback((): NoteActiveDraftSnapshot | null => {
+    const id = activeRef.current;
+    if (!id) return null;
+    const current = state.current[id];
+    if (!current) return null;
+    const editor = editorRef.current;
+    const selection = editor && !editor.isDestroyed
+      ? {
+        from: editor.state.selection.from,
+        to: editor.state.selection.to,
+        text: editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n'),
+      }
+      : undefined;
+    return {
+      paneId,
+      spaceId: current.note.spaceId,
+      noteId: current.note.id,
+      title: current.title,
+      body: structuredClone(editor && !editor.isDestroyed ? editor.getJSON() : current.body),
+      revision: current.note.revision,
+      dirty: current.dirty,
+      editable: canEditRef.current && !invalidRef.current[id],
+      selection,
+    };
+  }, [paneId]);
+
+  const applyAssistantPatch = useCallback(async (patch: NoteApplyDraftPatch): Promise<boolean> => {
+    const id = activeRef.current;
+    if (!id || !canEditRef.current || invalidRef.current[id]) return false;
+    const current = state.current[id];
+    if (!current) return false;
+    const epoch = sessionEpoch.current;
+    const owner = tabOwners.current[id];
+
+    const uploadedDiagrams: Array<{ kind: NoteDiagramKind; fileId: string; source: string; replaceIndex?: number }> = [];
+    if (patch.diagrams?.length) {
+      for (const item of patch.diagrams) {
+        const file = diagramPayload(item.kind, item.source);
+        const attachment = await api.upload(id, file);
+        if (epoch !== sessionEpoch.current || activeRef.current !== id || tabOwners.current[id] !== owner || !canEditRef.current) {
+          return false;
+        }
+        uploadedDiagrams.push({ kind: item.kind, fileId: attachment.attachmentId, source: item.source, replaceIndex: item.replaceIndex });
+      }
+    }
+
+    if (patch.title !== undefined) {
+      update(id, value => editDraft(value, { title: patch.title }));
+    }
+
+    if (patch.body !== undefined || uploadedDiagrams.length > 0) {
+      const editor = editorRef.current;
+      const baseBody: JSONContent = structuredClone(
+        patch.body ?? (editor && !editor.isDestroyed ? editor.getJSON() : current.body),
+      );
+      if (uploadedDiagrams.length > 0) {
+        bindDiagramsIntoDocument(baseBody, uploadedDiagrams);
+      }
+      if (editor && !editor.isDestroyed) {
+        if (!validateDocument(baseBody, editor.schema)) return false;
+        const nextDoc = editor.schema.nodeFromJSON(baseBody);
+        const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
+        editor.view.dispatch(tr);
+      } else {
+        update(id, value => editDraft(value, { body: baseBody }));
+      }
+    }
+    assistant?.notifyDraftChanged(paneId);
+    return true;
+  }, [api, assistant, paneId]);
+
+  useEffect(() => {
+    if (!assistant) return;
+    return assistant.registerPane(paneId, { paneId, getSnapshot: getDraftSnapshot, applyPatch: applyAssistantPatch });
+  }, [assistant, paneId, getDraftSnapshot, applyAssistantPatch]);
+  useEffect(() => { assistant?.notifyDraftChanged(paneId); }, [assistant, paneId, active, drafts, canEdit, invalid]);
+  const handleEditorReady = useCallback((instance: Editor | null) => {
+    editorRef.current = instance;
+    assistant?.notifyDraftChanged(paneId);
+  }, [assistant, paneId]);
   useEffect(() => { setLatest(undefined); }, [active]);
   useEffect(() => { onDirty(nativeDirty || Object.values(drafts).some(value => value.dirty) || Object.values(commentDrafts).some(value => !!value.body.trim() || value.busy) || Object.values(propertyDrafts).some(value => value.dirty || value.busy)); }, [nativeDirty, drafts, commentDrafts, propertyDrafts, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
@@ -134,6 +226,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   function toggleKnowledge() {
     setOpenedKnowledge(true); setDetails(value => value === 'knowledge' ? null : 'knowledge');
   }
+  function toggleAssistant() {
+    setOpenedAssistant(true); setDetails(value => value === 'assistant' ? null : 'assistant');
+  }
+  const hasDocumentAssistant = Boolean(assistant?.bridge?.mountDocumentAssistant);
   return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
     <Box className="note-gui-tabs" data-has-controls={Boolean(leadingTabControls || trailingTabControls) || undefined}>
       {leadingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-leading">{leadingTabControls}</Group>}
@@ -155,11 +251,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
         <Button onClick={() => { if (window.confirm(t('Discard your changes and open the server version?'))) { update(active, () => latest); setEditorEpoch(value => value + 1); setLatest(undefined); } }}>{t('Open server version')}</Button>
         <Button variant="subtle" onClick={() => setLatest(undefined)}>{t('Keep my edits')}</Button>
       </Group></Alert>}
+      <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={`${paneId}:${active}:${editorEpoch}`} header={<>
         <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb"><IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || t('Untitled')}</Text></Group>
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
         <Tooltip label={t('Check latest version')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'blue' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{t('Save')}</Button>
+        {hasDocumentAssistant && <Tooltip label={t('AI assistant')} withinPortal={false}><ActionIcon variant={details === 'assistant' ? 'light' : 'subtle'} color={details === 'assistant' ? 'blue' : 'gray'} aria-label={t('AI assistant')} aria-expanded={details === 'assistant'} onClick={toggleAssistant}><IconSparkles size={19} stroke={1.5}/></ActionIcon></Tooltip>}
         <Tooltip label={t('Comments')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
          {knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
         <Menu position="bottom-end" withinPortal={false}><Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Menu.Target>
@@ -181,7 +279,20 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),
         onChange: body => update(active, value => editDraft(value, { body })),
-      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge) && <Aside title={details === 'knowledge' ? t('Knowledge info') : t('Note details')} onClose={() => setDetails(null)}>
+        onEditorReady: handleEditorReady,
+      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : t('Note details')} onClose={() => setDetails(null)}>
+         {openedAssistant && hasDocumentAssistant && <div hidden={details !== 'assistant'} style={{ display: details === 'assistant' ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+           <DocumentAssistantSlot context={{
+             paneId,
+             spaceId: draft.note.spaceId,
+             noteId: active,
+             editable: canEdit && !invalid[active],
+             getDraft: getDraftSnapshot,
+             applyPatch: applyAssistantPatch,
+             captureDiagram: (kind, source) => assistant!.captureDiagram(kind, source),
+             close: () => setDetails(null),
+           }}/>
+         </div>}
          {openedKnowledge && knowledgeContext && <div key={contextEpoch} hidden={details !== 'knowledge'} className="note-knowledge-panels">
            {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) && <Text size="xs" c="dimmed">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') : t('Existing body')}</Text>}
            {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <Text size="sm">{t('This body does not separate human-written content from earlier automatic summaries. The original was preserved.')}</Text>}
@@ -190,6 +301,56 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
         </div>}
          {openedDetails && <div hidden={details !== 'details'} className="note-detail-panels"><NotePanels key={active} api={api} note={{ ...draft.note, canEdit }} dirty={draft.dirty} panel={detailPanel} onPanelChange={setDetailPanel} isCurrent={ownsTab} commentDraft={commentDrafts[active]} onCommentDraftChange={transform => setCommentDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} propertyDraft={propertyDrafts[active]} onPropertyDraftChange={transform => setPropertyDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} onOpen={id => void open(id)} onRevision={note => { if (ownsTab()) update(active, value => acceptMetadata(value, note)); }} onRestore={note => { if (ownsTab()) acceptRestore(note); }}/></div>}
       </Aside>}/>
+      </NotePaneMetaContext.Provider>
     </div>}
   </section></DocmostPaneProvider></NativeDraftContext.Provider>;
+}
+
+function bindDiagramsIntoDocument(
+  doc: JSONContent,
+  uploaded: Array<{ kind: NoteDiagramKind; fileId: string; source: string; replaceIndex?: number }>,
+) {
+  const remaining = [...uploaded];
+  const visitBindPlaceholders = (node: JSONContent) => {
+    if (node.type && (node.type === 'mermaid' || node.type === 'excalidraw' || node.type === 'drawio') && !node.attrs?.fileId) {
+      const idx = remaining.findIndex(item => item.kind === node.type && item.replaceIndex === undefined);
+      if (idx >= 0) {
+        const [match] = remaining.splice(idx, 1);
+        node.attrs = { fileId: match.fileId, source: match.kind === 'mermaid' ? match.source : null };
+      }
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) visitBindPlaceholders(child);
+    }
+  };
+  visitBindPlaceholders(doc);
+
+  const rootContent = Array.isArray(doc.content) ? doc.content : (doc.content = []);
+  for (const item of remaining) {
+    const attrs = { fileId: item.fileId, source: item.kind === 'mermaid' ? item.source : null };
+    if (item.replaceIndex !== undefined) {
+      let seen = 0;
+      let replaced = false;
+      const visitReplace = (node: JSONContent) => {
+        if (replaced) return;
+        if (node.type === item.kind) {
+          if (seen === item.replaceIndex) {
+            node.attrs = attrs;
+            replaced = true;
+            return;
+          }
+          seen++;
+        }
+        if (Array.isArray(node.content)) {
+          for (const child of node.content) visitReplace(child);
+        }
+      };
+      visitReplace(doc);
+      if (!replaced) {
+        rootContent.push({ type: item.kind, attrs });
+      }
+    } else {
+      rootContent.push({ type: item.kind, attrs });
+    }
+  }
 }

@@ -8,19 +8,25 @@ import { IconEdit } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useDiagramSource } from "@knowledge/docmost/useDiagramSource";
 import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
+import { captureDiagram } from "@knowledge/docmost/diagramCapture";
+import { diagramPayload } from "@knowledge/docmost/diagramFiles";
 import { excalidrawLanguageCode, loadExcalidraw } from "@knowledge/docmost/excalidraw";
 import { ExcalidrawPreview } from "@knowledge/docmost/ExcalidrawPreview";
+import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 
 const ExcalidrawComponent = lazy(() => loadExcalidraw().then(module => ({ default: module.Excalidraw })));
 
 export default function ExcalidrawView(props: NodeViewProps) {
   const { onAccessLost } = useNoteAccess();
+  const assistant = useNoteAssistant();
+  const paneMeta = useNotePaneMeta();
   const { t, i18n } = useTranslation();
   const stored = useDiagramSource(props);
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
   const [excalidrawData, setExcalidrawData] = useState<ExcalidrawInitialDataState | null>(null);
   const [opened, { open, close }] = useDisclosure(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const computedColorScheme = useComputedColorScheme();
   const [dirty, setDirty] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -30,12 +36,13 @@ export default function ExcalidrawView(props: NodeViewProps) {
   const openSequence = useRef(0);
   const isInitialLoadRef = useRef(true);
   const lastFingerprintRef = useRef("");
+  const latestSourceRef = useRef("");
   useDiagramUnload(opened && dirty);
   useEffect(() => {
     mounted.current = true; authorized.current = true;
     const stop = onAccessLost(() => {
       authorized.current = false; openSequence.current++;
-      setDirty(false); close(); setExcalidrawAPI(null); setExcalidrawData(null); setLoadError(""); setOpening(false);
+      setDirty(false); setAssistantOpen(false); close(); setExcalidrawAPI(null); setExcalidrawData(null); setLoadError(""); setOpening(false);
     });
     return () => { mounted.current = false; authorized.current = false; openSequence.current++; stop(); };
   }, [close]);
@@ -48,6 +55,7 @@ export default function ExcalidrawView(props: NodeViewProps) {
       const { loadFromBlob } = await loadExcalidraw();
       const scene = await loadFromBlob(new Blob([stored.source], { type: "application/json" }), null, null);
       if (props.editor.isDestroyed || !mounted.current || !authorized.current || sequence !== openSequence.current) return;
+      latestSourceRef.current = stored.source;
       setExcalidrawData(scene); setDirty(false); isInitialLoadRef.current = true; open();
     } catch { if (mounted.current && authorized.current && sequence === openSequence.current) setLoadError(t("Could not open the Excalidraw source. The original file is preserved.")); }
     finally { if (mounted.current && sequence === openSequence.current) setOpening(false); }
@@ -58,24 +66,82 @@ export default function ExcalidrawView(props: NodeViewProps) {
     try {
       const { serializeAsJSON } = await loadExcalidraw();
       const source = serializeAsJSON(excalidrawAPI.getSceneElements(), excalidrawAPI.getAppState(), excalidrawAPI.getFiles(), "local");
-      if (await stored.saveData(source)) { setDirty(false); close(); }
+      if (await stored.saveData(source)) { setDirty(false); setAssistantOpen(false); close(); }
     } catch { if (mounted.current) setLoadError(t("Could not save the Excalidraw source. Please try again.")); }
   }, [excalidrawAPI, stored.busy, stored.saveData, close, t]);
   const handleClose = useCallback(() => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) { setDirty(false); close(); setExcalidrawAPI(null); }
+    if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) { setDirty(false); setAssistantOpen(false); close(); setExcalidrawAPI(null); }
   }, [stored.busy, dirty, close, t]);
 
+  const applyAssistantSource = useCallback((nextSource: string) => {
+    try {
+      diagramPayload("excalidraw", nextSource);
+    } catch (failure) {
+      setLoadError((failure as Error).message);
+      return;
+    }
+    latestSourceRef.current = nextSource;
+    setLoadError("");
+    void loadExcalidraw().then(async ({ loadFromBlob }) => {
+      const scene = await loadFromBlob(new Blob([nextSource], { type: "application/json" }), null, null);
+      if (!mounted.current || !authorized.current) return;
+      if (excalidrawAPI) {
+        excalidrawAPI.updateScene({ elements: scene.elements, appState: scene.appState });
+        excalidrawAPI.scrollToContent();
+      } else {
+        setExcalidrawData(scene);
+      }
+      setDirty(true);
+    }).catch(() => {
+      if (mounted.current) setLoadError(t("Could not open the Excalidraw source. The original file is preserved."));
+    });
+  }, [excalidrawAPI, t]);
+
+  const getCurrentSource = useCallback(() => {
+    if (excalidrawAPI) {
+      const elements = excalidrawAPI.getSceneElements();
+      const appState = excalidrawAPI.getAppState();
+      const files = excalidrawAPI.getFiles();
+      return JSON.stringify({ type: "excalidraw", version: 2, source: "knowledge-engine", elements, appState, files });
+    }
+    return latestSourceRef.current || stored.source;
+  }, [excalidrawAPI, stored.source]);
+
+  const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={false}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
         <LoadingOverlay visible={stored.busy}/>
         <Group justify="flex-end" wrap="nowrap" bg="var(--mantine-color-body)" p="xs">
+          {hasDiagramAssistant && (
+            <Button onClick={() => setAssistantOpen(value => !value)} variant={assistantOpen ? "filled" : "light"} size="compact-sm">{t("AI diagram assistant")}</Button>
+          )}
           <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save & Exit")}</Button>
           <Button onClick={handleClose} color="red" size="compact-sm" disabled={stored.busy}>{t("Exit")}</Button>
         </Group>
         {(stored.error || loadError) && <Text role="alert" c="red">{stored.error || loadError}</Text>}
-        <div style={{ height: "80vh" }}><Suspense fallback={<Text role="status">{t("Loading editor…")}</Text>}>
+        {hasDiagramAssistant && assistantOpen && (
+          <div style={{ marginBottom: 12 }}>
+            <DiagramAssistantSlot context={{
+              paneId: paneMeta?.paneId ?? "Left",
+              spaceId: paneMeta?.spaceId ?? "",
+              noteId: paneMeta?.noteId ?? "",
+              kind: "excalidraw",
+              editable: stored.editable,
+              getSource: getCurrentSource,
+              applyDraftSource: applyAssistantSource,
+              saveAndApplySource: async nextSource => {
+                applyAssistantSource(nextSource);
+                const saved = await stored.saveData(nextSource);
+                if (saved) { setDirty(false); setAssistantOpen(false); close(); }
+                return saved;
+              },
+              captureCandidate: candidateSource => captureDiagram("excalidraw", candidateSource, { theme: computedColorScheme }),
+            }}/>
+          </div>
+        )}
+        <div style={{ height: assistantOpen ? "60vh" : "80vh" }}><Suspense fallback={<Text role="status">{t("Loading editor…")}</Text>}>
           {excalidrawData && <ExcalidrawComponent langCode={excalidrawLanguageCode(i18n.resolvedLanguage || i18n.language)} excalidrawAPI={setExcalidrawAPI} onChange={(elements, _appState, files) => {
             const fingerprint = `${elements.length}:${elements.reduce((sum, element) => sum + (element.version || 0), 0)}:${Object.keys(files).length}`;
             if (isInitialLoadRef.current) { lastFingerprintRef.current = fingerprint; isInitialLoadRef.current = false; return; }

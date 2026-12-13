@@ -7,6 +7,7 @@ import { NoteTree } from './NoteTree';
 import { NotePicker } from './NotePicker';
 import { Pane } from './Pane';
 import { NoteDirtyContext, NotePolicyContext, useNoteAccess, useNoteCore, useNoteDestination, useNoteHost } from './hostRuntime';
+import { useNoteAssistant } from './assistantRuntime';
 import { useSpaceAccess } from './useSpaceAccess';
 import { useNoteAppearance } from './appearance';
 import GlobalAppShell from './vendor/docmost/client/components/layouts/global/global-app-shell';
@@ -16,6 +17,7 @@ import { SpaceSidebar } from './vendor/docmost/client/features/space/components/
 export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
+  const assistant = useNoteAssistant();
   const { onAccessLost } = useNoteAccess();
   const { onNavigate } = useNoteHost();
   const destination = useNoteDestination();
@@ -89,7 +91,7 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   function toggleSplit() {
     if (split && dirty.current.right && !window.confirm(t('Discard unsaved changes in the right pane?'))) return;
     if (split) { dirty.current.right = false; reportDirty(dirty.current.left); }
-    setSplit(value => !value); setTarget('left');
+    setSplit(value => !value); setTarget('left'); assistant?.setActivePane('Left');
   }
   function open(id: string) {
     if (target === 'right' && split) setRight(id); else setLeft(id);
@@ -133,10 +135,10 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
           {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
             <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} onLocation={setLeft}
-              onDirty={leftDirty} onActivate={() => setTarget('left')} onOpenTree={spaceId ? controls.openMobile : undefined}
+              onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
               leadingTabControls={navControls} trailingTabControls={!split ? splitControl : undefined}/>
             {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} onLocation={setRight}
-              onDirty={rightDirty} onActivate={() => setTarget('right')} onOpenTree={spaceId ? controls.openMobile : undefined}
+              onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;

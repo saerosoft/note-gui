@@ -1,6 +1,6 @@
 import "./styles/index.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { useSetAtom } from "jotai";
 import { pageEditorAtom } from "./atoms/editor-atoms";
@@ -19,9 +19,10 @@ export interface PageEditorProps {
   content: JSONContent;
   onChange: (content: JSONContent) => void;
   onInvalid: () => void;
+  onEditorReady?: (editor: Editor | null) => void;
 }
 
-export default function PageEditor({ pageId, editable, content, onChange, onInvalid }: PageEditorProps) {
+export default function PageEditor({ pageId, editable, content, onChange, onInvalid, onEditorReady }: PageEditorProps) {
   const { t } = useTranslation();
   const setEditor = useSetAtom(pageEditorAtom);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
@@ -54,8 +55,12 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
 
   useLayoutEffect(() => {
     setEditor(editor);
-    return () => setEditor(null);
-  }, [editor, setEditor]);
+    onEditorReady?.(editor);
+    return () => {
+      setEditor(null);
+      onEditorReady?.(null);
+    };
+  }, [editor, setEditor, onEditorReady]);
   useEffect(() => { editor?.setEditable(editable && !invalid.current, false); }, [editor, editable, error]);
   useEffect(() => {
     if (!editor || editor.isDestroyed || invalid.current || JSON.stringify(content) === JSON.stringify(editor.getJSON())) return;

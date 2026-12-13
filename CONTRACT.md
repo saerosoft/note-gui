@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.11` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current patch `0.11.1`). It adds an optional host `locale` (`ko-KR` | `en-US`) with live `MountedNoteGui.setLocale` updates and an optional runtime `drawioOrigin`, on top of the 0.10 host-controlled appearance (`colorScheme` and `chrome`) and live `MountedNoteGui.setAppearance` updates, while preserving full backward compatibility with `0.10.x` and `0.9.x` hosts, optional collaboration capabilities, and mount-local dirty reporting. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.12` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.12.0`). It adds optional host-neutral assistant bridge hooks (`assistant.mountDocumentAssistant`, `assistant.mountDiagramAssistant`), active draft inspection/patching (`MountedNoteGui.getActiveDraft`, `subscribeActiveDraft`, `applyDraftPatch`), and browser diagram rendering/structural diagnostics/PNG capture (`captureDiagram` for Mermaid, Excalidraw, and Draw.io), on top of the `0.11` locale/runtime `drawioOrigin` and `0.10` appearance contracts while preserving full backward compatibility with `0.11.x`, `0.10.x`, and `0.9.x` hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -55,6 +55,10 @@ interface MountedNoteGui {
   hasUnsavedChanges(): boolean;
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
+  getActiveDraft(): NoteActiveDraftSnapshot | null;
+  subscribeActiveDraft(listener: (snapshot: NoteActiveDraftSnapshot | null) => void): () => void;
+  applyDraftPatch(patch: NoteApplyDraftPatch): Promise<boolean>;
+  captureDiagram(kind: NoteDiagramKind, source: string, options?: { theme?: NoteColorScheme }): Promise<NoteDiagramCaptureResult>;
 }
 interface NoteCoreGuiOptions {
   api: NoteCoreApi;
@@ -68,6 +72,7 @@ interface NoteCoreGuiOptions {
   appearance?: NoteAppearance;
   locale?: NoteLocale;
   drawioOrigin?: string;
+  assistant?: NoteHostAssistantBridge;
 }
 ```
 

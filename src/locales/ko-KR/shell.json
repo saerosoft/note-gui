@@ -108,5 +108,7 @@
   "Reading child notes of {{title}}": "{{title}} 하위 노트 읽는 중",
   "Focus on child tree of {{title}}": "{{title}} 하위 트리에 집중",
   "Select {{title}}": "{{title}} 선택",
-  "Attached files": "첨부파일"
+  "Attached files": "첨부파일",
+  "AI assistant": "AI 작성 보조",
+  "AI writing assistant": "AI 작성 보조"
 }

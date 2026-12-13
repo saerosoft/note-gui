@@ -1,6 +1,93 @@
+import type { JSONContent } from '@tiptap/core';
 import type { NoteApi, NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi } from './model';
 import type { NoteAccessLifecycle } from './access';
 import type { NotePolicyApi, NoteAssociationsApi } from './collaboration';
+
+export type NoteDiagramKind = 'mermaid' | 'excalidraw' | 'drawio';
+
+export interface NoteDiagramIssue {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface NoteDiagramCaptureResult {
+  kind: NoteDiagramKind;
+  ok: boolean;
+  renderError?: string;
+  structuralIssues: NoteDiagramIssue[];
+  svg?: string;
+  /** Base64 PNG bytes without the data URL prefix when visual capture succeeded. */
+  pngBase64?: string;
+  width?: number;
+  height?: number;
+  visualCaptureAvailable: boolean;
+  visualCaptureReason?: string;
+}
+
+export interface NoteEditorSelection {
+  from: number;
+  to: number;
+  text: string;
+}
+
+export interface NoteActiveDraftSnapshot {
+  paneId: string;
+  spaceId: string;
+  noteId: string;
+  title: string;
+  body: JSONContent;
+  revision: number;
+  dirty: boolean;
+  editable: boolean;
+  selection?: NoteEditorSelection;
+}
+
+export interface NoteDiagramPatchItem {
+  kind: NoteDiagramKind;
+  source: string;
+  /** Optional zero-based index among existing diagram nodes of the same kind to update in place; omit to insert. */
+  replaceIndex?: number;
+}
+
+export interface NoteApplyDraftPatch {
+  title?: string;
+  body?: JSONContent;
+  /** Optional diagrams to upload as note attachments and bind to matching diagram nodes (or append). */
+  diagrams?: NoteDiagramPatchItem[];
+}
+
+export interface NoteDocumentAssistantContext {
+  paneId: string;
+  spaceId: string;
+  noteId: string;
+  editable: boolean;
+  getDraft: () => NoteActiveDraftSnapshot | null;
+  applyPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  captureDiagram: (kind: NoteDiagramKind, source: string) => Promise<NoteDiagramCaptureResult>;
+  close: () => void;
+}
+
+export interface NoteDiagramModalContext {
+  paneId: string;
+  spaceId: string;
+  noteId: string;
+  kind: NoteDiagramKind;
+  editable: boolean;
+  getSource: () => string;
+  applyDraftSource: (nextSource: string) => void;
+  saveAndApplySource: (nextSource: string) => Promise<boolean>;
+  captureCandidate: (candidateSource: string) => Promise<NoteDiagramCaptureResult>;
+}
+
+/**
+ * Host-neutral extension callbacks for rendering assistant UI in host-managed DOM portals without
+ * sharing React runtimes across the ESM boundary.
+ */
+export interface NoteHostAssistantBridge {
+  mountDocumentAssistant?: (container: HTMLElement, context: NoteDocumentAssistantContext) => () => void;
+  mountDiagramAssistant?: (container: HTMLElement, context: NoteDiagramModalContext) => () => void;
+}
 
 export type NoteDestination =
   | { kind: 'home' }
@@ -41,6 +128,8 @@ export interface NoteCoreGuiOptions {
   locale?: NoteLocale;
   /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
   drawioOrigin?: string;
+  /** Optional host-managed assistant portal callbacks and draft bridge hooks. */
+  assistant?: NoteHostAssistantBridge;
 }
 
 export interface NoteGuiOptions {
@@ -57,6 +146,8 @@ export interface NoteGuiOptions {
   locale?: NoteLocale;
   /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
   drawioOrigin?: string;
+  /** Optional host-managed assistant portal callbacks and draft bridge hooks. */
+  assistant?: NoteHostAssistantBridge;
 }
 
 export interface MountedNoteGui {
@@ -65,6 +156,14 @@ export interface MountedNoteGui {
   setAppearance: (appearance: NoteAppearance) => void;
   /** Switches the editor display language in place without remounting. */
   setLocale: (locale: NoteLocale) => void;
+  /** Returns the currently active pane's draft snapshot, or null when no note is open. */
+  getActiveDraft: () => NoteActiveDraftSnapshot | null;
+  /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */
+  subscribeActiveDraft: (listener: (snapshot: NoteActiveDraftSnapshot | null) => void) => () => void;
+  /** Applies a title/body/diagram patch to the active editable note draft with TipTap undo support. */
+  applyDraftPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  /** Renders, structurally validates, and captures a bounded PNG for a diagram source in the browser. */
+  captureDiagram: (kind: NoteDiagramKind, source: string, options?: { theme?: NoteColorScheme }) => Promise<NoteDiagramCaptureResult>;
 }
 
 /** The framework-neutral contract used by browser hosts of the ESM distribution. */

@@ -8,12 +8,16 @@ import { useTranslation } from "react-i18next";
 import { useDiagramSource } from "@knowledge/docmost/useDiagramSource";
 import { diagramPayload, useDrawioOrigin } from "@knowledge/docmost/diagramFiles";
 import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
+import { captureDiagram } from "@knowledge/docmost/diagramCapture";
 import { DrawioPreview } from "@knowledge/docmost/DrawioPreview";
+import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
 
 export default function DrawioView(props: NodeViewProps) {
   const access = useNoteAccess();
+  const assistant = useNoteAssistant();
+  const paneMeta = useNotePaneMeta();
   const { t } = useTranslation();
   const stored = useDiagramSource(props);
   const { editable } = useAttachments();
@@ -27,12 +31,13 @@ export default function DrawioView(props: NodeViewProps) {
   const [initialXML, setInitialXML] = useState("");
   const xml = useRef("");
   const [opened, { open, close }] = useDisclosure(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const computedColorScheme = useComputedColorScheme();
   const [dirty, setDirty] = useState(false);
   const [messageError, setMessageError] = useState("");
   const origin = useDrawioOrigin();
   useDiagramUnload(opened && dirty);
-  useEffect(() => access.onAccessLost(() => { authorized.current = false; frameWindow.current = null; xml.current = ""; setInitialXML(""); setDirty(false); setMessageError(""); close(); }), [access, close]);
+  useEffect(() => access.onAccessLost(() => { authorized.current = false; frameWindow.current = null; xml.current = ""; setInitialXML(""); setAssistantOpen(false); setDirty(false); setMessageError(""); close(); }), [access, close]);
 
   const handleOpen = () => {
       if (!stored.loaded || !authorized.current) return;
@@ -40,11 +45,27 @@ export default function DrawioView(props: NodeViewProps) {
   };
   const handleClose = useCallback(() => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; setDirty(false); close(); }
+    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); }
   }, [stored.busy, dirty, close, t]);
   const apply = useCallback(async (source: string) => {
-    if (await stored.saveData(source)) { frameWindow.current = null; setDirty(false); close(); }
+    if (await stored.saveData(source)) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); return true; }
+    return false;
   }, [stored.saveData, close]);
+
+  const applyDraftXml = useCallback((nextXml: string) => {
+    try {
+      diagramPayload("drawio", nextXml);
+      xml.current = nextXml;
+      setInitialXML(nextXml);
+      setDirty(true);
+      setMessageError("");
+      if (origin && frameWindow.current) {
+        frameWindow.current.postMessage(JSON.stringify({ action: "load", xml: nextXml, autosave: 1 }), origin);
+      }
+    } catch (failure) {
+      setMessageError((failure as Error).message);
+    }
+  }, [origin]);
 
   useEffect(() => {
     if (!opened || !origin) return;
@@ -66,10 +87,34 @@ export default function DrawioView(props: NodeViewProps) {
     return () => window.removeEventListener("message", receive);
   }, [opened, origin, canEdit, stored.editable, apply, handleClose]);
 
+  const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={!stored.busy} withinPortal={false} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label={t("Close Draw.io")} disabled={stored.busy}/></Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
+          {hasDiagramAssistant && (
+            <Group justify="flex-end" mb="xs">
+              <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>
+            </Group>
+          )}
+          {hasDiagramAssistant && assistantOpen && (
+            <div style={{ marginBottom: 12 }}>
+              <DiagramAssistantSlot context={{
+                paneId: paneMeta?.paneId ?? "Left",
+                spaceId: paneMeta?.spaceId ?? "",
+                noteId: paneMeta?.noteId ?? "",
+                kind: "drawio",
+                editable: stored.editable,
+                getSource: () => xml.current,
+                applyDraftSource: applyDraftXml,
+                saveAndApplySource: async nextXml => {
+                  applyDraftXml(nextXml);
+                  return apply(nextXml);
+                },
+                captureCandidate: candidateSource => captureDiagram("drawio", candidateSource, { theme: computedColorScheme, drawioOrigin: origin }),
+              }}/>
+            </div>
+          )}
           {origin ? <><Text size="xs">{t("Opening this editor sends the diagram source to the approved {{origin}} address.", { origin })}</Text>
             <iframe ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
               sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas"/></>
