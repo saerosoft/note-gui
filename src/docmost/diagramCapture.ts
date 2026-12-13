@@ -8,16 +8,39 @@ const MAX_PNG_DIMENSION = 1024;
 const FALLBACK_PNG_DIMENSION = 768;
 const MAX_PNG_BYTES = 700 * 1024;
 const DRAWIO_EXPORT_TIMEOUT_MS = 12_000;
-const UNSAFE_DRAWIO_PATTERN = /<!DOCTYPE|<!ENTITY|<script|javascript:|onload\s*=|onerror\s*=/i;
+const UNSAFE_DRAWIO_PATTERN = /<!DOCTYPE|<!ENTITY|<script|<iframe|<object|<embed|<foreignObject|javascript:|vbscript:|data:text\/html|\bon[a-z]+\s*=/i;
 
 export interface DiagramCaptureOptions {
   theme?: NoteColorScheme;
   drawioOrigin?: string | null;
 }
 
-function estimateBase64Bytes(base64: string): number {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  if (typeof canvas.toBlob !== 'function') return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      canvas.toBlob(blob => resolve(blob), 'image/png');
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function dataUrlToPngBlob(dataUrl: string): Blob | null {
+  const prefix = 'data:image/png;base64,';
+  if (!dataUrl.startsWith(prefix)) return null;
+  const rawBase64 = dataUrl.slice(prefix.length);
+  if (typeof atob !== 'function') return null;
+  try {
+    const binary = atob(rawBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: 'image/png' });
+  } catch {
+    return null;
+  }
 }
 
 function parseSvgDimensions(svgElement: SVGElement): { width: number; height: number } {
@@ -151,7 +174,7 @@ async function rasterizeSvgToPng(
   height: number,
   theme: NoteColorScheme,
   maxDimension = MAX_PNG_DIMENSION,
-): Promise<{ pngBase64: string; width: number; height: number } | null> {
+): Promise<{ pngBlob: Blob; width: number; height: number } | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   const safeW = Math.max(1, Math.round(width));
   const safeH = Math.max(1, Math.round(height));
@@ -167,8 +190,17 @@ async function rasterizeSvgToPng(
     return `<svg${attrs}${hasWidth ? '' : ` width="${safeW}"`}${hasHeight ? '' : ` height="${safeH}"`}>`;
   });
 
-  const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgWithSize)}`;
-  const img = await loadImageBounded(dataUrl);
+  const svgBlob = new Blob([svgWithSize], { type: 'image/svg+xml;charset=utf-8' });
+  const canObjectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+  const imageSrc = canObjectUrl ? URL.createObjectURL(svgBlob) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgWithSize)}`;
+  let img: HTMLImageElement | null;
+  try {
+    img = await loadImageBounded(imageSrc);
+  } finally {
+    if (canObjectUrl && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(imageSrc);
+    }
+  }
   if (!img) return null;
 
   const { canvas, ctx } = target;
@@ -176,55 +208,40 @@ async function rasterizeSvgToPng(
   ctx.fillRect(0, 0, targetW, targetH);
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
-  let dataUri: string;
-  try {
-    dataUri = canvas.toDataURL('image/png');
-  } catch {
-    return null;
-  }
-  const prefix = 'data:image/png;base64,';
-  if (!dataUri.startsWith(prefix)) return null;
-  const base64 = dataUri.slice(prefix.length);
-  if (estimateBase64Bytes(base64) > MAX_PNG_BYTES && maxDimension > FALLBACK_PNG_DIMENSION) {
+  const blob = await canvasToPngBlob(canvas);
+  if (!blob || blob.size === 0) return null;
+  if (blob.size > MAX_PNG_BYTES && maxDimension > FALLBACK_PNG_DIMENSION) {
     return rasterizeSvgToPng(svgMarkup, width, height, theme, FALLBACK_PNG_DIMENSION);
   }
-  if (estimateBase64Bytes(base64) > MAX_PNG_BYTES) return null;
-  return { pngBase64: base64, width: targetW, height: targetH };
+  if (blob.size > MAX_PNG_BYTES) return null;
+  return { pngBlob: blob, width: targetW, height: targetH };
 }
 
-async function blobToBase64(blob: Blob): Promise<string | null> {
-  if (typeof FileReader === 'undefined') return null;
-  return new Promise(resolve => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const value = typeof reader.result === 'string' ? reader.result : '';
-      const comma = value.indexOf(',');
-      resolve(comma >= 0 ? value.slice(comma + 1) : null);
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function downscalePngDataUrl(dataUrl: string, maxDimension = MAX_PNG_DIMENSION): Promise<{ pngBase64: string; width: number; height: number } | null> {
-  const prefix = 'data:image/png;base64,';
-  if (!dataUrl.startsWith(prefix)) return null;
-  const rawBase64 = dataUrl.slice(prefix.length);
-  if (typeof document === 'undefined' || typeof Image === 'undefined') {
-    return estimateBase64Bytes(rawBase64) <= MAX_PNG_BYTES ? { pngBase64: rawBase64, width: 0, height: 0 } : null;
+async function boundPngBlob(blob: Blob, maxDimension = MAX_PNG_DIMENSION): Promise<{ pngBlob: Blob; width: number; height: number } | null> {
+  if (blob.size === 0) return null;
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return blob.size <= MAX_PNG_BYTES ? { pngBlob: blob, width: 0, height: 0 } : null;
   }
   const probeCanvas = create2dCanvas(1, 1);
   if (!probeCanvas) {
-    return estimateBase64Bytes(rawBase64) <= MAX_PNG_BYTES ? { pngBase64: rawBase64, width: 0, height: 0 } : null;
+    return blob.size <= MAX_PNG_BYTES ? { pngBlob: blob, width: 0, height: 0 } : null;
   }
-  const img = await loadImageBounded(dataUrl);
+  const objectUrl = URL.createObjectURL(blob);
+  let img: HTMLImageElement | null;
+  try {
+    img = await loadImageBounded(objectUrl);
+  } finally {
+    if (typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
   if (!img) {
-    return estimateBase64Bytes(rawBase64) <= MAX_PNG_BYTES ? { pngBase64: rawBase64, width: 0, height: 0 } : null;
+    return blob.size <= MAX_PNG_BYTES ? { pngBlob: blob, width: 0, height: 0 } : null;
   }
   const naturalW = img.naturalWidth || img.width || 800;
   const naturalH = img.naturalHeight || img.height || 600;
-  if (naturalW <= maxDimension && naturalH <= maxDimension && estimateBase64Bytes(rawBase64) <= MAX_PNG_BYTES) {
-    return { pngBase64: rawBase64, width: naturalW, height: naturalH };
+  if (naturalW <= maxDimension && naturalH <= maxDimension && blob.size <= MAX_PNG_BYTES) {
+    return { pngBlob: blob, width: naturalW, height: naturalH };
   }
   const scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
   const targetW = Math.max(1, Math.round(naturalW * scale));
@@ -233,13 +250,12 @@ async function downscalePngDataUrl(dataUrl: string, maxDimension = MAX_PNG_DIMEN
   if (!target) return null;
   const { canvas, ctx } = target;
   ctx.drawImage(img, 0, 0, targetW, targetH);
-  const resized = canvas.toDataURL('image/png');
-  if (!resized.startsWith(prefix)) return null;
-  const base64 = resized.slice(prefix.length);
-  if (estimateBase64Bytes(base64) > MAX_PNG_BYTES && maxDimension > FALLBACK_PNG_DIMENSION) {
-    return downscalePngDataUrl(dataUrl, FALLBACK_PNG_DIMENSION);
+  const resized = await canvasToPngBlob(canvas);
+  if (!resized || resized.size === 0) return null;
+  if (resized.size > MAX_PNG_BYTES && maxDimension > FALLBACK_PNG_DIMENSION) {
+    return boundPngBlob(blob, FALLBACK_PNG_DIMENSION);
   }
-  return estimateBase64Bytes(base64) <= MAX_PNG_BYTES ? { pngBase64: base64, width: targetW, height: targetH } : null;
+  return resized.size <= MAX_PNG_BYTES ? { pngBlob: resized, width: targetW, height: targetH } : null;
 }
 
 async function captureMermaid(source: string, theme: NoteColorScheme): Promise<NoteDiagramCaptureResult> {
@@ -275,11 +291,11 @@ async function captureMermaid(source: string, theme: NoteColorScheme): Promise<N
       ok: !hasErrors,
       structuralIssues: issues,
       svg: sanitizedSvg,
-      pngBase64: raster?.pngBase64,
+      pngBlob: raster?.pngBlob,
       width: raster?.width ?? Math.round(width),
       height: raster?.height ?? Math.round(height),
-      visualCaptureAvailable: Boolean(raster?.pngBase64),
-      visualCaptureReason: raster?.pngBase64 ? undefined : 'RASTERIZATION_UNAVAILABLE',
+      visualCaptureAvailable: Boolean(raster?.pngBlob),
+      visualCaptureReason: raster?.pngBlob ? undefined : 'RASTERIZATION_UNAVAILABLE',
     };
   } catch (failure) {
     const message = failure instanceof Error ? failure.message : 'Invalid Mermaid diagram.';
@@ -408,7 +424,7 @@ async function captureExcalidraw(source: string, theme: NoteColorScheme): Promis
         visualCaptureReason: 'EMPTY_DIAGRAM',
       };
     }
-    let pngBase64: string | undefined;
+    let pngBlob: Blob | undefined;
     let width = 0;
     let height = 0;
     try {
@@ -424,24 +440,21 @@ async function captureExcalidraw(source: string, theme: NoteColorScheme): Promis
           mimeType: 'image/png',
           maxWidthOrHeight: MAX_PNG_DIMENSION,
         });
-        const rawB64 = await blobToBase64(blob);
-        if (rawB64) {
-          const sized = await downscalePngDataUrl(`data:image/png;base64,${rawB64}`);
-          if (sized) {
-            pngBase64 = sized.pngBase64;
-            width = sized.width;
-            height = sized.height;
-          }
+        const sized = await boundPngBlob(blob);
+        if (sized) {
+          pngBlob = sized.pngBlob;
+          width = sized.width;
+          height = sized.height;
         }
       }
     } catch {
       // Fall back to SVG rasterization below.
     }
-    if (!pngBase64 && preview.svg) {
+    if (!pngBlob && preview.svg) {
       const { width: svgW, height: svgH } = inspectSvgStructure(preview.svg, 'EXCALIDRAW');
       const raster = await rasterizeSvgToPng(preview.svg, svgW, svgH, theme);
       if (raster) {
-        pngBase64 = raster.pngBase64;
+        pngBlob = raster.pngBlob;
         width = raster.width;
         height = raster.height;
       }
@@ -451,11 +464,11 @@ async function captureExcalidraw(source: string, theme: NoteColorScheme): Promis
       ok: !issues.some(item => item.severity === 'error'),
       structuralIssues: issues,
       svg: preview.svg,
-      pngBase64,
+      pngBlob,
       width: width || undefined,
       height: height || undefined,
-      visualCaptureAvailable: Boolean(pngBase64),
-      visualCaptureReason: pngBase64 ? undefined : 'RASTERIZATION_UNAVAILABLE',
+      visualCaptureAvailable: Boolean(pngBlob),
+      visualCaptureReason: pngBlob ? undefined : 'RASTERIZATION_UNAVAILABLE',
     };
   } catch (failure) {
     const message = failure instanceof Error ? failure.message : 'Failed to render Excalidraw scene.';
@@ -555,7 +568,7 @@ function inspectDrawioStructure(source: string): { issues: NoteDiagramIssue[]; p
   return { issues };
 }
 
-async function exportDrawioFromOrigin(source: string, origin: string): Promise<{ svg?: string; pngBase64?: string; width?: number; height?: number } | null> {
+async function exportDrawioFromOrigin(source: string, origin: string): Promise<{ svg?: string; pngBlob?: Blob; width?: number; height?: number } | null> {
   if (typeof document === 'undefined' || !document.body) return null;
   return new Promise(resolve => {
     const iframe = document.createElement('iframe');
@@ -572,7 +585,7 @@ async function exportDrawioFromOrigin(source: string, origin: string): Promise<{
       window.clearTimeout(timer);
       iframe.remove();
     };
-    const finish = (result: { svg?: string; pngBase64?: string; width?: number; height?: number } | null) => {
+    const finish = (result: { svg?: string; pngBlob?: Blob; width?: number; height?: number } | null) => {
       if (settled) return;
       settled = true;
       cleanup();
@@ -590,9 +603,14 @@ async function exportDrawioFromOrigin(source: string, origin: string): Promise<{
         target.postMessage(JSON.stringify({ action: 'export', format: 'png', scale: 2, border: 16 }), origin);
       } else if (data.event === 'export' && typeof data.data === 'string') {
         if (data.data.startsWith('data:image/png;base64,')) {
-          void downscalePngDataUrl(data.data).then(sized => {
+          const decoded = dataUrlToPngBlob(data.data);
+          if (!decoded) {
+            finish(null);
+            return;
+          }
+          void boundPngBlob(decoded).then(sized => {
             if (sized) {
-              finish({ svg: svgData, pngBase64: sized.pngBase64, width: sized.width, height: sized.height });
+              finish({ svg: svgData, pngBlob: sized.pngBlob, width: sized.width, height: sized.height });
             } else {
               finish(null);
             }
@@ -637,11 +655,11 @@ async function captureDrawio(source: string, drawioOrigin?: string | null): Prom
     ok: !hasErrors,
     structuralIssues: issues,
     svg: exported?.svg,
-    pngBase64: exported?.pngBase64,
+    pngBlob: exported?.pngBlob,
     width: exported?.width,
     height: exported?.height,
-    visualCaptureAvailable: Boolean(exported?.pngBase64),
-    visualCaptureReason: exported?.pngBase64 ? undefined : 'DRAWIO_EXPORT_FAILED',
+    visualCaptureAvailable: Boolean(exported?.pngBlob),
+    visualCaptureReason: exported?.pngBlob ? undefined : 'DRAWIO_EXPORT_FAILED',
   };
 }
 

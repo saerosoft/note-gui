@@ -63,10 +63,18 @@ describe('diagramCapture', () => {
 
     const valid = await captureDiagram(
       'drawio',
-      '<mxfile><diagram name="P1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n1" value="API" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>',
+      '<mxfile><diagram name="P1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n1" value="API" style="rounded=1;fontSize=14;orthogonalLoop=1;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>',
     );
     expect(valid.ok).toBe(true);
     expect(valid.visualCaptureAvailable).toBe(false);
     expect(valid.visualCaptureReason).toBe('DRAWIO_ORIGIN_UNCONFIGURED');
+    expect(valid.pngBase64).toBeUndefined();
+
+    const unsafeHandler = await captureDiagram(
+      'drawio',
+      '<mxfile><diagram name="P1"><mxGraphModel><root><mxCell id="0" onload="alert(1)"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>',
+    );
+    expect(unsafeHandler.ok).toBe(false);
+    expect(unsafeHandler.structuralIssues.some(i => i.code === 'DRAWIO_UNSAFE_XML')).toBe(true);
   });
 });

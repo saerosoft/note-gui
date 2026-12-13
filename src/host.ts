@@ -17,7 +17,9 @@ export interface NoteDiagramCaptureResult {
   renderError?: string;
   structuralIssues: NoteDiagramIssue[];
   svg?: string;
-  /** Base64 PNG bytes without the data URL prefix when visual capture succeeded. */
+  /** Raw binary PNG blob (`image/png`) when visual capture succeeded (avoids browser Base64 overhead). */
+  pngBlob?: Blob;
+  /** @deprecated Legacy optional Base64 PNG field retained only for 0.12.x type compatibility; prefer `pngBlob`. */
   pngBase64?: string;
   width?: number;
   height?: number;
