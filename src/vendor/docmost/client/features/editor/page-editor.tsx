@@ -5,6 +5,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { useSetAtom } from "jotai";
 import { pageEditorAtom } from "./atoms/editor-atoms";
 import { editorExtensions } from "@knowledge/editor/extensions";
+import { normalizePastedHtml } from "@knowledge/editor/htmlPaste";
 import SlashCommand from "./extensions/slash-command";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { useTranslation } from "react-i18next";
@@ -46,6 +47,7 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     editorProps: {
       scrollThreshold: 80, scrollMargin: 80,
       attributes: { "aria-label": t("Note body"), role: "textbox", "aria-multiline": "true", "data-note-editor": "body" },
+      transformPastedHTML: normalizePastedHtml,
       handleDOMEvents: { keydown: (_view, event) => {
         if ((event.metaKey || event.ctrlKey) && event.code === "KeyS") { event.preventDefault(); return true; }
         return false;

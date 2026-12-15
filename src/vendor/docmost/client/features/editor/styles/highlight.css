@@ -1,6 +1,16 @@
 /* Highlight colors with dark mode support */
 
 .ProseMirror {
+  mark {
+    border-radius: 3px;
+    padding: 0 2px;
+    color: inherit;
+    background-color: light-dark(
+      rgb(254 249 195),
+      rgba(234, 179, 8, 0.35)
+    );
+  }
+
   /* Blue */
   mark[data-color="#98d8f2"] {
     background-color: light-dark(
