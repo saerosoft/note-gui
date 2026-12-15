@@ -1,9 +1,11 @@
 import { createContext, useContext } from 'react';
-import type { NoteAppearance, NoteColorScheme } from './host';
+import type { NoteAppearance, NoteColorScheme, NoteToolbarMode } from './host';
 
 export interface NormalizedNoteAppearance {
   colorScheme?: NoteColorScheme;
   chrome: 'full' | 'embedded';
+  toolbarMode: NoteToolbarMode;
+  hideTabs: boolean;
 }
 
 export function normalizeNoteAppearance(appearance?: NoteAppearance): NormalizedNoteAppearance {
@@ -15,7 +17,12 @@ export function normalizeNoteAppearance(appearance?: NoteAppearance): Normalized
   if (chrome !== 'full' && chrome !== 'embedded') {
     throw new RangeError(`Invalid chrome: ${String(chrome)}`);
   }
-  return { colorScheme, chrome };
+  const toolbarMode = appearance?.toolbarMode ?? 'manual';
+  if (toolbarMode !== 'manual' && toolbarMode !== 'always' && toolbarMode !== 'mobile') {
+    throw new RangeError(`Invalid toolbarMode: ${String(toolbarMode)}`);
+  }
+  const hideTabs = Boolean(appearance?.hideTabs);
+  return { colorScheme, chrome, toolbarMode, hideTabs };
 }
 
 export interface NoteAppearanceStore {
@@ -39,7 +46,12 @@ export function createNoteAppearanceStore(initial?: NoteAppearance): NoteAppeara
     set: appearance => {
       if (disposed) return;
       const next = normalizeNoteAppearance(appearance);
-      if (next.colorScheme === current.colorScheme && next.chrome === current.chrome) return;
+      if (
+        next.colorScheme === current.colorScheme
+        && next.chrome === current.chrome
+        && next.toolbarMode === current.toolbarMode
+        && next.hideTabs === current.hideTabs
+      ) return;
       current = next;
       listeners.forEach(listener => listener());
     },
@@ -50,7 +62,7 @@ export function createNoteAppearanceStore(initial?: NoteAppearance): NoteAppeara
   };
 }
 
-export const NoteAppearanceContext = createContext<NormalizedNoteAppearance>({ chrome: 'full' });
+export const NoteAppearanceContext = createContext<NormalizedNoteAppearance>({ chrome: 'full', toolbarMode: 'manual', hideTabs: false });
 
 export function useNoteAppearance() {
   return useContext(NoteAppearanceContext);

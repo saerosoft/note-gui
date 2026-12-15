@@ -21,6 +21,7 @@ export type {
   MountedNoteGui,
   NoteActiveDraftSnapshot,
   NoteAppearance,
+  NoteApplyDraftMode,
   NoteApplyDraftPatch,
   NoteColorScheme,
   NoteCoreGuiOptions,
@@ -37,6 +38,7 @@ export type {
   NoteHost,
   NoteHostAssistantBridge,
   NoteLocale,
+  NoteToolbarMode,
 } from './host';
 export { captureDiagram } from './docmost/diagramCapture';
 

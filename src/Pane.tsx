@@ -16,6 +16,7 @@ import { NoteKnowledgeContext } from './NoteKnowledgeContext';
 import { NoteCurrentKnowledge } from './NoteCurrentKnowledge';
 import { ApiError } from './access';
 import { useNoteAccess, useNoteCore, useKnowledgeContext, useRelations, useNotePolicy, useNoteContentAccess, useNoteAssociations } from './hostRuntime';
+import { useNoteAppearance } from './appearance';
 import { NativeDraftContext } from './docmost/nativeDraft';
 import { DocumentAssistantSlot, NotePaneMetaContext, useNoteAssistant } from './assistantRuntime';
 import { diagramPayload } from './docmost/diagramFiles';
@@ -27,6 +28,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
   const assistant = useNoteAssistant();
+  const appearance = useNoteAppearance();
   const narrow = useMediaQuery('(max-width: 47.99em)', undefined, { getInitialValueInEffect: false });
   const knowledgeContext = useKnowledgeContext();
   const relations = useRelations();
@@ -174,7 +176,23 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
       if (editor && !editor.isDestroyed) {
         if (!validateDocument(baseBody, editor.schema)) return false;
         const nextDoc = editor.schema.nodeFromJSON(baseBody);
-        const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
+        const mode = patch.mode ?? 'replace_document';
+        let tr;
+        if (mode === 'replace_selection') {
+          const { from, to } = editor.state.selection;
+          const inlineReplacement = nextDoc.childCount === 1 && nextDoc.firstChild?.isTextblock && from < to;
+          if (inlineReplacement && nextDoc.firstChild) {
+            tr = editor.state.tr.replaceWith(from, to, nextDoc.firstChild.content);
+          } else {
+            tr = editor.state.tr.replaceWith(from, to, nextDoc.content);
+          }
+        } else if (mode === 'insert_below') {
+          const { $to } = editor.state.selection;
+          const insertPos = $to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size;
+          tr = editor.state.tr.insert(insertPos, nextDoc.content);
+        } else {
+          tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
+        }
         editor.view.dispatch(tr);
       } else {
         update(id, value => editDraft(value, { body: baseBody }));
@@ -230,8 +248,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
     setOpenedAssistant(true); setDetails(value => value === 'assistant' ? null : 'assistant');
   }
   const hasDocumentAssistant = Boolean(assistant?.bridge?.mountDocumentAssistant);
+  const effectiveShowMobileToolbar = Boolean(narrow && (appearance.toolbarMode === 'mobile' || appearance.toolbarMode === 'always' || showToolbar));
+  const effectiveShowDesktopToolbar = Boolean(!narrow && (appearance.toolbarMode === 'always' || showToolbar));
   return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
-    <Box className="note-gui-tabs" data-has-controls={Boolean(leadingTabControls || trailingTabControls) || undefined}>
+    {!appearance.hideTabs && <Box className="note-gui-tabs" data-has-controls={Boolean(leadingTabControls || trailingTabControls) || undefined}>
       {leadingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-leading">{leadingTabControls}</Group>}
       <Box className="note-gui-tabs-scroll"><Tabs value={active} onChange={id => { if (id) void open(id); }}>
         <Tabs.List aria-label={t('{{pane}} note tabs', { pane: t(paneId) })} style={{ flexWrap: 'nowrap' }}>
@@ -244,7 +264,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
         </Tabs.List>
       </Tabs></Box>
       {trailingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-trailing">{trailingTabControls}</Group>}
-    </Box>
+    </Box>}
     {error && <Alert color="red" role="alert">{error}</Alert>}{busy && <p role="status">{t('Processing…')}</p>}
     {!draft || !active ? <div className="empty"><h2>{t('Select a note')}</h2>{narrow ? <><p>{t('Open a note from the note list or create a new note.')}</p>{onOpenTree && <Button variant="light" size="sm" aria-controls="page-navigation" onClick={onOpenTree}>{t('Open note list')}</Button>}</> : <p>{t('Open a note from the tree on the left or create a new note.')}</p>}</div> : <div className="note-gui-page">
       {latest && <Alert color="orange"><p>{t('Server version {{revision}} · {{title}}. Your current edits are kept.', { revision: latest.note.revision, title: latest.title })}</p><details><summary>{t('View server original')}</summary><pre>{JSON.stringify(latest.body, null, 2)}</pre></details><Group>
@@ -253,7 +273,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
       </Group></Alert>}
       <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={`${paneId}:${active}:${editorEpoch}`} header={<>
-        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb"><IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || t('Untitled')}</Text></Group>
+        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb">{appearance.hideTabs && leadingTabControls}<IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || t('Untitled')}</Text></Group>
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
         <Tooltip label={t('Check latest version')} withinPortal={false}><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'blue' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{t('Save')}</Button>
@@ -274,7 +294,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
           </Menu.Dropdown>
         </Menu>
       </Group></>} editor={{
-        api, pageId: active, title: draft.title, content: draft.body, showToolbar, editable: canEdit && !invalid[active],
+        api, pageId: active, title: draft.title, content: draft.body, showToolbar: effectiveShowDesktopToolbar, showMobileToolbar: effectiveShowMobileToolbar, onOpenAssistant: hasDocumentAssistant ? toggleAssistant : undefined, editable: canEdit && !invalid[active],
          byline: <Text size="xs" c="dimmed" className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })} · {draft.dirty ? t('Unsaved edits') : t('Saved')}</Text>,
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),

@@ -52,9 +52,13 @@ export interface NoteDiagramPatchItem {
   replaceIndex?: number;
 }
 
+export type NoteApplyDraftMode = 'replace_document' | 'replace_selection' | 'insert_below';
+
 export interface NoteApplyDraftPatch {
   title?: string;
   body?: JSONContent;
+  /** How `body` is applied to the active editor. Defaults to `'replace_document'`. */
+  mode?: NoteApplyDraftMode;
   /** Optional diagrams to upload as note attachments and bind to matching diagram nodes (or append). */
   diagrams?: NoteDiagramPatchItem[];
 }
@@ -110,11 +114,17 @@ export interface NoteHost {
 export type NoteColorScheme = 'light' | 'dark';
 /** Editor display language. Defaults to 'ko-KR'. */
 export type NoteLocale = 'ko-KR' | 'en-US';
+export type NoteToolbarMode = 'manual' | 'always' | 'mobile';
+
 export interface NoteAppearance {
   /** Host-controlled colour scheme. When set, the GUI ignores its own stored preference and OS setting. */
   colorScheme?: NoteColorScheme;
   /** 'embedded' hides the GUI's own application header (brand, home link, global search, header toggles) for hosts that provide that chrome. Default 'full'. */
   chrome?: 'full' | 'embedded';
+  /** Controls formatting toolbar visibility: 'manual' (default menu toggle), 'mobile' (automatic touch toolbar on narrow screens), or 'always'. */
+  toolbarMode?: NoteToolbarMode;
+  /** When true, omits the multi-tab strip and integrates navigation controls directly into the page header for single-document mobile shells. */
+  hideTabs?: boolean;
 }
 export interface NoteCoreGuiOptions {
   api: NoteCoreApi;
