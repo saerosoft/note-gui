@@ -412,7 +412,32 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       </Group></Alert>}
       <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={`${paneId}:${active}:${editorEpoch}`} header={<>
-        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb">{appearance.hideTabs && leadingTabControls}<IconFileText size={17} stroke={1.5}/><Text size="sm" truncate>{draft.title || t('Untitled')}</Text></Group>
+        <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb">
+          {appearance.hideTabs && leadingTabControls}
+          <IconFileText size={17} stroke={1.5}/>
+          {appearance.titlePlacement === 'header' ? (
+            <input
+              type="text"
+              className="note-header-title-input"
+              aria-label={t('Page title')}
+              value={draft.title}
+              placeholder={t('Untitled')}
+              readOnly={!canEdit || Boolean(invalid[active])}
+              onChange={event => {
+                if (!canEdit || invalid[active]) return;
+                update(active, value => editDraft(value, { title: event.currentTarget.value }));
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  editorRef.current?.commands.focus('start');
+                }
+              }}
+            />
+          ) : (
+            <Text size="sm" truncate>{draft.title || t('Untitled')}</Text>
+          )}
+        </Group>
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
         <Tooltip label={t('Check latest version')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'orange' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{autoSaving ? t('Auto-saving…') : t('Save')}</Button>
@@ -437,7 +462,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
           </Menu.Dropdown>
         </Menu>
       </Group></>} editor={{
-        api, pageId: active, title: draft.title, content: draft.body, showToolbar: effectiveShowDesktopToolbar, showMobileToolbar: effectiveShowMobileToolbar, onOpenAssistant: hasDocumentAssistant ? toggleAssistant : undefined, editable: canEdit && !invalid[active],
+        api, pageId: active, title: draft.title, content: draft.body, showToolbar: effectiveShowDesktopToolbar, showMobileToolbar: effectiveShowMobileToolbar, hideInlineTitle: appearance.titlePlacement === 'header', onOpenAssistant: hasDocumentAssistant ? toggleAssistant : undefined, editable: canEdit && !invalid[active],
          byline: <Text size="xs" c={draft.dirty ? 'orange' : 'dimmed'} className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })} · {draft.dirty ? (autoSavePref.enabled ? `${t('Unsaved edits')} · ${t('Auto-save in {{minutes}}m', { minutes: autoSavePref.delayMinutes })}` : t('Unsaved edits')) : t('Saved')}</Text>,
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),

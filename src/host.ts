@@ -135,6 +135,8 @@ export interface NoteAppearance {
   toolbarMode?: NoteToolbarMode;
   /** When true, omits the multi-tab strip and integrates navigation controls directly into the page header for single-document mobile shells. */
   hideTabs?: boolean;
+  /** 'header' moves title editing into the page header bar and omits the redundant large inline title block. Default 'body'. */
+  titlePlacement?: 'body' | 'header';
 }
 export interface NoteCoreGuiOptions {
   api: NoteCoreApi;

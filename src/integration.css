@@ -60,6 +60,36 @@
 .note-gui-pane .empty p { margin: 0; font-size: var(--mantine-font-size-sm); word-break: keep-all; }
 .note-page-breadcrumb { flex: 1; min-width: 0; }
 .note-page-breadcrumb > svg, .note-page-actions { flex-shrink: 0; }
+.note-header-title-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: light-dark(var(--mantine-color-gray-9), var(--mantine-color-gray-0));
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 4px 8px;
+  outline: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.note-header-title-input:hover:not(:read-only) {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+.note-header-title-input:focus:not(:read-only) {
+  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
+  border-color: light-dark(var(--mantine-color-blue-5), var(--mantine-color-blue-4));
+}
+.note-header-title-input::placeholder {
+  color: var(--mantine-color-dimmed);
+  font-weight: 500;
+}
+.note-print-title { display: none; }
+@media print {
+  .note-print-title { display: block; margin: 0 0 8px; font-size: 24px; font-weight: 700; }
+}
 .note-panel-content, .note-detail-panels, .note-knowledge-panels { min-width: 0; overflow-wrap: anywhere; }
 .note-panel-content { padding-top: 12px; display: flex; flex-direction: column; gap: 12px; }
 .note-knowledge-panels { display: flex; flex-direction: column; gap: 12px; }

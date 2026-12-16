@@ -23,6 +23,7 @@ export interface FullEditorProps {
   editable: boolean;
   showToolbar?: boolean;
   showMobileToolbar?: boolean;
+  hideInlineTitle?: boolean;
   onOpenAssistant?: () => void;
   byline?: ReactNode;
   onTitleChange: (title: string) => void;
@@ -31,7 +32,7 @@ export interface FullEditorProps {
   onEditorReady?: (editor: Editor | null) => void;
 }
 
-export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, onOpenAssistant, byline, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
+export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
   const { onAccessLost } = useNoteAccess();
   const editorRef = useRef<Editor | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -88,7 +89,9 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
   return (
     <AttachmentContext.Provider value={{ api, noteId: pageId, editable }}>
       <Container size={1020} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
-        <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />
+        {hideInlineTitle
+          ? <h1 className="note-print-title">{title}</h1>
+          : <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />}
         {byline && <div className={classes.byline}>{byline}</div>}
         <MemoizedPageEditor
           pageId={pageId}

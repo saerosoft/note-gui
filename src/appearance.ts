@@ -6,6 +6,7 @@ export interface NormalizedNoteAppearance {
   chrome: 'full' | 'embedded';
   toolbarMode: NoteToolbarMode;
   hideTabs: boolean;
+  titlePlacement: 'body' | 'header';
 }
 
 export function normalizeNoteAppearance(appearance?: NoteAppearance): NormalizedNoteAppearance {
@@ -22,7 +23,11 @@ export function normalizeNoteAppearance(appearance?: NoteAppearance): Normalized
     throw new RangeError(`Invalid toolbarMode: ${String(toolbarMode)}`);
   }
   const hideTabs = Boolean(appearance?.hideTabs);
-  return { colorScheme, chrome, toolbarMode, hideTabs };
+  const titlePlacement = appearance?.titlePlacement ?? 'body';
+  if (titlePlacement !== 'body' && titlePlacement !== 'header') {
+    throw new RangeError(`Invalid titlePlacement: ${String(titlePlacement)}`);
+  }
+  return { colorScheme, chrome, toolbarMode, hideTabs, titlePlacement };
 }
 
 export interface NoteAppearanceStore {
@@ -51,6 +56,7 @@ export function createNoteAppearanceStore(initial?: NoteAppearance): NoteAppeara
         && next.chrome === current.chrome
         && next.toolbarMode === current.toolbarMode
         && next.hideTabs === current.hideTabs
+        && next.titlePlacement === current.titlePlacement
       ) return;
       current = next;
       listeners.forEach(listener => listener());
@@ -62,7 +68,7 @@ export function createNoteAppearanceStore(initial?: NoteAppearance): NoteAppeara
   };
 }
 
-export const NoteAppearanceContext = createContext<NormalizedNoteAppearance>({ chrome: 'full', toolbarMode: 'manual', hideTabs: false });
+export const NoteAppearanceContext = createContext<NormalizedNoteAppearance>({ chrome: 'full', toolbarMode: 'manual', hideTabs: false, titlePlacement: 'body' });
 
 export function useNoteAppearance() {
   return useContext(NoteAppearanceContext);
