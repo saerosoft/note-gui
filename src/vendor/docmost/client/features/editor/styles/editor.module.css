@@ -2,11 +2,11 @@
     height: auto;
     min-height: 0;
     width: 100%;
-    padding: 32px 24px 72px;
+    padding: 12px 16px 28px;
     margin: 0 auto;
 
     @media (max-width: $mantine-breakpoint-sm) {
-        padding: 20px 12px 48px;
+        padding: 8px 8px 24px;
     }
 
     @media print {
@@ -17,15 +17,15 @@
 }
 
 .byline {
-    margin-left: 3rem;
-    margin-right: 3rem;
-    margin-bottom: 1.5rem;
-    padding-bottom: 0.875rem;
+    margin-left: 1.25rem;
+    margin-right: 1.25rem;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
     border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
 
     @media (max-width: $mantine-breakpoint-sm) {
-        margin-left: 1rem;
-        margin-right: 1rem;
+        margin-left: 0.75rem;
+        margin-right: 0.75rem;
     }
 
     @media print {

@@ -64,16 +64,18 @@ export const InlineMarksGroup: FC<Props> = ({ editor, state }) => {
           <IconItalic size={16} />
         </ActionIcon>
       </Tooltip>
-      <Menu shadow="md" position="bottom-start" withArrow={false} floatingStrategy="fixed">
+      <Menu shadow="md" position="top-start" withArrow={false} floatingStrategy="fixed">
         <Menu.Target>
-          <ActionIcon
-            variant="subtle"
-            color="dark"
-            size="md"
-            aria-label={t("More inline formatting")}
-          >
-            <IconChevronDown size={14} />
-          </ActionIcon>
+          <Tooltip label={t("More inline formatting")} withArrow>
+            <ActionIcon
+              variant="subtle"
+              color="dark"
+              size="md"
+              aria-label={t("More inline formatting")}
+            >
+              <IconChevronDown size={14} />
+            </ActionIcon>
+          </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item

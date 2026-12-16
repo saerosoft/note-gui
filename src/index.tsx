@@ -51,6 +51,18 @@ export { ApiError, createNoteAccess } from './access';
 export type { NoteAccessLifecycle, NoteAccessController } from './access';
 export { createLocalNoteApi } from './localPersistence';
 export type { LocalNoteStoreOptions } from './localPersistence';
+export {
+  clearCachedDraft,
+  clearSpaceCachedDrafts,
+  listCachedDraftNoteIds,
+  readAutoSavePreference,
+  readCachedDraft,
+  subscribeAutoSavePreference,
+  subscribeCachedDrafts,
+  writeAutoSavePreference,
+  writeCachedDraft,
+} from './draftCache';
+export type { AutoSavePreference, CachedNoteDraft } from './draftCache';
 const LegacyApp = lazy(() => import('./App').then(module => ({ default: module.App })));
 const noteTheme = {
   ...theme,

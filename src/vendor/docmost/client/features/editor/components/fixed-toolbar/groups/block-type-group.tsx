@@ -1,7 +1,7 @@
 import { FC } from "react";
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
-import { Button, Menu } from "@mantine/core";
+import { Button, Menu, Tooltip } from "@mantine/core";
 import {
   IconBlockquote,
   IconBraces,
@@ -41,16 +41,18 @@ export const BlockTypeGroup: FC<Props> = ({ editor }) => {
   else if (state.isCodeBlock) label = t("Code block");
 
   return (
-    <Menu shadow="md" position="bottom-start" withArrow={false} floatingStrategy="fixed">
+    <Menu shadow="md" position="top-start" withArrow={false} floatingStrategy="fixed">
       <Menu.Target>
-        <Button
-          variant="subtle"
-          color="dark"
-          size="xs"
-          rightSection={<IconChevronDown size={14} />}
-        >
-          {label}
-        </Button>
+        <Tooltip label={t("Text style")} withArrow>
+          <Button
+            variant="subtle"
+            color="dark"
+            size="xs"
+            rightSection={<IconChevronDown size={14} />}
+          >
+            {label}
+          </Button>
+        </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item

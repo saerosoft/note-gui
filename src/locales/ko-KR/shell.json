@@ -110,5 +110,11 @@
   "Select {{title}}": "{{title}} 선택",
   "Attached files": "첨부파일",
   "AI assistant": "AI 작성 보조",
-  "AI writing assistant": "AI 작성 보조"
+  "AI writing assistant": "AI 작성 보조",
+  "Print": "인쇄",
+  "Export as Markdown (.md)": "Markdown 내보내기 (.md)",
+  "Export as HTML (.html)": "HTML 내보내기 (.html)",
+  "Unsaved edits (not yet synced to server)": "저장되지 않은 변경 (서버 미반영)",
+  "Auto-save in {{minutes}}m": "{{minutes}}분 후 자동 저장",
+  "Auto-saving…": "자동 저장 중…"
 }

@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 export function FixedToolbar() {
   const { t } = useTranslation();
   const editor = useAtomValue(pageEditorAtom);
-  return <div className={classes.fixedToolbar} style={{ position: "sticky", top: 0, insetInlineStart: "auto", insetInlineEnd: "auto" }} data-fixed-toolbar="true" role="toolbar" aria-label={t("Editor toolbar")} onMouseDown={event => event.preventDefault()}>
+  return <div className={classes.fixedToolbar} style={{ position: "sticky", bottom: 0, top: "auto", insetInlineStart: "auto", insetInlineEnd: "auto", flexShrink: 0 }} data-fixed-toolbar="true" role="toolbar" aria-label={t("Editor toolbar")} onMouseDown={event => event.preventDefault()}>
     {editor && <ToolbarContent editor={editor}/>}
   </div>;
 }

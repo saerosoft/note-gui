@@ -82,5 +82,6 @@
   "Remove attachment": "첨부 제거",
   "Delete attachment {{name}}?": "첨부파일 {{name}}을(를) 삭제하시겠습니까?",
   "Could not confirm the attachment deletion.": "첨부파일 삭제를 확인하지 못했습니다.",
-  "Deleting…": "삭제 중…"
+  "Deleting…": "삭제 중…",
+  "Text style": "텍스트 스타일"
 }

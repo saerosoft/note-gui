@@ -3,7 +3,8 @@ import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element
 import { ActionIcon, Button, Group, Select, Text, TextInput } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
-import { IconChevronLeft, IconChevronRight, IconPlus, IconRefresh } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconHome, IconPlus, IconRefresh } from '@tabler/icons-react';
+import { listCachedDraftNoteIds, subscribeCachedDrafts } from './draftCache';
 import type { CreateNote, NoteCoreApi, NoteSummary, Page, Space, TreeNote, Visibility } from './model';
 import { NotePicker } from './NotePicker';
 import { TreeCache } from './treeCache';
@@ -49,6 +50,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [locateAttempt, setLocateAttempt] = useState(0);
+  const [dirtyNoteIds, setDirtyNoteIds] = useState<Set<string>>(() => new Set(listCachedDraftNoteIds(spaceId)));
   const [dragContextId] = useState(() => Symbol('knowledge-note-tree'));
   const cache = useRef(new TreeCache());
   const epoch = useRef(0);
@@ -69,6 +71,10 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
   function invalidateTree() {
     cache.current.clear(); clearBranches(); setReload(value => value + 1);
   }
+  useEffect(() => {
+    setDirtyNoteIds(new Set(listCachedDraftNoteIds(spaceId)));
+    return subscribeCachedDrafts(ids => setDirtyNoteIds(new Set(ids)), spaceId);
+  }, [spaceId]);
   useEffect(() => {
     const changed = () => { forceLocation.current = true; invalidateTree(); setLocated(null); setLocateAttempt(value => value + 1); };
     window.addEventListener('note-changed', changed); return () => window.removeEventListener('note-changed', changed);
@@ -215,11 +221,27 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
       <ActionIcon size="sm" variant="subtle" color="gray" aria-label={t('Refresh')} disabled={busy} onClick={invalidateTree}><IconRefresh size={15}/></ActionIcon>
       {canWrite && <ActionIcon size="sm" variant="subtle" color="gray" aria-label={t('New page')} aria-expanded={createOpen} disabled={busy || locating} onClick={() => setCreateOpen(value => !value)}><IconPlus size={16}/></ActionIcon>}
     </Group></Group>
-    <Group gap={4} className={treeStyles.locationRow}><TreeLocationDropButton label={t('Root')} contextId={dragContextId} parentId={null} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(null); setAncestors([]); setCursor(null); setPrevious([]); }}/>
+    <Group gap={4} className={treeStyles.locationRow}><TreeLocationDropButton label={t('Root')} iconOnly contextId={dragContextId} parentId={null} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(null); setAncestors([]); setCursor(null); setPrevious([]); }}/>
       {ancestors.length > 0 && <TreeLocationDropButton label={t('Parent')} contextId={dragContextId} parentId={ancestors.at(-1)!.id} selected={selected} canMove={canWrite && !busy && !locating} disabled={locating} onMove={(ids, parent) => { void perform(() => move(ids, parent, spaceId)); }} onClick={() => { setParentId(ancestors.at(-1)!.id); setAncestors(values => values.slice(0, -1)); setCursor(null); setPrevious([]); }}/>}
       {activeNoteId && <Button size="compact-xs" variant="subtle" color="gray" fw={500} disabled={locating} onClick={() => { forceLocation.current = true; setLocateAttempt(value => value + 1); }}>{t('Current note location')}</Button>}
     </Group>
-    {ancestors.length > 0 && <p className={`breadcrumb ${treeStyles.breadcrumb}`}>{ancestors.map(value => value.title).join(' / ')}</p>}
+    {ancestors.length > 0 && <nav aria-label={t('Breadcrumb')} className={`breadcrumb ${treeStyles.breadcrumb}`}>
+      {ancestors.map((value, index) => {
+        const isLast = index === ancestors.length - 1;
+        const targetParentId = index + 1 < ancestors.length ? ancestors[index + 1].id : parentId;
+        return <span key={`${value.id ?? 'top'}-${index}`} className={treeStyles.breadcrumbSegment}>
+          {index > 0 && <IconChevronRight size={12} aria-hidden className={treeStyles.breadcrumbSeparator}/>}
+          {isLast
+            ? <span className={treeStyles.breadcrumbCurrent} title={value.title}>{value.title}</span>
+            : <button type="button" className={treeStyles.breadcrumbLink} title={value.title} onClick={() => {
+                setParentId(targetParentId);
+                setAncestors(items => items.slice(0, index + 1));
+                setCursor(null);
+                setPrevious([]);
+              }}>{value.title}</button>}
+        </span>;
+      })}
+    </nav>}
     {error && <p role="alert" className={treeStyles.statusText}>{error}</p>}{locationError && <p role="alert" className={treeStyles.statusText}>{locationError}</p>}{locating && <p role="status" className={treeStyles.statusText}>{t('Reading note location…')}</p>}{busy && <p role="status" className={treeStyles.statusText}>{t('Reading…')}</p>}
     <DocTree uniqueContextId={dragContextId} data={tree} openIds={renderedOpenIds} selectedId={activeNoteId || undefined} aria-label={t('Notes in the current path')}
       readOnly={busy || !canWrite} rowHeight={narrow ? 44 : 32} getDragLabel={node => node.title}
@@ -235,7 +257,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
       renderRow={props => {
         const branch = branches.get(props.node.id);
         const branchPage = branch && cache.current.peek(JSON.stringify([spaceId, props.node.id, branch.cursor]));
-        return <SpaceTreeRow {...props} checked={selected.includes(props.node.id)} loading={loadingBranches.has(props.node.id)}
+        return <SpaceTreeRow {...props} checked={selected.includes(props.node.id)} dirty={dirtyNoteIds.has(props.node.id)} loading={loadingBranches.has(props.node.id)}
           onCheck={canWrite ? () => setSelected(values => values.includes(props.node.id) ? values.filter(id => id !== props.node.id) : [...values, props.node.id]) : undefined}
           onOpen={onOpen} onFocusTree={() => descend(props.node)}
           pageControls={props.isOpen && branch && (branch.previous.length > 0 || branchPage?.nextCursor != null) ? <>
@@ -259,6 +281,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
 
 interface LocationDropProps {
   label: string;
+  iconOnly?: boolean;
   contextId: symbol;
   parentId: string | null;
   selected: string[];
@@ -269,7 +292,7 @@ interface LocationDropProps {
 }
 
 /** Root and parent buttons share the tree's native drag payload, independent of source drag-end state. */
-function TreeLocationDropButton({ label, contextId, parentId, selected, canMove, disabled, onClick, onMove }: LocationDropProps) {
+function TreeLocationDropButton({ label, iconOnly, contextId, parentId, selected, canMove, disabled, onClick, onMove }: LocationDropProps) {
   const element = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState(false);
   useEffect(() => {
@@ -293,5 +316,8 @@ function TreeLocationDropButton({ label, contextId, parentId, selected, canMove,
       },
     });
   }, [canMove, contextId, onMove, parentId, selected]);
+  if (iconOnly) {
+    return <ActionIcon ref={element} size="sm" variant="subtle" color="gray" aria-label={label} title={label} disabled={disabled} data-drop-target={active || undefined} onClick={onClick}><IconHome size={14}/></ActionIcon>;
+  }
   return <Button ref={element} size="compact-xs" variant="subtle" color="gray" fw={500} disabled={disabled} data-drop-target={active || undefined} onClick={onClick}>{label}</Button>;
 }

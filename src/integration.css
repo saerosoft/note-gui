@@ -15,6 +15,43 @@
 .note-gui-tabs [role=tablist]::before { border-color: transparent; }
 .note-gui-tab-item { padding-right: 4px; }
 .note-gui-tabs [role=tab] { max-width: 240px; padding: 7px 10px; font-size: 13px; font-weight: 500; border-radius: 6px 6px 0 0; }
+.note-gui-tabs [role=tab][data-dirty="true"] {
+  background-color: light-dark(rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.22));
+  color: light-dark(#b45309, #fbbf24);
+  border-bottom: 2px solid light-dark(#d97706, #f59e0b);
+}
+.note-gui-tabs [role=tab][data-dirty="true"][data-active="true"] {
+  background-color: light-dark(rgba(245, 158, 11, 0.24), rgba(245, 158, 11, 0.30));
+  color: light-dark(#92400e, #fde68a);
+}
+.note-gui-tab-dirty-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: light-dark(#d97706, #fbbf24);
+  margin-right: 6px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.note-tree .tree-row[data-dirty="true"] {
+  background-color: light-dark(rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.20));
+  border-left: 2px solid light-dark(#d97706, #f59e0b);
+  border-radius: 6px;
+}
+.note-tree .tree-row[data-dirty="true"] > div {
+  color: light-dark(#b45309, #fbbf24);
+  font-weight: 600;
+}
+.note-gui-tree-dirty-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: light-dark(#d97706, #fbbf24);
+  flex-shrink: 0;
+  margin-left: 4px;
+}
 .note-gui-tabs [role=tab] span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note-gui-panes[data-split=true] .ProseMirror { padding-left: 1.5rem; padding-right: 1.5rem; }
 .note-gui-panes[data-split=true] .note-body-status { margin-left: 0; }

@@ -30,12 +30,13 @@ function core(): NoteCoreApi {
   };
 }
 beforeEach(() => {
+  window.localStorage.clear();
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value() {} });
   window.history.replaceState(null, '', '/independent?space=space&note=note');
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); window.localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function show(knowledgeContext?: NoteKnowledgeContextApi, relations?: NoteRelationsApi, associations?: NoteAssociationsApi) {
   const access = createNoteAccess();
   const client = core();

@@ -3,7 +3,61 @@
 .navigation > :not(.treeContainer) { flex-shrink: 0; }
 .headerRow { padding: 2px 8px 0; }
 .locationRow { padding: 0 2px; }
-.breadcrumb { margin: 0 8px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); overflow-wrap: anywhere; }
+.breadcrumb {
+  margin: 0 6px;
+  padding: 2px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+.breadcrumbSegment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.breadcrumbSeparator {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.breadcrumbLink {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 500;
+  color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-3));
+  text-decoration: underline;
+  text-decoration-color: light-dark(rgba(11, 96, 216, 0.35), rgba(110, 166, 246, 0.4));
+  text-underline-offset: 2px;
+  cursor: pointer;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.breadcrumbLink:hover {
+  background-color: light-dark(var(--mantine-color-blue-0), rgba(59, 130, 246, 0.16));
+  text-decoration-color: currentColor;
+}
+.breadcrumbCurrent {
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-weight: 600;
+  color: light-dark(var(--mantine-color-gray-9), var(--mantine-color-dark-0));
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .statusText { margin: 2px 8px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .createForm { margin: 4px 2px; padding: 10px; border-radius: 6px; background-color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7)); border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)); }
 .treeContainer { flex: 1; min-height: 12rem; }

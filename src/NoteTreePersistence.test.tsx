@@ -126,7 +126,9 @@ it('focuses an expanded nested subtree explicitly and retains its real parent dr
   await screen.findByRole('treeitem', { name: 'Inner folder' });
   fireEvent.click(screen.getByRole('button', { name: 'Inner folder 하위 트리에 집중' }));
   await screen.findByRole('treeitem', { name: 'Deep page' });
-  expect(screen.getByText('Folder A / Inner folder')).toBeTruthy();
+  const breadcrumb = screen.getByRole('navigation', { name: '이동 경로' });
+  expect(breadcrumb.textContent).toContain('Folder A');
+  expect(breadcrumb.textContent).toContain('Inner folder');
   fireEvent.click(screen.getByRole('button', { name: '상위' }));
   await screen.findByRole('treeitem', { name: 'Inner folder' });
   expect(screen.queryByRole('treeitem', { name: 'Folder B' })).toBeNull();

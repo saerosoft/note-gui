@@ -44,6 +44,10 @@ export const theme = createTheme({
     Tooltip: Tooltip.extend({
       defaultProps: {
         events: { hover: true, focus: true, touch: false },
+        withinPortal: true,
+        position: "top",
+        floatingStrategy: "fixed",
+        zIndex: 1400,
       },
     }),
     // Size badges to their content; fit-content collapses inside table cells.

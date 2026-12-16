@@ -9,6 +9,7 @@ import layout from "@knowledge/docmost/TreeLayout.module.css";
 
 type Props = RenderRowProps<TreeNote> & {
   checked: boolean;
+  dirty?: boolean;
   onCheck?: () => void;
   onOpen: (id: string) => void;
   onFocusTree?: () => void;
@@ -16,15 +17,16 @@ type Props = RenderRowProps<TreeNote> & {
   pageControls?: ReactNode;
 };
 
-export function SpaceTreeRow({ node, isOpen, hasChildren, toggleOpen, rowRef, tabIndex, treeItemProps, checked, onCheck, onOpen, onFocusTree, loading, pageControls }: Props) {
+export function SpaceTreeRow({ node, isOpen, hasChildren, toggleOpen, rowRef, tabIndex, treeItemProps, checked, dirty, onCheck, onOpen, onFocusTree, loading, pageControls }: Props) {
   const { t } = useTranslation();
-  return <div className={`tree-row ${layout.treeRow}`}>
+  return <div className={`tree-row ${layout.treeRow}`} data-dirty={dirty || undefined}>
     <div ref={element => { if (typeof rowRef === "function") rowRef(element); else if (rowRef) rowRef.current = element; }}
-      className={classes.node} tabIndex={tabIndex} {...treeItemProps} onClick={() => onOpen(node.id)}
+      className={classes.node} data-dirty={dirty || undefined} tabIndex={tabIndex} {...treeItemProps} onClick={() => onOpen(node.id)}
       onKeyDown={event => { if (event.key === "Enter") onOpen(node.id); }}>
       <PageArrow isOpen={isOpen} hasChildren={hasChildren} onToggle={toggleOpen} label={t("Show child tree of {{title}}", { title: node.title })}/>
       <IconFileDescription size={16} stroke={1.7} className={classes.icon}/>
       <span className={classes.text} title={node.title || undefined}>{node.title}</span>
+      {dirty && <span className="note-gui-tree-dirty-dot" title={t("Unsaved edits")} aria-label={t("Unsaved edits")}/>}
       {loading && <Loader size={12} aria-label={t("Reading child notes of {{title}}", { title: node.title })}/>}
       {pageControls && <span className={layout.pagination}>{pageControls}</span>}
       {hasChildren && onFocusTree && <span className={classes.actions}><ActionIcon size={20} variant="subtle" color="gray" aria-label={t("Focus on child tree of {{title}}", { title: node.title })} onClick={event => { event.stopPropagation(); onFocusTree(); }}><IconFocus2 size={15}/></ActionIcon></span>}

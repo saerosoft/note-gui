@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, createNoteAccess, legacyAccess } from './access';
+import { clearSpaceCachedDrafts } from './draftCache';
 import type { NoteCoreGuiOptions, NoteDestination, NoteHost } from './host';
 import type { NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi } from './model';
 import type { NoteContentAccess } from './collaboration';
@@ -59,7 +60,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
             return result;
           } catch (failure) {
             if (disposed || generation !== access.generation) throw new ApiError('Access changed while loading.', 'STALE_ACCESS');
-            if (core && failure instanceof ApiError && ['ACCESS_DENIED', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'].includes(failure.code)) access.revoke();
+            if (core && failure instanceof ApiError && ['ACCESS_DENIED', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'].includes(failure.code)) { clearSpaceCachedDrafts(); access.revoke(); }
             throw failure;
           }
         })();
@@ -82,7 +83,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
     refreshAuthority: () => refresh('authority'),
     connect() {
       if (disposed || unsubscribe.length) return;
-      unsubscribe = [options.host.access.onAccessLost(() => access.revoke()), options.host.access.onAccessRefresh(() => access.refresh())];
+      unsubscribe = [options.host.access.onAccessLost(() => { clearSpaceCachedDrafts(); access.revoke(); }), options.host.access.onAccessRefresh(() => access.refresh())];
     },
     dispose() { if (disposed) return; disposed = true; access.revoke(); unsubscribe.forEach(stop => stop()); unsubscribe = []; },
   };

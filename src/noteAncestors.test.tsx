@@ -6,12 +6,13 @@ import { App } from './App';
 import { dragData } from './test/dragData';
 
 beforeEach(() => {
+  window.localStorage.clear();
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   document.cookie = 'XSRF-TOKEN=test-token';
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView'); document.cookie = 'XSRF-TOKEN=;max-age=0'; window.history.replaceState(null, '', '/'); });
+afterEach(() => { cleanup(); window.localStorage.clear(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView'); document.cookie = 'XSRF-TOKEN=;max-age=0'; window.history.replaceState(null, '', '/'); });
 
 function note(id: string, title: string, parentId: string | null) {
   return { id, title, parentId, spaceId: 'space', ownerId: 'owner', bodyOrigin: 'HUMAN', body: '', richBody: null, revision: 1, visibility: 'PRIVATE', canEdit: true };
@@ -77,9 +78,16 @@ function title(pane: '왼쪽' | '오른쪽') {
   return within(screen.getByRole('region', { name: `${pane} 편집 창` })).getByRole('textbox', { name: '노트 제목' });
 }
 
+async function waitForBreadcrumb(parts: string[]) {
+  await waitFor(() => {
+    const nav = screen.getByRole('navigation', { name: '이동 경로' });
+    for (const part of parts) expect(nav.textContent).toContain(part);
+  });
+}
+
 it('reveals a directly opened private note through its authorized parent path and bounded sibling pages', async () => {
   const value = server(); show();
-  await screen.findByText('Private root A / Private folder A');
+  await waitForBreadcrumb(['Private root A', 'Private folder A']);
   await screen.findByRole('treeitem', { name: 'Sibling 0' });
   expect(title('왼쪽').textContent).toBe('Private leaf A');
   expect(screen.queryByRole('treeitem', { name: 'Private leaf A' })).toBeNull();
@@ -96,7 +104,7 @@ it('reveals a directly opened private note through its authorized parent path an
   await screen.findByRole('treeitem', { name: 'Private folder A' });
   expect(value.pages.at(-1)).toEqual({ spaceId: 'space', parentId: 'root-a', after: null, limit: 50 });
   fireEvent.click(screen.getByRole('button', { name: '현재 노트 위치' }));
-  await screen.findByText('Private root A / Private folder A');
+  await waitForBreadcrumb(['Private root A', 'Private folder A']);
   await screen.findByRole('treeitem', { name: 'Sibling 0' });
   expect(value.ancestors).toEqual(['leaf-a', 'leaf-a']);
   expect(value.pages).toHaveLength(3);
@@ -104,16 +112,16 @@ it('reveals a directly opened private note through its authorized parent path an
 
 it('follows the focused pane while preserving both drafts and reusing only the bounded page cache', async () => {
   const value = server(); show(true);
-  await screen.findByText('Private root A / Private folder A');
+  await waitForBreadcrumb(['Private root A', 'Private folder A']);
   await waitFor(() => expect(title('오른쪽').textContent).toBe('Private leaf B'));
   await screen.findByRole('treeitem', { name: 'Sibling 0' });
   fireEvent.focus(title('왼쪽'));
   fireEvent.input(title('왼쪽'), { target: { innerHTML: '<h1>Unsaved left title</h1>' } });
   fireEvent.pointerDown(screen.getByRole('region', { name: '오른쪽 편집 창' }));
-  await screen.findByText('Private root B / Private folder B');
+  await waitForBreadcrumb(['Private root B', 'Private folder B']);
   fireEvent.input(title('오른쪽'), { target: { innerHTML: '<h1>Unsaved right title</h1>' } });
   fireEvent.focus(title('왼쪽'));
-  await screen.findByText('Private root A / Private folder A');
+  await waitForBreadcrumb(['Private root A', 'Private folder A']);
   await waitFor(() => expect(screen.queryByText('노트 위치 읽는 중…')).toBeNull());
   expect(title('왼쪽').textContent).toBe('Unsaved left title');
   expect(title('오른쪽').textContent).toBe('Unsaved right title');
@@ -128,10 +136,10 @@ it('ignores an older ancestor response after another pane becomes active', async
   expect(screen.getByText('노트 위치 읽는 중…')).toBeTruthy();
   await waitFor(() => expect(title('오른쪽').textContent).toBe('Private leaf B'));
   fireEvent.focus(title('오른쪽'));
-  await screen.findByText('Private root B / Private folder B');
+  await waitForBreadcrumb(['Private root B', 'Private folder B']);
   release();
   await waitFor(() => expect(screen.queryByText('노트 위치 읽는 중…')).toBeNull());
-  expect(screen.queryByText('Private root A / Private folder A')).toBeNull();
+  expect(screen.getByRole('navigation', { name: '이동 경로' }).textContent).not.toContain('Private root A');
   expect(value.pages.map(value => value.parentId)).toEqual(['parent-b']);
 });
 
@@ -140,7 +148,7 @@ it('keeps failed path loads explicit and retries without crawling root pages', a
   await screen.findByRole('alert');
   expect(value.pages).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: '현재 노트 위치' }));
-  await screen.findByText('Private root A / Private folder A');
+  await waitForBreadcrumb(['Private root A', 'Private folder A']);
   await screen.findByRole('treeitem', { name: 'Sibling 0' });
   expect(value.ancestors).toEqual(['leaf-a', 'leaf-a']);
   expect(value.pages.map(value => value.parentId)).toEqual(['parent-a']);
@@ -155,8 +163,7 @@ it('clears private paths and drafts on denial and never restores a late authoriz
   release();
   await waitFor(() => expect(screen.queryByRole('navigation', { name: '노트 트리' })).toBeNull());
   expect(screen.queryByRole('textbox', { name: '노트 제목' })).toBeNull();
-  expect(screen.queryByText('Private root A / Private folder A')).toBeNull();
-  expect(screen.queryByText('Private root B / Private folder B')).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '이동 경로' })).toBeNull();
   expect(value.pages).toEqual([]);
 });
 
@@ -171,7 +178,7 @@ it('recomputes the active path after moving a directly opened note to its parent
   await waitFor(() => expect(value.moves).toEqual([{ spaceId: 'space', parentId: 'root-a', items: [{ id: 'leaf-a', expectedRevision: 1 }] }]));
   await screen.findByRole('treeitem', { name: 'Private leaf A' });
   await waitFor(() => expect(value.ancestors).toEqual(['leaf-a', 'leaf-a']));
-  expect(screen.queryByText('Private root A / Private folder A')).toBeNull();
+  expect(screen.getByRole('navigation', { name: '이동 경로' }).textContent).not.toContain('Private folder A');
   await waitFor(() => expect(value.pages.at(-1)).toEqual({ spaceId: 'space', parentId: 'root-a', after: null, limit: 50 }));
 });
 
@@ -181,7 +188,7 @@ it('recomputes the active ancestor path after a note change while retaining the 
   fireEvent.input(title('왼쪽'), { target: { innerHTML: '<h1>Unsaved title</h1>' } });
   value.reparent('leaf-a', 'parent-b');
   fireEvent(window, new Event('note-changed'));
-  await screen.findByText('Private root B / Private folder B');
+  await waitForBreadcrumb(['Private root B', 'Private folder B']);
   await screen.findByRole('treeitem', { name: 'Private leaf A' });
   expect(title('왼쪽').textContent).toBe('Unsaved title');
   expect(value.ancestors).toEqual(['leaf-a', 'leaf-a']);

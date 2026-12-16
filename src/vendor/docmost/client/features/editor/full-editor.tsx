@@ -8,6 +8,7 @@ import PageEditor from "./page-editor";
 import { FixedToolbar } from "./components/fixed-toolbar/fixed-toolbar";
 import { MobileEditorToolbar } from "@knowledge/MobileEditorToolbar";
 import { AttachmentContext } from "@knowledge/editor/attachmentContext";
+import { useNoteAccess } from "@knowledge/hostRuntime";
 import type { NoteCoreApi } from "@knowledge/model";
 
 const MemoizedTitleEditor = React.memo(TitleEditor);
@@ -31,8 +32,21 @@ export interface FullEditorProps {
 }
 
 export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, onOpenAssistant, byline, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
+  const { onAccessLost } = useNoteAccess();
   const editorRef = useRef<Editor | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadAliveRef = useRef(true);
+
+  useEffect(() => {
+    uploadAliveRef.current = true;
+    const stop = onAccessLost(() => {
+      uploadAliveRef.current = false;
+    });
+    return () => {
+      uploadAliveRef.current = false;
+      stop();
+    };
+  }, [onAccessLost]);
 
   useEffect(() => {
     if (!editable) return;
@@ -47,8 +61,9 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
 
   async function handleSlashFileChange(file: File) {
     const editor = editorRef.current;
-    if (!editor || editor.isDestroyed) return;
+    if (!editor || editor.isDestroyed || !editor.isEditable || !uploadAliveRef.current) return;
     const uploaded = await api.upload(pageId, file);
+    if (!uploadAliveRef.current || editor.isDestroyed || !editor.isEditable) return;
     if (file.type.startsWith("image/")) {
       editor
         .chain()
@@ -72,8 +87,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
 
   return (
     <AttachmentContext.Provider value={{ api, noteId: pageId, editable }}>
-      <Container size={900} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-        {editable && showToolbar && !showMobileToolbar && <MemoizedFixedToolbar />}
+      <Container size={1020} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
         <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />
         {byline && <div className={classes.byline}>{byline}</div>}
         <MemoizedPageEditor
@@ -100,6 +114,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
           />
         )}
       </Container>
+      {editable && showToolbar && !showMobileToolbar && <MemoizedFixedToolbar />}
       {editable && showMobileToolbar && <MobileEditorToolbar onOpenAssistant={onOpenAssistant} />}
     </AttachmentContext.Provider>
   );
