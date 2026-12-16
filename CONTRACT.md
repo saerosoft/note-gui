@@ -55,6 +55,7 @@ interface MountedNoteGui {
   hasUnsavedChanges(): boolean;
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
+  openNote(noteId: string, options?: NoteOpenOptions): void;
   getActiveDraft(): NoteActiveDraftSnapshot | null;
   subscribeActiveDraft(listener: (snapshot: NoteActiveDraftSnapshot | null) => void): () => void;
   applyDraftPatch(patch: NoteApplyDraftPatch): Promise<boolean>;

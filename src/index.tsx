@@ -15,8 +15,9 @@ import { createNoteSession, NoteDirtyContext, NoteHostProvider, type NoteSession
 import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
 import { createNoteAppearanceStore, NoteAppearanceContext, type NoteAppearanceStore } from './appearance';
 import { createAssistantController, NoteAssistantContext } from './assistantRuntime';
+import { createNavigationController, NoteNavigationContext } from './navigationRuntime';
 import { captureDiagram } from './docmost/diagramCapture';
-import type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteGuiOptions, NoteLocale } from './host';
+import type { MountedNoteGui, NoteAppearance, NoteColorScheme, NoteCoreGuiOptions, NoteGuiOptions, NoteLocale, NoteOpenOptions } from './host';
 export type {
   MountedNoteGui,
   NoteActiveDraftSnapshot,
@@ -38,6 +39,7 @@ export type {
   NoteHost,
   NoteHostAssistantBridge,
   NoteLocale,
+  NoteOpenOptions,
   NoteToolbarMode,
 } from './host';
 export { captureDiagram } from './docmost/diagramCapture';
@@ -107,6 +109,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
       theme: captureOptions?.theme ?? appearanceStore.get().colorScheme ?? 'light',
       drawioOrigin: drawioOrigin ?? import.meta.env.VITE_DRAWIO_ORIGIN,
     }));
+  const navigationController = createNavigationController();
   let disposed = false;
   let dirty = false;
   const reportDirty = (value: boolean) => {
@@ -119,9 +122,11 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     <NoteDirtyContext.Provider value={reportDirty}>
       <NoteDrawioOriginContext.Provider value={drawioOrigin}>
         <NoteAssistantContext.Provider value={assistantController}>
-          <LocalizedDateTime timeZone={options.timeZone}>
-            <NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/>
-          </LocalizedDateTime>
+          <NoteNavigationContext.Provider value={navigationController}>
+            <LocalizedDateTime timeZone={options.timeZone}>
+              <NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/>
+            </LocalizedDateTime>
+          </NoteNavigationContext.Provider>
         </NoteAssistantContext.Provider>
       </NoteDrawioOriginContext.Provider>
     </NoteDirtyContext.Provider>,
@@ -136,6 +141,9 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
       const value = normalizeNoteLocale(next);
       if (!disposed) void docmostI18n.changeLanguage(value);
     },
+    openNote: (noteId: string, openOptions?: NoteOpenOptions) => {
+      if (!disposed) navigationController.openNote(noteId, openOptions);
+    },
     getActiveDraft: () => assistantController.getActiveDraft(),
     subscribeActiveDraft: listener => assistantController.subscribeActiveDraft(listener),
     applyDraftPatch: patch => assistantController.applyDraftPatch(patch),
@@ -145,6 +153,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
       disposed = true;
       const wasDirty = dirty; dirty = false;
       assistantController.dispose();
+      navigationController.dispose();
       appearanceStore.dispose();
       session?.dispose(); root.unmount();
       if (wasDirty) options.onDirtyChange?.(false);

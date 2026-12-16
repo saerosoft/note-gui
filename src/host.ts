@@ -162,12 +162,21 @@ export interface NoteGuiOptions {
   assistant?: NoteHostAssistantBridge;
 }
 
+export interface NoteOpenOptions {
+  /** Optional space ID; when supplied and different from the active space, switches spaces before opening the note. */
+  spaceId?: string;
+  /** Optional target pane when split view is active. Defaults to the currently active pane. */
+  pane?: 'left' | 'right';
+}
+
 export interface MountedNoteGui {
   unmount: () => void;
   hasUnsavedChanges: () => boolean;
   setAppearance: (appearance: NoteAppearance) => void;
   /** Switches the editor display language in place without remounting. */
   setLocale: (locale: NoteLocale) => void;
+  /** Opens a note in a tab (or focuses its existing tab) in place without remounting the workspace. */
+  openNote: (noteId: string, options?: NoteOpenOptions) => void;
   /** Returns the currently active pane's draft snapshot, or null when no note is open. */
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */

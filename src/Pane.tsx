@@ -23,8 +23,8 @@ import { diagramPayload } from './docmost/diagramFiles';
 import { validateDocument } from './docmost/validateDocument';
 import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteDiagramKind } from './host';
 
-interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
-export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
+interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; requestSeq?: number; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
+export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
   const assistant = useNoteAssistant();
@@ -106,7 +106,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, onLocation, onDirt
     window.addEventListener('note-moved', moved);
     return () => { stop(); window.removeEventListener('note-moved', moved); };
   }, [api, onLocation]);
-  useEffect(() => { if (requestedId) void open(requestedId); }, [requestedId]);
+  useEffect(() => { if (requestedId) void open(requestedId); }, [requestedId, requestSeq]);
   const draft = active ? drafts[active] : undefined;
   const policyApi = useNotePolicy();
   const policy = useNoteContentAccess(draft?.note.spaceId ?? '');
