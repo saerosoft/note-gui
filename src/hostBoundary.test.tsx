@@ -87,7 +87,7 @@ it.each([false, true])('accepts a delayed restore without discarding a later dra
   await screen.findByDisplayValue('Independent document');
   fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '페이지 이력' }));
-  await screen.findByRole('textbox', { name: '버전 원문' });
+  await screen.findByRole('button', { name: '자세히 보기' });
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: /^복원$/ }));
   await waitFor(() => expect(restore).toHaveBeenCalledExactlyOnceWith('note', 1, 1));

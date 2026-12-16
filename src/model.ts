@@ -83,6 +83,7 @@ export interface NoteCoreApi {
   files(id: string, cursor: string | null): Promise<Page<NoteFile>>;
   upload(id: string, file: File, previous?: AttachmentRevision): Promise<AttachmentRevision>;
   attachment(id: string, revision: number): Promise<Blob>;
+  deleteAttachment?(id: string): Promise<void>;
 }
 export interface NoteKnowledgeContextApi {
   provenance(note: Note): Promise<Provenance>;

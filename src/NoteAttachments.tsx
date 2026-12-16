@@ -4,7 +4,7 @@ import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
 
-interface Props { api: NoteCoreApi; noteId: string; revision: number }
+interface Props { api: NoteCoreApi; noteId: string; revision: number; canEdit?: boolean }
 const date = (value: string) => new Date(value).toLocaleString(activeNoteLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatByteSize(bytes: number): string {
@@ -24,25 +24,63 @@ export function formatByteSize(bytes: number): string {
   return `${rounded.toLocaleString(activeNoteLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${units[index]}`;
 }
 
-export function NoteAttachments({ api, noteId, revision }: Props) {
-  return <AttachmentPage key={`${noteId}:${revision}`} api={api} noteId={noteId}/>;
+export function NoteAttachments({ api, noteId, revision, canEdit = true }: Props) {
+  return <AttachmentPage key={`${noteId}:${revision}`} api={api} noteId={noteId} canEdit={canEdit}/>;
 }
 
-function AttachmentPage({ api, noteId }: Omit<Props, 'revision'>) {
+function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
   const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh, generation } = useNoteAccess();
   const host = useNoteHost();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  async function download(file: NoteFile) {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  async function openOrDownload(file: NoteFile) {
     const epoch = generation;
     try {
+      if (host.onOpenAttachment) {
+        const handled = await host.onOpenAttachment({
+          id: file.id,
+          fileName: file.fileName,
+          mediaType: file.mediaType,
+          byteSize: file.byteSize,
+          revision: file.revision,
+        });
+        if (handled) return;
+      }
+      const directUrl = host.attachmentUrl?.(file.id, 1);
+      if (directUrl) {
+        const link = document.createElement('a');
+        link.href = directUrl;
+        link.download = file.fileName;
+        link.click();
+        return;
+      }
       const blob = await api.attachment(file.id, 1);
       if (!alive.current || epoch !== accessGeneration.current) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a'); link.href = url; link.download = file.fileName; link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (failure) { if (alive.current && epoch === accessGeneration.current) setError((failure as Error).message); }
+  }
+  async function deleteFile(file: NoteFile) {
+    if (!api.deleteAttachment || deletingId) return;
+    if (!window.confirm(t('Delete attachment {{name}}?', { name: file.fileName }))) return;
+    const epoch = generation;
+    setDeletingId(file.id);
+    setError('');
+    try {
+      await api.deleteAttachment(file.id);
+      if (!alive.current || epoch !== accessGeneration.current) return;
+      setPage(current => current ? { ...current, items: current.items.filter(item => item.id !== file.id) } : current);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('note-attachment-deleted', { detail: { fileId: file.id, noteId } }));
+      }
+    } catch (failure) {
+      if (alive.current && epoch === accessGeneration.current) setError((failure as Error).message);
+    } finally {
+      if (alive.current && epoch === accessGeneration.current) setDeletingId(null);
+    }
   }
   const accessGeneration = useRef(generation); accessGeneration.current = generation;
   const [cursor, setCursor] = useState<string | null>(null);
@@ -96,7 +134,21 @@ function AttachmentPage({ api, noteId }: Omit<Props, 'revision'>) {
     {page && <>
       {!page.items.length && <p>{t('No attachments are currently visible.')}</p>}
       {page.items.map(file => <article key={file.id}>
-         {host.attachmentUrl?.(file.id, 1) ? <a href={host.attachmentUrl(file.id, 1)} download={file.fileName}>{file.fileName}</a> : <button type="button" onClick={() => void download(file)}>{file.fileName}</button>}
+        <div className="context-actions">
+          {!host.onOpenAttachment && host.attachmentUrl?.(file.id, 1)
+            ? <a href={host.attachmentUrl(file.id, 1)} download={file.fileName}>{file.fileName}</a>
+            : <button type="button" onClick={() => void openOrDownload(file)}>{file.fileName}</button>}
+          {canEdit && api.deleteAttachment && (
+            <button
+              type="button"
+              disabled={revoked || deletingId === file.id}
+              aria-label={t('Delete attachment')}
+              onClick={() => void deleteFile(file)}
+            >
+              {deletingId === file.id ? t('Deleting…') : t('Delete')}
+            </button>
+          )}
+        </div>
         <p className="context-muted">{t('Version {{revision}}', { revision: file.revision })} · {file.mediaType} · <span title={t('{{bytes}} bytes', { bytes: file.byteSize.toLocaleString(activeNoteLocale()) })}>{formatByteSize(file.byteSize)}</span></p>
         <time dateTime={file.createdAt}>{date(file.createdAt)}</time>
         <details><summary>{t('File integrity details')}</summary><p className="context-muted">SHA-256: <code>{file.checksum}</code></p></details>

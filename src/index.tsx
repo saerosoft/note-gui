@@ -24,6 +24,7 @@ export type {
   NoteAppearance,
   NoteApplyDraftMode,
   NoteApplyDraftPatch,
+  NoteAttachmentOpenRequest,
   NoteColorScheme,
   NoteCoreGuiOptions,
   NoteDestination,

@@ -62,8 +62,15 @@ it.each([
   expect(comment).not.toHaveBeenCalled(); expect(restore).not.toHaveBeenCalled();
 });
 
-it('renders the selected immutable revision in the real core history editor and restores through the current revision guard', async () => {
+it('renders compact representative text diff inline and opens the read-only revision viewer in a modal on View details', async () => {
   const value = show(); vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const diffRegion = await screen.findByRole('region', { name: '주요 변경 내용' });
+  expect(diffRegion.textContent).toContain('+ New body');
+  expect(diffRegion.textContent).toContain('- Old body');
+  // Full document editor is NOT rendered inline in the sidebar.
+  expect(screen.queryByRole('textbox', { name: '버전 원문' })).toBeNull();
+  // Clicking View details opens the read-only rendered modal.
+  fireEvent.click(screen.getByRole('button', { name: '자세히 보기' }));
   const editor = await screen.findByRole('textbox', { name: '버전 원문' });
   expect(editor.textContent).toContain('New body');
   expect(editor.getAttribute('contenteditable')).toBe('false');
@@ -83,17 +90,19 @@ it('renders history labels in English when the editor locale is en-US', async ()
   try {
     const history = async () => ({ items: [{ ...revisions[0], editorName: 'Peer editor' }, { ...revisions[1], editorName: null }], nextCursor: null });
     render(<DocmostPaneProvider><NotePanels api={{ ...api, history }} note={note} panel="history" dirty={false} onRestore={vi.fn()} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
-    await screen.findByRole('textbox', { name: 'Version source' });
+    await screen.findByRole('region', { name: 'Representative changes' });
     expect(screen.getByText('Editor: Peer editor')).toBeTruthy();
     expect(screen.getByText('No editor information')).toBeTruthy();
     expect(screen.getByText('Version 2 · Title 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View details' }));
+    await screen.findByRole('textbox', { name: 'Version source' });
     expect(screen.getByRole('switch', { name: 'Show changes' })).toBeTruthy();
   } finally { await docmostI18n.changeLanguage('ko-KR'); }
 });
 
 it('keeps the revision viewer read-only and blocks restore while the current pane has an unsaved draft', async () => {
   const value = show(true);
-  await screen.findByRole('textbox', { name: '버전 원문' });
+  await screen.findByRole('region', { name: '주요 변경 내용' });
   expect(screen.getByRole('button', { name: '복원' }).getAttribute('disabled')).toBe('');
   fireEvent.click(screen.getByRole('button', { name: '복원' }));
   expect(value.restore).not.toHaveBeenCalled();
@@ -111,10 +120,10 @@ it('keeps history selection and comment drafts independent for the same note in 
   expect(right.getByRole('textbox', { name: '댓글' }).textContent).toBe('');
   fireEvent.click(left.getByRole('tab', { name: '이력' }));
   fireEvent.click(right.getByRole('tab', { name: '이력' }));
-  await left.findByRole('textbox', { name: '버전 원문' }); await right.findByRole('textbox', { name: '버전 원문' });
+  await left.findByRole('region', { name: '주요 변경 내용' }); await right.findByRole('region', { name: '주요 변경 내용' });
   fireEvent.click(left.getByRole('button', { name: /버전 1 · Title 1/ }));
-  await waitFor(() => expect(left.getByRole('textbox', { name: '버전 원문' }).textContent).toContain('Old body'));
-  expect(right.getByRole('textbox', { name: '버전 원문' }).textContent).toContain('New body');
+  await waitFor(() => expect(left.getByRole('region', { name: '주요 변경 내용' }).textContent).toContain('Old body'));
+  expect(right.getByRole('region', { name: '주요 변경 내용' }).textContent).toContain('+ New body');
 });
 
 it('retains an unsent comment when switching contextual panels and hiding the entire sidebar', async () => {
@@ -127,7 +136,7 @@ it('retains an unsent comment when switching contextual panels and hiding the en
   await waitFor(() => expect(comment.getAttribute('contenteditable')).toBe('true'));
   comment.textContent = 'Keep this unsent comment'; fireEvent.input(comment);
   fireEvent.click(screen.getByRole('tab', { name: '이력' }));
-  await screen.findByRole('textbox', { name: '버전 원문' });
+  await screen.findByRole('region', { name: '주요 변경 내용' });
   expect(screen.queryByRole('textbox', { name: '댓글' })).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '댓글' }));
   expect(screen.getByRole('textbox', { name: '댓글' }).textContent).toBe('Keep this unsent comment');

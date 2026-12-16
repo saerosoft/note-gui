@@ -104,10 +104,20 @@ export type NoteDestination =
   | { kind: 'rule'; spaceId: string; rulesetId: string; versionId: string }
   | { kind: 'review'; spaceId: string; id: string; reviewKind: 'proposal' | 'changeSet'; operationId?: string }
   | { kind: 'action'; spaceId: string; id: string };
+export interface NoteAttachmentOpenRequest {
+  id: string;
+  fileName: string;
+  mediaType?: string;
+  byteSize?: number;
+  revision?: number;
+}
+
 export interface NoteHost {
   access: NoteAccessLifecycle;
   destinations: { home?: string; login?: string; resolve?: (destination: NoteDestination) => string | undefined };
   onNavigate?: (href: string) => boolean;
+  /** Optional host handler to open an attachment in a built-in viewer; return true when handled. */
+  onOpenAttachment?: (attachment: NoteAttachmentOpenRequest) => boolean | Promise<boolean>;
   /** Optional authorized native download; otherwise the GUI reads bytes through core.attachment. */
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }

@@ -1,4 +1,4 @@
-import { IconBlockquote, IconCheckbox, IconCode, IconH1, IconH2, IconH3, IconInfoCircle, IconList, IconListNumbers, IconTable, IconTypography, IconMenu4, IconPageBreak } from "@tabler/icons-react";
+import { IconBlockquote, IconBrush, IconChartDots, IconCheckbox, IconCode, IconH1, IconH2, IconH3, IconInfoCircle, IconList, IconListNumbers, IconMenu4, IconPageBreak, IconPaperclip, IconSitemap, IconTable, IconTypography } from "@tabler/icons-react";
 import type { CommandProps, SlashMenuGroupedItemsType } from "./types";
 import { docmostI18n as i18n } from "@knowledge/docmost/i18n";
 
@@ -147,6 +147,42 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       icon: IconInfoCircle,
       command: ({ editor, range }: CommandProps) =>
         editor.chain().focus().deleteRange(range).toggleCallout().run(),
+    },
+    {
+      title: "Attach file",
+      description: "Upload and embed a file or image inline in this note.",
+      searchTerms: ["file", "attachment", "upload", "pdf", "docx", "image", "파일", "첨부", "업로드"],
+      icon: IconPaperclip,
+      command: ({ editor, range }: CommandProps) => {
+        editor.chain().focus().deleteRange(range).run();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("note-gui-attach-file", { detail: { editor } }));
+        }
+      },
+    },
+    {
+      title: "Mermaid diagram",
+      description: "Insert a Mermaid flowchart, sequence, or ER diagram.",
+      searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "chart", "머메이드", "다이어그램", "차트"],
+      icon: IconChartDots,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: "mermaid" }).run(),
+    },
+    {
+      title: "Excalidraw drawing",
+      description: "Insert an interactive hand-drawn Excalidraw canvas.",
+      searchTerms: ["excalidraw", "drawing", "sketch", "whiteboard", "드로잉", "스케치", "화이트보드", "그림"],
+      icon: IconBrush,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: "excalidraw" }).run(),
+    },
+    {
+      title: "Draw.io diagram",
+      description: "Insert a Draw.io architecture or technical diagram.",
+      searchTerms: ["drawio", "draw.io", "diagram", "architecture", "드로우", "아키텍처", "도식"],
+      icon: IconSitemap,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).insertContent({ type: "drawio" }).run(),
     },
 ] };
 

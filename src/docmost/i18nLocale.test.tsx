@@ -134,7 +134,7 @@ it('renders translated Korean titles, descriptions, and live status in CommandLi
   }
 
   const statuses = Array.from(listbox.querySelectorAll('[role="status"]'));
-  expect(statuses.some((node) => node.textContent?.includes('사용 가능한 명령 13개'))).toBe(true);
+  expect(statuses.some((node) => node.textContent?.includes('사용 가능한 명령 17개'))).toBe(true);
 });
 
 it('renders SkipToMain with Korean translation', () => {

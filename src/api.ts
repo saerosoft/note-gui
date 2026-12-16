@@ -175,4 +175,8 @@ export const api: NoteApi = {
     return { attachmentId: value.id, revision: value.revision, name: value.fileName, mimeType: file.type } as AttachmentRevision;
   },
   async attachment(id) { return (await request(`/api/files/${encodeURIComponent(id)}`)).blob(); },
+  async deleteAttachment(id) {
+    const result = await graphql<{ deleteFile: boolean | null }>('mutation($id:UUID!){deleteFile(id:$id)}', { id });
+    if (result.deleteFile !== true) throw new ApiError(docmostI18n.t('Could not confirm the attachment deletion.'), 'DELETE_NOT_ACKNOWLEDGED');
+  },
 };

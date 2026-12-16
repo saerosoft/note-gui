@@ -382,6 +382,7 @@ interface NoteHost {
     resolve?: (destination: NoteDestination) => string | undefined;
   };
   onNavigate?: (href: string) => boolean;
+  onOpenAttachment?: (attachment: NoteAttachmentOpenRequest) => boolean | Promise<boolean>;
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }
 ```

@@ -6,6 +6,8 @@ import {
   IconArrowForwardUp,
   IconBlockquote,
   IconBold,
+  IconBrush,
+  IconChartDots,
   IconCheckbox,
   IconCode,
   IconH1,
@@ -20,6 +22,7 @@ import {
   IconMinus,
   IconPaperclip,
   IconPlus,
+  IconSitemap,
   IconSparkles,
   IconStrikethrough,
   IconTable,
@@ -89,7 +92,10 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
       editor
         .chain()
         .focus()
-        .setImage({ src: `attachment:${uploaded.attachmentId}`, alt: uploaded.name })
+        .insertContent({
+          type: 'image',
+          attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
+        })
         .run();
     } else {
       editor
@@ -99,9 +105,7 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
           type: 'attachment',
           attrs: {
             fileId: uploaded.attachmentId,
-            fileName: uploaded.name,
-            fileSize: file.size,
-            mimeType: uploaded.mimeType,
+            title: uploaded.name,
           },
         })
         .run();
@@ -324,6 +328,15 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
               </button>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().setHorizontalRule().run())}>
                 <IconMinus size={18} /> <span>{t('Divider')}</span>
+              </button>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'mermaid' }).run())}>
+                <IconChartDots size={18} /> <span>{t('Mermaid diagram')}</span>
+              </button>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'excalidraw' }).run())}>
+                <IconBrush size={18} /> <span>{t('Excalidraw drawing')}</span>
+              </button>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'drawio' }).run())}>
+                <IconSitemap size={18} /> <span>{t('Draw.io diagram')}</span>
               </button>
               {attachment && (
                 <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => fileInputRef.current?.click())}>

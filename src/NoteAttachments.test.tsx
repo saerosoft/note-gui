@@ -6,6 +6,10 @@ import type { NoteApi, NoteFile, Page } from './model';
 import { formatByteSize, NoteAttachments } from './NoteAttachments';
 import { clearAccess, refreshAccess } from './transport';
 import { docmostI18n } from './docmost/i18n';
+import { createNoteAccess } from './access';
+import { NoteHostProvider } from './hostRuntime';
+import { render as rtlRender } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
 
 afterEach(cleanup);
 const file = (id: string, revision = 1): NoteFile => ({
@@ -156,4 +160,49 @@ it('formats attachment byte sizes into human-readable units to one decimal place
   expect(formatByteSize(248710446)).toBe('237.2 MB');
   expect(formatByteSize(2 * 1024 * 1024 * 1024)).toBe('2.0 GB');
   expect(formatByteSize(1024 ** 4 - 1)).toBe('1.0 TB');
+});
+
+it('invokes host.onOpenAttachment when clicking an attachment in NoteAttachments', async () => {
+  const value = fixture();
+  value.files.mockResolvedValue(page([file('evisa-doc', 1)]));
+  const onOpenAttachment = vi.fn().mockResolvedValue(true);
+  rtlRender(
+    <MantineProvider env="test">
+      <NoteHostProvider api={value.api} host={{ access: createNoteAccess(), destinations: {}, onOpenAttachment }}>
+        <NoteAttachments api={value.api} noteId="note" revision={1}/>
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  const openBtn = await screen.findByRole('button', { name: 'evisa-doc.pdf' });
+  fireEvent.click(openBtn);
+  await waitFor(() => expect(onOpenAttachment).toHaveBeenCalledWith(expect.objectContaining({
+    id: 'evisa-doc',
+    fileName: 'evisa-doc.pdf',
+    mediaType: 'application/pdf',
+  })));
+  expect(value.attachment).not.toHaveBeenCalled();
+});
+
+it('deletes an attachment after confirmation and removes it from the list', async () => {
+  const deleteAttachment = vi.fn().mockResolvedValue(undefined);
+  const files = vi.fn().mockResolvedValue(page([file('old-doc', 1), file('keep-doc', 1)]));
+  const attachment = vi.fn();
+  const api = { files, attachment, deleteAttachment } as unknown as NoteApi;
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const deletedEvents: string[] = [];
+  const onDeleted = (event: Event) => deletedEvents.push((event as CustomEvent<{ fileId: string }>).detail.fileId);
+  window.addEventListener('note-attachment-deleted', onDeleted);
+  try {
+    render(<NoteAttachments api={api} noteId="note" revision={1} canEdit={true}/>);
+    await screen.findByRole('link', { name: 'old-doc.pdf' });
+    const deleteButtons = screen.getAllByRole('button', { name: '첨부 삭제' });
+    expect(deleteButtons).toHaveLength(2);
+    fireEvent.click(deleteButtons[0]);
+    await waitFor(() => expect(deleteAttachment).toHaveBeenCalledWith('old-doc'));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'old-doc.pdf' })).toBeNull());
+    expect(screen.getByRole('link', { name: 'keep-doc.pdf' })).toBeTruthy();
+    expect(deletedEvents).toEqual(['old-doc']);
+  } finally {
+    window.removeEventListener('note-attachment-deleted', onDeleted);
+  }
 });
