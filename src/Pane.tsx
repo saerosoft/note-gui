@@ -3,11 +3,15 @@ import { ActionIcon, Alert, Box, Button, Group, Menu, Tabs, Text, Tooltip } from
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
 import {
+  IconCopy,
   IconDots,
   IconEye,
   IconEyeOff,
   IconFileExport,
+  IconFilePlus,
   IconFileText,
+  IconFolder,
+  IconFolderShare,
   IconGitBranch,
   IconHistory,
   IconInfoCircle,
@@ -15,16 +19,23 @@ import {
   IconListDetails,
   IconMarkdown,
   IconMessage,
+  IconPalette,
   IconPaperclip,
+  IconPin,
   IconPrinter,
   IconRefresh,
+  IconShare,
   IconSparkles,
+  IconStar,
+  IconStarFilled,
+  IconTrash,
+  IconX,
 } from '@tabler/icons-react';
 import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
-import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, reorder, type Draft } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, type Draft } from './paneState';
 import Page from './vendor/docmost/client/pages/page/page';
 import { DocmostPaneProvider } from './docmost/DocmostPaneProvider';
 import { NotePanels, type CommentDraft, type NotePanel } from './NotePanels';
@@ -32,7 +43,7 @@ import { createPropertyDraft, type PropertyDraft } from './NoteProperties';
 import { NoteKnowledgeContext } from './NoteKnowledgeContext';
 import { NoteCurrentKnowledge } from './NoteCurrentKnowledge';
 import { ApiError } from './access';
-import { useNoteAccess, useNoteCore, useKnowledgeContext, useRelations, useNotePolicy, useNoteContentAccess, useNoteAssociations } from './hostRuntime';
+import { useNoteAccess, useNoteCore, useNoteHost, useKnowledgeContext, useRelations, useNotePolicy, useNoteContentAccess, useNoteAssociations } from './hostRuntime';
 import { useNoteAppearance } from './appearance';
 import { NativeDraftContext } from './docmost/nativeDraft';
 import { DocumentAssistantSlot, NotePaneMetaContext, useNoteAssistant } from './assistantRuntime';
@@ -47,12 +58,34 @@ import {
   writeCachedDraft,
   type AutoSavePreference,
 } from './draftCache';
-import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteDiagramKind } from './host';
+import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteDiagramKind, NoteHeaderExtraMenuIcon } from './host';
 import { readGlobalToolbarVisibility, subscribeGlobalToolbarVisibility, writeGlobalToolbarVisibility } from './toolbarPreference';
 
 interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; requestSeq?: number; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
 export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
   const { t } = useTranslation();
+  const host = useNoteHost();
+  const hostActions = host.noteActions;
+  const [, setHostControlTick] = useState(0);
+  const [tabContextMenu, setTabContextMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const bump = () => setHostControlTick(v => v + 1);
+    window.addEventListener('note-host-controls-changed', bump);
+    return () => window.removeEventListener('note-host-controls-changed', bump);
+  }, []);
+  useEffect(() => {
+    if (!tabContextMenu) return;
+    const dismiss = () => setTabContextMenu(null);
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
+    window.addEventListener('pointerdown', dismiss);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', dismiss, true);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', dismiss, true);
+    };
+  }, [tabContextMenu]);
   const api = useNoteCore(suppliedApi);
   const assistant = useNoteAssistant();
   const appearance = useNoteAppearance();
@@ -350,16 +383,57 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     update(note.id, value => value.dirty ? acceptMetadata(value, note) : openDraft(note));
     if (!current.dirty && activeRef.current === note.id) setEditorEpoch(value => value + 1);
   }
+  function closeTabs(idsToClose: string[]) {
+    if (saving.current || idsToClose.length === 0) return;
+    const closable: string[] = [];
+    for (const id of idsToClose) {
+      const currentDraft = drafts[id];
+      const isDirty = Boolean(
+        currentDraft?.dirty
+        || (id === active && nativeDrafts.current.size > 0)
+        || commentDrafts[id]?.body.trim()
+        || commentDrafts[id]?.busy
+        || propertyDrafts[id]?.dirty
+        || propertyDrafts[id]?.busy,
+      );
+      if (!canClose(currentDraft && { ...currentDraft, dirty: isDirty }, () => window.confirm(t('Discard unsaved changes and close the tab?')))) {
+        continue;
+      }
+      closable.push(id);
+    }
+    if (closable.length === 0) return;
+    const closeSet = new Set(closable);
+    for (const id of closable) {
+      clearCachedDraft(id);
+      delete tabOwners.current[id];
+    }
+    const remaining = tabs.filter(value => !closeSet.has(value));
+    setTabs(remaining);
+    setDrafts(values => { const next = { ...values }; for (const id of closable) delete next[id]; return next; });
+    setCommentDrafts(values => { const next = { ...values }; for (const id of closable) delete next[id]; return next; });
+    setPropertyDrafts(values => { const next = { ...values }; for (const id of closable) delete next[id]; return next; });
+    if (active && closeSet.has(active)) {
+      const next = remaining.at(-1) || null;
+      setActive(next);
+      onLocation(next);
+    }
+  }
   function close(id: string) {
-    const draft = drafts[id];
-    if (saving.current || !canClose(draft && { ...draft, dirty: draft.dirty || (id === active && nativeDrafts.current.size > 0) || !!commentDrafts[id]?.body.trim() || !!commentDrafts[id]?.busy || !!propertyDrafts[id]?.dirty || !!propertyDrafts[id]?.busy }, () => window.confirm(t('Discard unsaved changes and close the tab?')))) return;
-    clearCachedDraft(id);
-    const remaining = tabs.filter(value => value !== id); setTabs(remaining);
-    delete tabOwners.current[id];
-    setDrafts(values => { const next = { ...values }; delete next[id]; return next; });
-    setCommentDrafts(values => { const next = { ...values }; delete next[id]; return next; });
-    setPropertyDrafts(values => { const next = { ...values }; delete next[id]; return next; });
-    if (active === id) { const next = remaining.at(-1) || null; setActive(next); onLocation(next); }
+    closeTabs([id]);
+  }
+  function renderExtraIcon(icon?: NoteHeaderExtraMenuIcon) {
+    switch (icon) {
+      case 'pin': return <IconPin size={16} />;
+      case 'subpage': return <IconFilePlus size={16} />;
+      case 'duplicate': return <IconCopy size={16} />;
+      case 'folder': return <IconFolder size={16} />;
+      case 'move': return <IconFolderShare size={16} />;
+      case 'icon': return <IconPalette size={16} />;
+      case 'share': return <IconShare size={16} />;
+      case 'trash': return <IconTrash size={16} />;
+      case 'attach': return <IconPaperclip size={16} />;
+      default: return <IconDots size={16} />;
+    }
   }
   function openDetails(panel: NotePanel) {
     setOpenedDetails(true); setDetailPanel(panel); setDetails('details');
@@ -383,21 +457,25 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       {leadingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-leading">{leadingTabControls}</Group>}
       <Box className="note-gui-tabs-scroll"><Tabs value={active} onChange={id => { if (id) void open(id); }}>
         <Tabs.List aria-label={t('{{pane}} note tabs', { pane: t(paneId) })} style={{ flexWrap: 'nowrap' }}>
-          {tabs.map((id, index) => {
+          {tabs.map(id => {
             const tabDirty = Boolean(drafts[id]?.dirty || (id === active && nativeDirty) || commentDrafts[id]?.body.trim() || commentDrafts[id]?.busy || propertyDrafts[id]?.dirty || propertyDrafts[id]?.busy);
             return <Group key={id} gap={2} wrap="nowrap" className="note-gui-tab-item">
               <Tabs.Tab
                 value={id}
                 data-dirty={tabDirty ? 'true' : undefined}
                 title={tabDirty ? t('Unsaved edits (not yet synced to server)') : (drafts[id]?.title || t('Untitled note'))}
-                onKeyDown={event => { if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setTabs(values => reorder(values, index, index + (event.key === 'ArrowLeft' ? -1 : 1))); } }}
+                onContextMenu={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const x = Math.min(event.clientX, Math.max(8, window.innerWidth - 236));
+                  const y = Math.min(event.clientY, Math.max(8, window.innerHeight - 340));
+                  setTabContextMenu({ tabId: id, x, y });
+                }}
               >
                 {tabDirty && <span className="note-gui-tab-dirty-dot" aria-hidden="true" />}
                 {drafts[id]?.title || t('Untitled note')}{tabDirty ? ' •' : ''}
               </Tabs.Tab>
               <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Close tab {{title}}', { title: String(drafts[id]?.title) })} disabled={busy} onClick={() => close(id)}>×</ActionIcon>
-              {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Move tab left')} disabled={index === 0} onClick={() => setTabs(values => reorder(values, index, index - 1))}>‹</ActionIcon>}
-              {tabs.length > 1 && <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Move tab right')} disabled={index === tabs.length - 1} onClick={() => setTabs(values => reorder(values, index, index + 1))}>›</ActionIcon>}
             </Group>;
           })}
         </Tabs.List>
@@ -441,6 +519,32 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
         <Tooltip label={t('Check latest version')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'orange' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{autoSaving ? t('Auto-saving…') : t('Save')}</Button>
+        {hostActions?.onShare && (
+          <Tooltip label={t('Share')} position="bottom">
+            <ActionIcon variant="subtle" color="gray" aria-label={t('Share')} onClick={() => hostActions.onShare?.(active)}>
+              <IconShare size={18} stroke={1.6}/>
+            </ActionIcon>
+          </Tooltip>
+        )}
+        {hostActions?.onToggleFavorite && (() => {
+          const favorited = Boolean(hostActions.isFavorite?.(active));
+          return (
+            <Tooltip label={favorited ? t('Remove from favorites') : t('Add to favorites')} position="bottom">
+              <ActionIcon
+                variant="subtle"
+                color={favorited ? 'yellow' : 'gray'}
+                aria-label={favorited ? t('Remove from favorites') : t('Add to favorites')}
+                aria-pressed={favorited}
+                onClick={() => {
+                  hostActions.onToggleFavorite?.(active);
+                  setHostControlTick(v => v + 1);
+                }}
+              >
+                {favorited ? <IconStarFilled size={18}/> : <IconStar size={18} stroke={1.6}/>}
+              </ActionIcon>
+            </Tooltip>
+          );
+        })()}
         {hasDocumentAssistant && <Tooltip label={t('AI assistant')} position="bottom"><ActionIcon variant={details === 'assistant' ? 'light' : 'subtle'} color={details === 'assistant' ? 'blue' : 'gray'} aria-label={t('AI assistant')} aria-expanded={details === 'assistant'} onClick={toggleAssistant}><IconSparkles size={19} stroke={1.5}/></ActionIcon></Tooltip>}
         <Tooltip label={t('Comments')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
          {knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
@@ -459,6 +563,28 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
             <Menu.Item leftSection={<IconPrinter size={16}/>} onClick={() => { if (typeof window !== 'undefined') window.print(); }}>{t('Print')}</Menu.Item>
             <Menu.Item leftSection={<IconMarkdown size={16}/>} onClick={() => exportNoteMarkdown(draft.title || t('Untitled'), editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body)}>{t('Export as Markdown (.md)')}</Menu.Item>
             <Menu.Item leftSection={<IconFileExport size={16}/>} onClick={() => exportNoteHtml(draft.title || t('Untitled'), editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body)}>{t('Export as HTML (.html)')}</Menu.Item>
+            {(() => {
+              const extra = hostActions?.getExtraMenuItems?.(active) ?? [];
+              if (!extra.length) return null;
+              return (
+                <>
+                  <Menu.Divider/>
+                  {extra.map(item => (
+                    <span key={item.id} style={{ display: 'contents' }}>
+                      {item.dividerBefore && <Menu.Divider/>}
+                      <Menu.Item
+                        leftSection={renderExtraIcon(item.icon)}
+                        color={item.tone === 'danger' ? 'red' : item.tone === 'warning' ? 'orange' : undefined}
+                        disabled={item.disabled}
+                        onClick={() => item.onSelect(active)}
+                      >
+                        {item.label}
+                      </Menu.Item>
+                    </span>
+                  ))}
+                </>
+              );
+            })()}
           </Menu.Dropdown>
         </Menu>
       </Group></>} editor={{
@@ -491,6 +617,81 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       </Aside>}/>
       </NotePaneMetaContext.Provider>
     </div>}
+    {tabContextMenu && (() => {
+      const targetId = tabContextMenu.tabId;
+      const targetDraft = drafts[targetId];
+      const idx = tabs.indexOf(targetId);
+      const otherIds = tabs.filter(id => id !== targetId);
+      const rightIds = idx >= 0 ? tabs.slice(idx + 1) : [];
+      const extra = hostActions?.getExtraMenuItems?.(targetId) ?? [];
+      const favorited = Boolean(hostActions?.isFavorite?.(targetId));
+      return (
+        <div
+          role="menu"
+          aria-label={t('Tab actions')}
+          className="note-context-menu"
+          style={{ left: tabContextMenu.x, top: tabContextMenu.y }}
+          onPointerDown={event => event.stopPropagation()}
+        >
+          <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); close(targetId); }}>
+            <IconX size={15} /><span>{t('Close tab')}</span>
+          </button>
+          <button type="button" role="menuitem" className="note-context-menu-item" disabled={otherIds.length === 0} onClick={() => { setTabContextMenu(null); closeTabs(otherIds); }}>
+            <IconX size={15} /><span>{t('Close other tabs')}</span>
+          </button>
+          <button type="button" role="menuitem" className="note-context-menu-item" disabled={rightIds.length === 0} onClick={() => { setTabContextMenu(null); closeTabs(rightIds); }}>
+            <IconX size={15} /><span>{t('Close tabs to the right')}</span>
+          </button>
+          <div className="note-context-menu-divider" />
+          {hostActions?.onShare && (
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); hostActions.onShare?.(targetId); }}>
+              <IconShare size={15} /><span>{t('Share')}</span>
+            </button>
+          )}
+          {hostActions?.onToggleFavorite && (
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); hostActions.onToggleFavorite?.(targetId); setHostControlTick(v => v + 1); }}>
+              {favorited ? <IconStarFilled size={15} /> : <IconStar size={15} />}
+              <span>{favorited ? t('Remove from favorites') : t('Add to favorites')}</span>
+            </button>
+          )}
+          <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); void open(targetId).then(() => openDetails('properties')); }}>
+            <IconListDetails size={15} /><span>{t('Properties')}</span>
+          </button>
+          <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); void open(targetId).then(() => openDetails('history')); }}>
+            <IconHistory size={15} /><span>{t('Page revision history')}</span>
+          </button>
+          {targetDraft && (
+            <>
+              <div className="note-context-menu-divider" />
+              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteMarkdown(targetDraft.title || t('Untitled'), targetDraft.body); }}>
+                <IconMarkdown size={15} /><span>{t('Export as Markdown (.md)')}</span>
+              </button>
+              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteHtml(targetDraft.title || t('Untitled'), targetDraft.body); }}>
+                <IconFileExport size={15} /><span>{t('Export as HTML (.html)')}</span>
+              </button>
+            </>
+          )}
+          {extra.length > 0 && (
+            <>
+              <div className="note-context-menu-divider" />
+              {extra.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  data-tone={item.tone}
+                  className="note-context-menu-item"
+                  onClick={() => { setTabContextMenu(null); item.onSelect(targetId); }}
+                >
+                  {renderExtraIcon(item.icon)}<span>{item.label}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      );
+    })()}
   </section></DocmostPaneProvider></NativeDraftContext.Provider>;
 }
 

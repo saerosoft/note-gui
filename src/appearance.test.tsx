@@ -85,8 +85,8 @@ afterEach(() => {
 });
 
 it('validates appearance options before mounting and on live updates', () => {
-  expect(normalizeNoteAppearance()).toEqual({ colorScheme: undefined, chrome: 'full', toolbarMode: 'manual', hideTabs: false });
-  expect(normalizeNoteAppearance({ colorScheme: 'dark', chrome: 'embedded', toolbarMode: 'mobile', hideTabs: true })).toEqual({ colorScheme: 'dark', chrome: 'embedded', toolbarMode: 'mobile', hideTabs: true });
+  expect(normalizeNoteAppearance()).toEqual({ colorScheme: undefined, chrome: 'full', toolbarMode: 'manual', hideTabs: false, titlePlacement: 'body' });
+  expect(normalizeNoteAppearance({ colorScheme: 'dark', chrome: 'embedded', toolbarMode: 'mobile', hideTabs: true })).toEqual({ colorScheme: 'dark', chrome: 'embedded', toolbarMode: 'mobile', hideTabs: true, titlePlacement: 'body' });
   expect(() => normalizeNoteAppearance({ colorScheme: 'sepia' as unknown as 'dark' })).toThrow(RangeError);
   expect(() => normalizeNoteAppearance({ chrome: 'minimal' as unknown as 'embedded' })).toThrow(RangeError);
   expect(() => normalizeNoteAppearance({ toolbarMode: 'floating' as unknown as 'mobile' })).toThrow(RangeError);

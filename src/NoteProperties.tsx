@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Group, Modal, Select, TextInput } from '@mantine/core';
+import { Button, Group, Modal, Select, Switch, TextInput } from '@mantine/core';
 import type { Note, NoteCoreApi, PropertyValue } from './model';
-import { useNoteAccess } from './hostRuntime';
+import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { ApiError } from './access';
 import { useTranslation } from 'react-i18next';
 import './docmost/i18n';
@@ -23,6 +23,8 @@ interface Props { api: NoteCoreApi; note: Note; dirty: boolean; draft?: Property
 export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraftChange, isCurrent, onRevision }: Props) {
   const { t } = useTranslation();
   const access = useNoteAccess();
+  const host = useNoteHost();
+  const schemaProperties = host.noteActions?.getPropertySchema?.() ?? [];
   const [localDraft, setLocalDraft] = useState(() => createPropertyDraft(note.revision));
   const state = suppliedDraft ?? localDraft;
   const write = onDraftChange ?? setLocalDraft;
@@ -109,14 +111,50 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
       <TextInput label={t('Property name')} value={value.key} readOnly={!note.canEdit || !!value.id} disabled={busy || needsReload} required maxLength={100}
         onChange={event => { const key = event.currentTarget.value; setProperties(values => values.map((item, i) => i === index ? { ...item, key } : item)); }}/>
       <Select label={t('Type')} data={['TEXT', 'NUMBER', 'BOOLEAN', 'DATE']} value={value.valueType} disabled={disabled}
-        onChange={type => type && setProperties(values => values.map((item, i) => i === index ? { ...item, valueType: type as PropertyValue['valueType'] } : item))}/>
-      <TextInput label={t('Value')} value={value.value} readOnly={!note.canEdit} disabled={disabled}
-        type={value.valueType === 'NUMBER' ? 'number' : value.valueType === 'DATE' ? 'date' : 'text'}
-        onChange={event => { const text = event.currentTarget.value; setProperties(values => values.map((item, i) => i === index ? { ...item, value: text } : item)); }}/>
+        onChange={type => type && setProperties(values => values.map((item, i) => i === index ? { ...item, valueType: type as PropertyValue['valueType'], value: type === 'BOOLEAN' ? (item.value === 'true' ? 'true' : 'false') : item.value } : item))}/>
+      {value.valueType === 'BOOLEAN' ? (
+        <Switch
+          label={t('Value')}
+          checked={value.value === 'true'}
+          disabled={disabled || !note.canEdit}
+          my={6}
+          onChange={event => {
+            const nextVal = event.currentTarget.checked ? 'true' : 'false';
+            setProperties(values => values.map((item, i) => i === index ? { ...item, value: nextVal } : item));
+          }}
+        />
+      ) : (
+        <TextInput label={t('Value')} value={value.value} readOnly={!note.canEdit} disabled={disabled}
+          type={value.valueType === 'NUMBER' ? 'number' : value.valueType === 'DATE' ? 'date' : 'text'}
+          onChange={event => { const text = event.currentTarget.value; setProperties(values => values.map((item, i) => i === index ? { ...item, value: text } : item)); }}/>
+      )}
       {note.canEdit && <Group><Button type="submit" disabled={writeDisabled || !value.key.trim()}>{t('Save this property')}</Button>
         <Button type="button" color="red" variant="subtle" disabled={disabled || (!!value.id && writeDisabled)} aria-label={value.key ? t('Delete property {{name}}', { name: value.key }) : t('Delete new property')}
           onClick={() => value.id ? setDeleting(value) : setProperties(values => values.filter((_, i) => i !== index))}>{t('Delete property')}</Button></Group>}
     </form>)}
+    {note.canEdit && schemaProperties.length > 0 && (() => {
+      const existingKeys = new Set(properties.map(p => p.key.toLowerCase()));
+      const missing = schemaProperties.filter(item => !existingKeys.has(item.key.toLowerCase()));
+      if (!missing.length) return null;
+      return (
+        <div className="note-schema-suggestions" style={{ marginTop: 8, marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.72, marginBottom: 4 }}>{t('Workspace properties')}</div>
+          <Group gap={6} wrap="wrap">
+            {missing.map(item => (
+              <Button
+                key={item.key}
+                size="compact-xs"
+                variant="light"
+                disabled={disabled || properties.length >= 100}
+                onClick={() => setProperties(values => [...values, { key: item.key, valueType: item.valueType, value: item.valueType === 'BOOLEAN' ? 'false' : '' }])}
+              >
+                + {item.key} ({item.valueType})
+              </Button>
+            ))}
+          </Group>
+        </div>
+      );
+    })()}
     {note.canEdit && <Button variant="subtle" disabled={disabled || properties.length >= 100}
       onClick={() => setProperties(values => [...values, { key: '', valueType: 'TEXT', value: '' }])}>{t('Add property')}</Button>}
     </>}

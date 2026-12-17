@@ -37,10 +37,14 @@ export type {
   NoteEditorSelection,
   NoteGuiHostModule,
   NoteGuiOptions,
+  NoteHeaderExtraMenuIcon,
+  NoteHeaderExtraMenuItem,
   NoteHost,
+  NoteHostActions,
   NoteHostAssistantBridge,
   NoteLocale,
   NoteOpenOptions,
+  NotePropertySchemaItem,
   NoteToolbarMode,
 } from './host';
 export { captureDiagram } from './docmost/diagramCapture';

@@ -99,6 +99,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
           editable={editable}
           onChange={onChange}
           onInvalid={onInvalid}
+          onOpenAssistant={onOpenAssistant}
           onEditorReady={instance => {
             editorRef.current = instance;
             onEditorReady?.(instance);

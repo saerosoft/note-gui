@@ -112,12 +112,53 @@ export interface NoteAttachmentOpenRequest {
   revision?: number;
 }
 
+export type NoteHeaderExtraMenuIcon =
+  | 'pin'
+  | 'subpage'
+  | 'duplicate'
+  | 'folder'
+  | 'move'
+  | 'icon'
+  | 'share'
+  | 'trash'
+  | 'attach';
+
+export interface NoteHeaderExtraMenuItem {
+  id: string;
+  label: string;
+  icon?: NoteHeaderExtraMenuIcon;
+  tone?: 'default' | 'warning' | 'danger';
+  dividerBefore?: boolean;
+  disabled?: boolean;
+  onSelect: (noteId: string) => void;
+}
+
+export interface NotePropertySchemaItem {
+  key: string;
+  valueType: 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE';
+}
+
+export interface NoteHostActions {
+  /** Returns whether the given note is currently starred/favorited. */
+  isFavorite?: (noteId: string) => boolean;
+  /** Toggles the starred/favorited state for the given note. */
+  onToggleFavorite?: (noteId: string) => void;
+  /** Opens the host note sharing dialog for the given note. */
+  onShare?: (noteId: string) => void;
+  /** Returns extra host-owned page menu items merged into the title bar `...` menu and tab context menu. */
+  getExtraMenuItems?: (noteId: string) => NoteHeaderExtraMenuItem[];
+  /** Optional workspace property schema exposed inside the Note Properties panel for structured editing. */
+  getPropertySchema?: () => NotePropertySchemaItem[];
+}
+
 export interface NoteHost {
   access: NoteAccessLifecycle;
   destinations: { home?: string; login?: string; resolve?: (destination: NoteDestination) => string | undefined };
   onNavigate?: (href: string) => boolean;
   /** Optional host handler to open an attachment in a built-in viewer; return true when handled. */
   onOpenAttachment?: (attachment: NoteAttachmentOpenRequest) => boolean | Promise<boolean>;
+  /** Optional host-provided controls rendered in the note title bar action group and tab context menus. */
+  noteActions?: NoteHostActions;
   /** Optional authorized native download; otherwise the GUI reads bytes through core.attachment. */
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }
