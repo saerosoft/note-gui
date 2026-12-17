@@ -2,10 +2,13 @@ import { createContext, useContext } from 'react';
 import type { NoteOpenOptions } from './host';
 
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
+export type WorkspaceCloseNoteHandler = (noteId: string) => void;
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
+  closeNote: (noteId: string) => void;
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
+  registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
   dispose: () => void;
 }
 
@@ -13,6 +16,7 @@ export function createNavigationController(): NoteNavigationController {
   let disposed = false;
   let handler: WorkspaceOpenNoteHandler | null = null;
   let pending: { noteId: string; options?: NoteOpenOptions } | null = null;
+  const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
 
   return {
     openNote(noteId, options) {
@@ -23,6 +27,15 @@ export function createNavigationController(): NoteNavigationController {
         handler(trimmed, options);
       } else {
         pending = { noteId: trimmed, options };
+      }
+    },
+    closeNote(noteId) {
+      if (disposed) return;
+      const trimmed = noteId.trim();
+      if (!trimmed) return;
+      if (pending?.noteId === trimmed) pending = null;
+      for (const listener of [...closeHandlers]) {
+        listener(trimmed);
       }
     },
     register(nextHandler) {
@@ -37,10 +50,18 @@ export function createNavigationController(): NoteNavigationController {
         if (handler === nextHandler) handler = null;
       };
     },
+    registerClose(nextHandler) {
+      if (disposed) return () => {};
+      closeHandlers.add(nextHandler);
+      return () => {
+        closeHandlers.delete(nextHandler);
+      };
+    },
     dispose() {
       disposed = true;
       handler = null;
       pending = null;
+      closeHandlers.clear();
     },
   };
 }

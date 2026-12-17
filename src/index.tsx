@@ -161,6 +161,9 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     openNote: (noteId: string, openOptions?: NoteOpenOptions) => {
       if (!disposed) navigationController.openNote(noteId, openOptions);
     },
+    closeNote: (noteId: string) => {
+      if (!disposed) navigationController.closeNote(noteId);
+    },
     getActiveDraft: () => assistantController.getActiveDraft(),
     subscribeActiveDraft: listener => assistantController.subscribeActiveDraft(listener),
     applyDraftPatch: patch => assistantController.applyDraftPatch(patch),

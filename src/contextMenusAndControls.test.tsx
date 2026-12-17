@@ -80,6 +80,7 @@ describe('note-gui v0.18.0 tabs, header controls, and context menus', () => {
     const api = createStubApi();
     const access = createNoteAccess();
     const onShare = vi.fn();
+    const onDelete = vi.fn();
     let favorited = false;
     const onToggleFavorite = vi.fn(() => { favorited = !favorited; });
     const onConvertFolder = vi.fn();
@@ -95,6 +96,7 @@ describe('note-gui v0.18.0 tabs, header controls, and context menus', () => {
           isFavorite: () => favorited,
           onToggleFavorite,
           onShare,
+          onDelete,
           getExtraMenuItems: () => [
             { id: 'convert-folder', label: 'Convert to folder', icon: 'folder', onSelect: onConvertFolder },
           ],
@@ -117,12 +119,25 @@ describe('note-gui v0.18.0 tabs, header controls, and context menus', () => {
     expect(screen.queryByLabelText('Move tab left')).toBeNull();
     expect(screen.queryByLabelText('Move tab right')).toBeNull();
 
-    // 2. Unified Share & Favorite buttons sit right in the note header action group
+    // 2. Unified Share, Favorite, and Delete buttons sit right in the note header action group
     fireEvent.click(screen.getByLabelText('Share'));
     expect(onShare).toHaveBeenCalledWith('note-2');
     fireEvent.click(screen.getByLabelText('Add to favorites'));
     expect(onToggleFavorite).toHaveBeenCalledWith('note-2');
     expect(screen.getByLabelText('Remove from favorites')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Move to trash'));
+    expect(onDelete).toHaveBeenCalledWith('note-2');
+
+    // 2b. Host closeNote force-closes the tab without prompting and activates the previous tab
+    mounted.closeNote('note-2');
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Border Crossing Checklist')).toBeTruthy();
+      expect(screen.queryByRole('tab', { name: /Hiring Notes/ })).toBeNull();
+    });
+    mounted.openNote('note-2');
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Hiring Notes')).toBeTruthy();
+    });
 
     // 3. Right-click on a note tab opens Tab actions context menu
     const tab = screen.getByRole('tab', { name: /Border Crossing Checklist/ });

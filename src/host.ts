@@ -145,6 +145,8 @@ export interface NoteHostActions {
   onToggleFavorite?: (noteId: string) => void;
   /** Opens the host note sharing dialog for the given note. */
   onShare?: (noteId: string) => void;
+  /** Moves the given note to Trash / archives it via the host. Renders a header Trash action and tab menu entry. */
+  onDelete?: (noteId: string) => void;
   /** Returns extra host-owned page menu items merged into the title bar `...` menu and tab context menu. */
   getExtraMenuItems?: (noteId: string) => NoteHeaderExtraMenuItem[];
   /** Optional workspace property schema exposed inside the Note Properties panel for structured editing. */
@@ -230,6 +232,8 @@ export interface MountedNoteGui {
   setLocale: (locale: NoteLocale) => void;
   /** Opens a note in a tab (or focuses its existing tab) in place without remounting the workspace. */
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
+  /** Closes an open note tab across panes without confirmation and clears its cached local draft (e.g. after archival/deletion). */
+  closeNote: (noteId: string) => void;
   /** Returns the currently active pane's draft snapshot, or null when no note is open. */
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */

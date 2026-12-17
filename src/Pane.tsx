@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionIcon, Alert, Box, Button, Group, Menu, Tabs, Text, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
@@ -47,6 +47,7 @@ import { useNoteAccess, useNoteCore, useNoteHost, useKnowledgeContext, useRelati
 import { useNoteAppearance } from './appearance';
 import { NativeDraftContext } from './docmost/nativeDraft';
 import { DocumentAssistantSlot, NotePaneMetaContext, useNoteAssistant } from './assistantRuntime';
+import { useNoteNavigation } from './navigationRuntime';
 import { diagramPayload } from './docmost/diagramFiles';
 import { exportNoteHtml, exportNoteMarkdown } from './docmost/exportNote';
 import { validateDocument } from './docmost/validateDocument';
@@ -88,6 +89,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   }, [tabContextMenu]);
   const api = useNoteCore(suppliedApi);
   const assistant = useNoteAssistant();
+  const navigation = useNoteNavigation();
   const appearance = useNoteAppearance();
   const narrow = useMediaQuery('(max-width: 47.99em)', undefined, { getInitialValueInEffect: false });
   const knowledgeContext = useKnowledgeContext();
@@ -418,6 +420,42 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       onLocation(next);
     }
   }
+  const tabsRef = useRef<string[]>(tabs); tabsRef.current = tabs;
+  const forceCloseNote = useCallback((id: string) => {
+    clearCachedDraft(id);
+    delete tabOwners.current[id];
+    const currentTabs = tabsRef.current;
+    if (!currentTabs.includes(id) && activeRef.current !== id) return;
+    const remaining = currentTabs.filter(value => value !== id);
+    setTabs(remaining);
+    setDrafts(values => {
+      if (!(id in values)) return values;
+      const next = { ...values };
+      delete next[id];
+      return next;
+    });
+    setCommentDrafts(values => {
+      if (!(id in values)) return values;
+      const next = { ...values };
+      delete next[id];
+      return next;
+    });
+    setPropertyDrafts(values => {
+      if (!(id in values)) return values;
+      const next = { ...values };
+      delete next[id];
+      return next;
+    });
+    if (activeRef.current === id) {
+      const next = remaining.at(-1) || null;
+      setActive(next);
+      onLocation(next);
+    }
+  }, [onLocation]);
+  useEffect(() => {
+    if (!navigation) return;
+    return navigation.registerClose(forceCloseNote);
+  }, [navigation, forceCloseNote]);
   function close(id: string) {
     closeTabs([id]);
   }
@@ -548,8 +586,21 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         {hasDocumentAssistant && <Tooltip label={t('AI assistant')} position="bottom"><ActionIcon variant={details === 'assistant' ? 'light' : 'subtle'} color={details === 'assistant' ? 'blue' : 'gray'} aria-label={t('AI assistant')} aria-expanded={details === 'assistant'} onClick={toggleAssistant}><IconSparkles size={19} stroke={1.5}/></ActionIcon></Tooltip>}
         <Tooltip label={t('Comments')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
          {knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
-        <Menu position="bottom-end" withinPortal={false}><Menu.Target><Tooltip label={t('Page menu')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Tooltip></Menu.Target>
-          <Menu.Dropdown>
+        {hostActions?.onDelete && (
+          <Tooltip label={t('Move to trash')} position="bottom">
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              aria-label={t('Move to trash')}
+              data-note-delete-action="true"
+              onClick={() => hostActions.onDelete?.(active)}
+            >
+              <IconTrash size={18} stroke={1.6}/>
+            </ActionIcon>
+          </Tooltip>
+        )}
+        <Menu position="bottom-end" withinPortal zIndex={1400}><Menu.Target><Tooltip label={t('Page menu')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Tooltip></Menu.Target>
+          <Menu.Dropdown style={{ maxHeight: 'min(72vh, 520px)', overflowY: 'auto' }}>
             <Menu.Label>{audience} · {t('Version {{revision}}', { revision: draft.note.revision })}</Menu.Label>
             <Menu.Item leftSection={<IconHistory size={16}/>} onClick={() => openDetails('history')}>{t('Page revision history')}</Menu.Item>
             <Menu.Item leftSection={<IconListDetails size={16}/>} onClick={() => openDetails('properties')}>{t('Properties')}</Menu.Item>
@@ -565,12 +616,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
             <Menu.Item leftSection={<IconFileExport size={16}/>} onClick={() => exportNoteHtml(draft.title || t('Untitled'), editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body)}>{t('Export as HTML (.html)')}</Menu.Item>
             {(() => {
               const extra = hostActions?.getExtraMenuItems?.(active) ?? [];
-              if (!extra.length) return null;
+              const hasExtraTrash = extra.some(item => item.icon === 'trash' || item.tone === 'danger');
+              if (!extra.length && !hostActions?.onDelete) return null;
               return (
                 <>
-                  <Menu.Divider/>
+                  {extra.length > 0 && <Menu.Divider/>}
                   {extra.map(item => (
-                    <span key={item.id} style={{ display: 'contents' }}>
+                    <Fragment key={item.id}>
                       {item.dividerBefore && <Menu.Divider/>}
                       <Menu.Item
                         leftSection={renderExtraIcon(item.icon)}
@@ -580,8 +632,16 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
                       >
                         {item.label}
                       </Menu.Item>
-                    </span>
+                    </Fragment>
                   ))}
+                  {hostActions?.onDelete && !hasExtraTrash && (
+                    <>
+                      <Menu.Divider/>
+                      <Menu.Item leftSection={<IconTrash size={16}/>} color="red" onClick={() => hostActions.onDelete?.(active)}>
+                        {t('Move to trash')}
+                      </Menu.Item>
+                    </>
+                  )}
                 </>
               );
             })()}
@@ -687,6 +747,20 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
                   {renderExtraIcon(item.icon)}<span>{item.label}</span>
                 </button>
               ))}
+            </>
+          )}
+          {hostActions?.onDelete && !extra.some(item => item.icon === 'trash' || item.tone === 'danger') && (
+            <>
+              <div className="note-context-menu-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                data-tone="danger"
+                className="note-context-menu-item"
+                onClick={() => { setTabContextMenu(null); hostActions.onDelete?.(targetId); }}
+              >
+                <IconTrash size={15} /><span>{t('Move to trash')}</span>
+              </button>
             </>
           )}
         </div>
