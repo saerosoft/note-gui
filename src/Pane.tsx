@@ -35,7 +35,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
-import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, refuseSave, type Draft } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, openDraft, prepareSave, refuseSave, type Draft } from './paneState';
 import Page from './vendor/docmost/client/pages/page/page';
 import { DocmostPaneProvider } from './docmost/DocmostPaneProvider';
 import { NotePanels, type CommentDraft, type NotePanel } from './NotePanels';
@@ -568,6 +568,21 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     setShowToolbar(next);
     writeGlobalToolbarVisibility(next);
   };
+  async function checkLatest() {
+    if (!active) return;
+    const id = active;
+    const epoch = sessionEpoch.current;
+    setError('');
+    try {
+      const note = await api.note(id);
+      const current = state.current[id];
+      if (epoch !== sessionEpoch.current || activeRef.current !== id || !ownsTab() || !current) return;
+      setLatest(hasServerChanges(current, note) ? openDraft(note) : undefined);
+    } catch (e) {
+      if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message);
+    }
+  }
+
   const effectiveShowMobileToolbar = Boolean(narrow && showToolbar);
   const effectiveShowDesktopToolbar = Boolean(!narrow && showToolbar);
   return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
@@ -658,7 +673,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
           )}
         </Group>
         <Group gap="xs" wrap="nowrap" className="note-page-actions">
-        <Tooltip label={t('Check latest version')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={async () => { const id = active; const epoch = sessionEpoch.current; setError(''); try { const note = await api.note(id); if (epoch === sessionEpoch.current && activeRef.current === id && ownsTab()) setLatest(openDraft(note)); } catch (e) { if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message); } }}><IconRefresh size={18}/></ActionIcon></Tooltip>
+        <Tooltip label={t('Check latest version')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={checkLatest}><IconRefresh size={18}/></ActionIcon></Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'orange' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{autoSaving ? t('Auto-saving…') : t('Save')}</Button>
         {hostActions?.onShare && (
           <Tooltip label={t('Share')} position="bottom">

@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, reorder } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, openDraft, prepareSave, reorder } from './paneState';
 import type { Note } from './model';
 
 const note: Note = { id: 'note', spaceId: 'space', title: 'Title', revision: 1, bodyOrigin: 'HUMAN', bodyJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Original' }] }] }, visibility: 'PRIVATE', canEdit: true, parentId: null };
 describe('pane draft ownership', () => {
+  it('only offers a server version that differs from both the loaded note and the current edits', () => {
+    const draft = openDraft(note);
+    const server = { ...note, revision: 27 };
+    expect(hasServerChanges(draft, server)).toBe(false);
+    const edited = editDraft(draft, { title: 'Local title' });
+    expect(hasServerChanges(edited, server)).toBe(false);
+    expect(hasServerChanges(edited, { ...server, title: edited.title })).toBe(false);
+    expect(hasServerChanges(edited, { ...server, title: 'Remote title' })).toBe(true);
+    expect(hasServerChanges(draft, { ...server, bodyJson: { type: 'doc', content: [{ type: 'paragraph' }] } })).toBe(true);
+  });
   it('keeps independent drafts for the same note in two panes', () => {
     const left = editDraft(openDraft(note), { title: 'Left title' });
     const right = openDraft(note);

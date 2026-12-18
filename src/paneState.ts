@@ -47,6 +47,11 @@ export function sameBody(body: JSONContent, saved: JSONContent) {
   const form = savedForm(saved);
   return textLength(body) === form.textLength && JSON.stringify(canonical(body)) === form.json;
 }
+export function hasServerChanges(draft: Draft, server: Note): boolean {
+  const matches = (title: string, body: JSONContent) =>
+    title === server.title && savedForm(body).json === savedForm(server.bodyJson).json;
+  return !matches(draft.note.title, draft.note.bodyJson) && !matches(draft.title, draft.body);
+}
 export function editDraft(draft: Draft, patch: { title?: string; body?: JSONContent }): Draft {
   const next = { ...draft, ...patch };
   // An edit that returns the note to its saved title and body leaves nothing to save.
