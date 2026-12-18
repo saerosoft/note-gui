@@ -568,6 +568,15 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     setShowToolbar(next);
     writeGlobalToolbarVisibility(next);
   };
+  const paneRef = useRef<HTMLElement>(null);
+  const [paneWidth, setPaneWidth] = useState(Infinity);
+  useEffect(() => {
+    if (!paneRef.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setPaneWidth(entry.contentRect.width));
+    observer.observe(paneRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   async function checkLatest() {
     if (!active) return;
     const id = active;
@@ -583,9 +592,38 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     }
   }
 
+  const headerActions: {
+    label: string; tooltip?: string; icon: ReactNode; minWidth: number; run: () => void;
+    color?: string; pressed?: boolean; expanded?: boolean;
+  }[] = [];
+  if (active && hostActions?.onShare) headerActions.push({
+    label: t('Share'), icon: <IconShare size={18} stroke={1.6}/>, minWidth: 430,
+    run: () => hostActions.onShare?.(active),
+  });
+  if (active && hostActions?.onToggleFavorite) {
+    const favorited = Boolean(hostActions.isFavorite?.(active));
+    headerActions.push({
+      label: favorited ? t('Remove from favorites') : t('Add to favorites'),
+      icon: favorited ? <IconStarFilled size={18}/> : <IconStar size={18} stroke={1.6}/>,
+      pressed: favorited, color: favorited ? 'yellow' : 'gray', minWidth: 500,
+      run: () => {
+        hostActions.onToggleFavorite?.(active);
+        setHostControlTick(v => v + 1);
+      },
+    });
+  }
+  if (hasDocumentAssistant) headerActions.push({
+    label: t('AI assistant'), icon: <IconSparkles size={19} stroke={1.5}/>, minWidth: 370,
+    expanded: details === 'assistant', color: details === 'assistant' ? 'blue' : 'gray', run: toggleAssistant,
+  });
+  headerActions.push({
+    label: t('Comments and note details'), tooltip: t('Comments'), icon: <IconMessage size={20} stroke={1.5}/>,
+    expanded: details === 'details', minWidth: 560,
+    run: () => { if (details === 'details') setDetails(null); else openDetails('comments'); },
+  });
   const effectiveShowMobileToolbar = Boolean(narrow && showToolbar);
   const effectiveShowDesktopToolbar = Boolean(!narrow && showToolbar);
-  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
+  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section ref={paneRef} className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
     if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
       event.preventDefault();
       if (!event.repeat) void save();
@@ -672,39 +710,20 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
             <Text size="sm" truncate>{draft.title || t('Untitled')}</Text>
           )}
         </Group>
-        <Group gap="xs" wrap="nowrap" className="note-page-actions">
-        <Tooltip label={t('Check latest version')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} onClick={checkLatest}><IconRefresh size={18}/></ActionIcon></Tooltip>
+        <Group gap={2} wrap="nowrap" className="note-page-actions" data-compact={paneWidth < 720 || undefined}>
+        <Tooltip label={t('Check latest version')} position="bottom">
+          <ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} style={{ display: paneWidth < 620 ? 'none' : undefined }} onClick={checkLatest}><IconRefresh size={18}/></ActionIcon>
+        </Tooltip>
         <Button size="xs" variant={draft.dirty ? 'filled' : 'subtle'} color={draft.dirty ? 'orange' : 'gray'} disabled={!canEdit || !draft.dirty || busy || invalid[active]} onClick={() => void save()}>{autoSaving ? t('Auto-saving…') : t('Save')}</Button>
-        {hostActions?.onShare && (
-          <Tooltip label={t('Share')} position="bottom">
-            <ActionIcon variant="subtle" color="gray" aria-label={t('Share')} onClick={() => hostActions.onShare?.(active)}>
-              <IconShare size={18} stroke={1.6}/>
-            </ActionIcon>
+        {headerActions.map(action => paneWidth >= action.minWidth && (
+          <Tooltip key={action.label} label={action.tooltip ?? action.label} position="bottom">
+            <ActionIcon variant={action.expanded ? 'light' : 'subtle'} color={action.color ?? 'gray'}
+              aria-label={action.label} aria-pressed={action.pressed} aria-expanded={action.expanded}
+              onClick={action.run}>{action.icon}</ActionIcon>
           </Tooltip>
-        )}
-        {hostActions?.onToggleFavorite && (() => {
-          const favorited = Boolean(hostActions.isFavorite?.(active));
-          return (
-            <Tooltip label={favorited ? t('Remove from favorites') : t('Add to favorites')} position="bottom">
-              <ActionIcon
-                variant="subtle"
-                color={favorited ? 'yellow' : 'gray'}
-                aria-label={favorited ? t('Remove from favorites') : t('Add to favorites')}
-                aria-pressed={favorited}
-                onClick={() => {
-                  hostActions.onToggleFavorite?.(active);
-                  setHostControlTick(v => v + 1);
-                }}
-              >
-                {favorited ? <IconStarFilled size={18}/> : <IconStar size={18} stroke={1.6}/>}
-              </ActionIcon>
-            </Tooltip>
-          );
-        })()}
-        {hasDocumentAssistant && <Tooltip label={t('AI assistant')} position="bottom"><ActionIcon variant={details === 'assistant' ? 'light' : 'subtle'} color={details === 'assistant' ? 'blue' : 'gray'} aria-label={t('AI assistant')} aria-expanded={details === 'assistant'} onClick={toggleAssistant}><IconSparkles size={19} stroke={1.5}/></ActionIcon></Tooltip>}
-        <Tooltip label={t('Comments')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={details === 'details'} onClick={() => { if (details === 'details') setDetails(null); else openDetails('comments'); }}><IconMessage size={20} stroke={1.5}/></ActionIcon></Tooltip>
-         {knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
-        {hostActions?.onDelete && (
+        ))}
+         {paneWidth >= 670 && knowledgeContext && <Tooltip label={t('Current summary, evidence, and history')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Knowledge info')} aria-expanded={details === 'knowledge'} onClick={toggleKnowledge}><IconInfoCircle size={20} stroke={1.5}/></ActionIcon></Tooltip>}
+        {paneWidth >= 720 && hostActions?.onDelete && (
           <Tooltip label={t('Move to trash')} position="bottom">
             <ActionIcon
               variant="subtle"
@@ -719,6 +738,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         )}
         <Menu position="bottom-end" withinPortal zIndex={1400}><Menu.Target><Tooltip label={t('Page menu')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Tooltip></Menu.Target>
           <Menu.Dropdown style={{ maxHeight: 'min(72vh, 520px)', overflowY: 'auto' }}>
+            {headerActions.map(action => paneWidth < action.minWidth && (
+              <Menu.Item key={action.label} leftSection={action.icon} onClick={action.run}>{action.label}</Menu.Item>
+            ))}
+            {paneWidth < 620 && <Menu.Item leftSection={<IconRefresh size={16}/>} disabled={busy} onClick={checkLatest}>{t('Check latest version')}</Menu.Item>}
             <Menu.Label>{audience} · {t('Version {{revision}}', { revision: draft.note.revision })}</Menu.Label>
             <Menu.Item leftSection={<IconHistory size={16}/>} onClick={() => openDetails('history')}>{t('Page revision history')}</Menu.Item>
             <Menu.Item leftSection={<IconListDetails size={16}/>} onClick={() => openDetails('properties')}>{t('Properties')}</Menu.Item>

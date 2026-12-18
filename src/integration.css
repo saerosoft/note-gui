@@ -11,10 +11,11 @@
 .note-gui-tabs[data-has-controls="true"] { display: flex; align-items: center; gap: 6px; padding: 4px 8px 0; overflow: visible; }
 .note-gui-tabs-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .note-gui-tabs-controls { flex-shrink: 0; padding-bottom: 4px; }
-.note-gui-tabs [role=tablist] { min-width: max-content; gap: 4px; border-bottom: 0; }
+.note-gui-tabs [role=tablist] { min-width: 0; gap: 4px; border-bottom: 0; }
 .note-gui-tabs [role=tablist]::before { border-color: transparent; }
-.note-gui-tab-item { padding-right: 4px; }
-.note-gui-tabs [role=tab] { max-width: 240px; padding: 7px 10px; font-size: 13px; font-weight: 500; border-radius: 6px 6px 0 0; }
+.note-gui-tab-item { flex: 0 1 auto; min-width: 108px; padding-right: 4px; }
+.note-gui-tab-item > .mantine-ActionIcon-root { flex-shrink: 0; }
+.note-gui-tabs [role=tab] { flex: 1 1 auto; min-width: 0; max-width: 240px; overflow: hidden; padding: 7px 10px; font-size: 13px; font-weight: 500; border-radius: 6px 6px 0 0; }
 .note-gui-tabs [role=tab][data-dirty="true"] {
   background-color: light-dark(rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.22));
   color: light-dark(#b45309, #fbbf24);
@@ -58,6 +59,8 @@
 .note-gui-pane .empty { display: grid; place-content: center; justify-items: center; gap: 8px; flex: 1; padding: 48px 24px; text-align: center; color: var(--mantine-color-dimmed); }
 .note-gui-pane .empty h2 { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 600; color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-dark-0)); }
 .note-gui-pane .empty p { margin: 0; font-size: var(--mantine-font-size-sm); word-break: keep-all; }
+.note-gui-page [data-page-header] > .mantine-Group-root { flex-wrap: nowrap; gap: 6px; }
+.note-page-actions > * { flex-shrink: 0; }
 .note-page-breadcrumb { flex: 1; min-width: 0; }
 .note-page-breadcrumb > svg, .note-page-actions { flex-shrink: 0; }
 .note-header-title-input {
@@ -231,10 +234,7 @@
   .note-gui-panes[data-split=true] .note-gui-pane-root { min-height: 70dvh; }
 }
 @media (max-width: 47.99em) {
-  .note-page-breadcrumb { flex: 1 0 100%; min-width: 0; }
   .note-page-breadcrumb > svg { display: none; }
-  .note-page-actions { flex: 1 1 100%; justify-content: flex-end; justify-content: safe flex-end; max-width: 100%; overflow-x: auto; }
-  .note-page-actions > * { flex-shrink: 0; }
   .note-gui-tabs [role=tab] { max-width: 160px; }
   .note-gui-tabs-controls button { min-height: 36px; min-width: 36px; }
   .note-gui-pane .empty button { margin-top: 8px; min-height: 44px; }
