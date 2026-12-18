@@ -91,6 +91,9 @@ manage the version solely through standard `package.json` / `pnpm-lock.yaml` dep
 and retain its bundled `dist/` tree, notices, and corresponding-source offer.
 Prior historical releases (such as [0.8.3](https://github.com/saerosoft/note-gui/releases/tag/release/v0.8.3)) remain
 immutable on GitHub Releases and GitHub Packages; release history is recorded in [OPERATIONS.md](OPERATIONS.md).
+While GitHub Packages refuses downloads (billing limit, since 2026-12-18), `make install`
+puts the declared version into the local pnpm store instead; see
+[OPERATIONS.md](OPERATIONS.md#local-installation-while-github-packages-is-blocked).
 
 ## Host the public library
 

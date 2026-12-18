@@ -75,7 +75,7 @@ at that run; it is not a guarantee against future vulnerabilities.
 
 ## Consumer identity
 
-For `0.9.0` and later, consume `@saerosoft/note-gui` exclusively through standard npm/pnpm dependency management (`package.json` and `pnpm-lock.yaml`) from GitHub Packages (`https://npm.pkg.github.com`) by configuring `@saerosoft:registry=https://npm.pkg.github.com`. Because `@saerosoft/note-gui` is imported as a package, its exact version is completely determined at import time by `package.json` and `pnpm-lock.yaml`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices).
+For `0.9.0` and later, consume `@saerosoft/note-gui` exclusively through standard npm/pnpm dependency management (`package.json` and `pnpm-lock.yaml`) under its GitHub Packages identity (`https://npm.pkg.github.com`, configured with `@saerosoft:registry=https://npm.pkg.github.com`). While GitHub Packages refuses downloads, the package reaches consumers through the local pnpm store instead; see [Local installation while GitHub Packages is blocked](#local-installation-while-github-packages-is-blocked). Because `@saerosoft/note-gui` is imported as a package, its exact version is completely determined at import time by `package.json` and `pnpm-lock.yaml`. The published tarball contains `package.json`, `LICENSE`, `NOTICE`, `CONTRACT.md`, `OPERATIONS.md`, and the complete `dist/` tree (ES module entries, CSS, chunks, fonts, declarations, source offer, and notices).
 
 Per KMS ecosystem integration standards (ADR 0012):
 - Do **not** maintain, publish, or require static version, fingerprint, or manual checksum documents (`release.json`, `contract-identity.json`, `client-release.json`, `capabilities/releases.json`, `RELEASE_CHECKSUMS.txt`, `compatibility.json`, `producer-evidence.json`, `qualification.json`, `CONTRACT-SHA256SUMS`, `SHA256SUMS`, `*.lock.json`, `*.tgz.sha256`).
@@ -128,7 +128,9 @@ graph and the affected conversion/rendering paths.
    packed exports from a fresh external consumer. Exclude all KMS/private
    configuration, environment files, temporary files and unrelated applications.
 5. Publish the qualified `@saerosoft/note-gui` package to GitHub Packages npm
-   (`https://npm.pkg.github.com`) and attach the corresponding AGPL source archive
+   (`https://npm.pkg.github.com`), unless publishing is suspended (see
+   [Local installation while GitHub Packages is blocked](#local-installation-while-github-packages-is-blocked)),
+   and attach the corresponding AGPL source archive
    (`dist/source/note-gui-source.zip` and `dist/source/archive.json`) to the
    GitHub release as needed. Do not maintain or publish static `release.json`,
    `qualification.json`, `CONTRACT-SHA256SUMS`, or manual `SHA256SUMS` fingerprint
@@ -139,6 +141,66 @@ graph and the affected conversion/rendering paths.
 The independent browser gate qualifies this public library and example. Product
 Next.js `/notes/` adoption, backend compatibility and product visual acceptance
 remain separate checks owned by the consumer.
+
+## Local installation while GitHub Packages is blocked
+
+Since 2026-12-18 the `saerosoft` organisation's GitHub billing limit is used up.
+GitHub Packages still answers registry metadata, but refuses every package
+download with HTTP 403 ("Account has reached its billing limit"), and publishing
+must be assumed blocked. GitHub Actions do not run (this repository has no
+workflows or Jenkinsfile; releases are published by hand). Builds only succeed
+with what local caches already hold.
+
+`make install` (alias of `make install-npm`) packs the declared version and puts
+it into the pnpm store of the machine it runs on:
+
+1. If the store already holds `@saerosoft/note-gui@<version>`, it reports
+   "already installed" and stops.
+2. If the registry metadata lists that version as released (or a
+   `release/v<version>` tag exists, or the registry cannot be asked), it refuses:
+   a rebuild of HEAD has other bytes than the release. Bump the version first.
+   A registry-identical tarball recovered from another cache can be seeded with
+   `TARBALL=<path>`; its sha512 must equal the registry `dist.integrity`.
+3. Otherwise it runs `pnpm build`, packs with
+   `npm pack --ignore-scripts --pack-destination .tmp/release` and keeps that
+   tarball. A later registry publish must upload this same file
+   (`npm publish .tmp/release/saerosoft-note-gui-<version>.tgz`), not a rebuild.
+4. pnpm only accepts a store entry that arrived through a registry fetch, so
+   `scripts/local-registry.mjs` serves the tarball once on `127.0.0.1` to a
+   scratch project that installs it into the store.
+5. It prints the version, the sha512 `integrity`, the sha1, the git SHA with
+   clean/dirty state, and the consumer lockfile entry.
+
+`FORCE=1` overrides steps 1 and 2. Same version means same bytes: changed
+content needs a new version, not `FORCE=1`. Overridable locations:
+`PNPM_STORE_DIR` (default: the store pnpm uses for this repository's disk,
+currently `/mnt/storage/.pnpm-store`, shared by projects on the same disk) and
+`PACK_DIR` (default `.tmp/release`). Run `make bootstrap` first; the build needs
+the installed dependencies. Plain-npm consumers do not exist, so the npm cache is
+not filled.
+
+Consumers keep the registry form in `pnpm-lock.yaml`, using the printed values:
+
+```yaml
+'@saerosoft/note-gui@<version>':
+  resolution: {integrity: <sha512>, tarball: https://npm.pkg.github.com/download/@saerosoft/note-gui/<version>/<sha1>}
+```
+
+and install with `pnpm install --frozen-lockfile --trust-lockfile` against the
+same store. `--trust-lockfile` is required because lockfile verification against
+registry metadata fails for a version the registry does not hold. A `file:`
+dependency does not satisfy a registry-form lockfile entry. Builders that mount
+their own store (for example a Docker volume) need `make install` with
+`PNPM_STORE_DIR` pointing at that store.
+
+Never prune or delete a pnpm store (`pnpm store prune`, removing store
+directories or builder volumes) while the limit lasts: cached packages cannot be
+downloaded again.
+
+When billing is restored, publish each locally installed version from its kept
+tarball so registry and store hold the same bytes, verify
+`npm view @saerosoft/note-gui@<version> dist.integrity` equals the printed
+integrity, then let consumers drop `--trust-lockfile`.
 
 ## Publication and patch recovery
 
