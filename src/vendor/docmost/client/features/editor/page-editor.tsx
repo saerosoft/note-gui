@@ -2,12 +2,18 @@ import "./styles/index.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { getSchema, type JSONContent } from "@tiptap/core";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import { useSetAtom } from "jotai";
 import { pageEditorAtom } from "./atoms/editor-atoms";
 import { editorExtensions } from "@knowledge/editor/extensions";
 import { normalizePastedHtml } from "@knowledge/editor/htmlPaste";
 import SlashCommand from "./extensions/slash-command";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
+import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
+import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
+import { syncNativeSelection } from "@knowledge/editor/nativeSelection";
+import { Alert } from "@mantine/core";
+import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
 import { EditorBubbleMenu } from './components/bubble-menu/bubble-menu';
 import TableMenu from './components/table/table-menu';
@@ -44,29 +50,46 @@ export interface PageEditorProps {
   onEditorReady?: (editor: Editor | null) => void;
 }
 
+const bodyAttributes = (label: string) => ({ "aria-label": label, role: "textbox", "aria-multiline": "true", "data-note-editor": "body" });
+
 export default function PageEditor({ pageId, editable, content, onChange, onInvalid, onOpenAssistant, onEditorReady }: PageEditorProps) {
   const { t } = useTranslation();
   const setEditor = useSetAtom(pageEditorAtom);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const [bodyMenu, setBodyMenu] = useState<{ x: number; y: number } | null>(null);
+  const bodyMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!bodyMenu) return;
     const dismiss = () => setBodyMenu(null);
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
+    const onScroll = (event: Event) => { if (!(event.target instanceof Node && bodyMenuRef.current?.contains(event.target))) dismiss(); };
     window.addEventListener("pointerdown", dismiss);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("pointerdown", dismiss);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [bodyMenu]);
+  useLayoutEffect(() => {
+    const menu = bodyMenuRef.current;
+    if (!bodyMenu || !menu) return;
+    const { width, height } = menu.getBoundingClientRect();
+    const x = Math.max(8, Math.min(bodyMenu.x, window.innerWidth - width - 8));
+    const y = Math.max(8, Math.min(bodyMenu.y, window.innerHeight - height - 8));
+    if (x !== bodyMenu.x || y !== bodyMenu.y) setBodyMenu({ x, y });
+  }, [bodyMenu]);
+  const bodyMenuOpen = bodyMenu !== null;
+  useEffect(() => {
+    if (bodyMenuOpen) bodyMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  }, [bodyMenuOpen]);
   const change = useRef(onChange); change.current = onChange;
   const invalidate = useRef(onInvalid); invalidate.current = onInvalid;
   const [initialValid] = useState(() => validateDocument(content, getSchema(editorExtensions())));
   const invalid = useRef(!initialValid);
   const [error, setError] = useState(initialValid ? "" : "This note has unsupported content. Saving is stopped to protect the source.");
+  const [notice, setNotice] = useState(0);
   useEffect(() => { if (!initialValid) invalidate.current(); }, [initialValid]);
   function rejectContent() {
     invalid.current = true;
@@ -78,15 +101,38 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     immediatelyRender: true, shouldRerenderOnTransaction: false,
     enableContentCheck: true,
     onContentError: rejectContent,
+    onCreate({ editor }) {
+      // A note that starts with a diagram or file would otherwise open with that block selected, and the first insert would replace it.
+      const { state } = editor;
+      const text = state.selection instanceof NodeSelection ? Selection.findFrom(state.doc.resolve(0), 1, true) : null;
+      if (text) editor.view.dispatch(state.tr.setSelection(text));
+    },
     onUpdate({ editor }) { if (!invalid.current) change.current(editor.getJSON()); },
     editorProps: {
       scrollThreshold: 80, scrollMargin: 80,
-      attributes: { "aria-label": t("Note body"), role: "textbox", "aria-multiline": "true", "data-note-editor": "body" },
-      transformPastedHTML: normalizePastedHtml,
-      handleDOMEvents: { keydown: (_view, event) => {
-        if ((event.metaKey || event.ctrlKey) && event.code === "KeyS") { event.preventDefault(); return true; }
-        return false;
-      } },
+      attributes: bodyAttributes(t("Note body")),
+      transformPastedHTML: html => normalizePastedHtml(html, setNotice),
+      transformPasted: pasted => {
+        const { slice, removed } = withoutUnboundFiles(pasted);
+        if (removed) setNotice(removed);
+        return slice;
+      },
+      handleDOMEvents: {
+        keydown: (_view, event) => {
+          if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === "KeyS" || event.key.toLowerCase() === "s")) { event.preventDefault(); return true; }
+          return false;
+        },
+        click: (_view, event) => {
+          if (!event.ctrlKey && !event.metaKey) return false;
+          const target = event.target instanceof Element ? event.target : null;
+          const anchor = target?.closest<HTMLAnchorElement>("a[href]");
+          if (!anchor || anchor.hasAttribute("data-note-id")) return false;
+          event.preventDefault();
+          const safe = safeLinkUrl(anchor.getAttribute("href") || "");
+          if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+          return true;
+        },
+      },
     },
   }, [pageId]);
 
@@ -100,8 +146,20 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
   }, [editor, setEditor, onEditorReady]);
   useEffect(() => { editor?.setEditable(editable && !invalid.current, false); }, [editor, editable, error]);
   useEffect(() => {
+    if (!editor) return;
+    const follow = () => { if (!editor.isDestroyed && !editor.view.hasFocus()) syncNativeSelection(editor); };
+    document.addEventListener("selectionchange", follow);
+    return () => document.removeEventListener("selectionchange", follow);
+  }, [editor]);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: bodyAttributes(t("Note body")) } });
+  }, [editor, t]);
+  useEffect(() => {
     if (!editor || editor.isDestroyed || invalid.current || JSON.stringify(content) === JSON.stringify(editor.getJSON())) return;
     if (!validateDocument(content, editor.schema)) { rejectContent(); return; }
+    // Stored JSON omits attribute defaults; reloading the same document would add an empty undo step.
+    if (editor.schema.nodeFromJSON(content).eq(editor.state.doc)) return;
     editor.commands.setContent(content, { emitUpdate: false });
   }, [editor, content]);
 
@@ -138,14 +196,14 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     style={{ position: "relative" }}
     onContextMenu={event => {
       if (!editor || editor.isDestroyed) return;
+      syncNativeSelection(editor);
       event.preventDefault();
       event.stopPropagation();
-      const x = Math.min(event.clientX, Math.max(8, window.innerWidth - 252));
-      const y = Math.min(event.clientY, Math.max(8, window.innerHeight - 410));
-      setBodyMenu({ x, y });
+      setBodyMenu({ x: event.clientX, y: event.clientY });
     }}
   >
     {error && <p role="alert">{t(error)}</p>}
+    {notice > 0 && <Alert color="orange" role="alert" withCloseButton closeButtonLabel={t("Close")} onClose={() => setNotice(0)} className="note-editor-notice">{t("{{count}} pasted images or files were left out because they are not uploaded files. Add them with Insert media.", { count: notice })}</Alert>}
     <div ref={setMenuContainer}>
       <EditorContent editor={editor} />
       {editor && editable && menuContainer && <>
@@ -158,11 +216,24 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     <div onClick={() => { if (editor && !editor.isDestroyed) editor.commands.focus("end"); }} style={{ minHeight: 32 }} />
     {bodyMenu && editor && !editor.isDestroyed && (
       <div
+        ref={bodyMenuRef}
         role="menu"
         aria-label={t("Editor actions")}
         className="note-context-menu"
+        tabIndex={-1}
         style={{ left: bodyMenu.x, top: bodyMenu.y }}
         onPointerDown={event => event.stopPropagation()}
+        onKeyDown={event => {
+          if (event.key === "Escape") { setBodyMenu(null); editor.view.focus(); return; }
+          const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+          const index = items.indexOf(document.activeElement as HTMLElement);
+          const next = event.key === "ArrowDown" ? items[(index + 1) % items.length]
+            : event.key === "ArrowUp" ? items[index <= 0 ? items.length - 1 : index - 1]
+            : event.key === "Home" ? items[0] : event.key === "End" ? items[items.length - 1] : undefined;
+          if (!next) return;
+          event.preventDefault();
+          next.focus();
+        }}
       >
         {onOpenAssistant && (
           <>
@@ -213,10 +284,10 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>
               <IconTable size={15} /><span>{t("Table")}</span>
             </button>
-            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "mermaid" }).run(); }}>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "mermaid" }).command(continueAfterInsertedBlock).run(); }}>
               <IconGitFork size={15} /><span>{t("Mermaid diagram")}</span>
             </button>
-            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "drawio" }).run(); }}>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "drawio" }).command(continueAfterInsertedBlock).run(); }}>
               <IconShape size={15} /><span>{t("Draw.io diagram")}</span>
             </button>
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); window.dispatchEvent(new CustomEvent("note-gui-attach-file", { detail: { editor } })); }}>

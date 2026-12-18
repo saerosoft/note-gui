@@ -64,7 +64,7 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
     } catch (failure) { if (alive.current && epoch === accessGeneration.current) setError((failure as Error).message); }
   }
   async function deleteFile(file: NoteFile) {
-    if (!api.deleteAttachment || deletingId) return;
+    if (!api.deleteAttachment || file.canDelete === false || deletingId) return;
     if (!window.confirm(t('Delete attachment {{name}}?', { name: file.fileName }))) return;
     const epoch = generation;
     setDeletingId(file.id);
@@ -138,7 +138,7 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
           {!host.onOpenAttachment && host.attachmentUrl?.(file.id, 1)
             ? <a href={host.attachmentUrl(file.id, 1)} download={file.fileName}>{file.fileName}</a>
             : <button type="button" onClick={() => void openOrDownload(file)}>{file.fileName}</button>}
-          {canEdit && api.deleteAttachment && (
+          {canEdit && api.deleteAttachment && file.canDelete !== false && (
             <button
               type="button"
               disabled={revoked || deletingId === file.id}

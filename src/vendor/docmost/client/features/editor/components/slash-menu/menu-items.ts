@@ -1,6 +1,7 @@
 import { IconBlockquote, IconBrush, IconChartDots, IconCheckbox, IconCode, IconH1, IconH2, IconH3, IconInfoCircle, IconList, IconListNumbers, IconMenu4, IconPageBreak, IconPaperclip, IconSitemap, IconTable, IconTypography } from "@tabler/icons-react";
 import type { CommandProps, SlashMenuGroupedItemsType } from "./types";
 import { docmostI18n as i18n } from "@knowledge/docmost/i18n";
+import { insertDiagramAndOpen } from "@knowledge/docmost/diagramOpenRequest";
 
 const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
@@ -166,7 +167,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "chart", "머메이드", "다이어그램", "차트"],
       icon: IconChartDots,
       command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).insertContent({ type: "mermaid" }).run(),
+        insertDiagramAndOpen(editor, range, "mermaid"),
     },
     {
       title: "Excalidraw drawing",
@@ -174,7 +175,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["excalidraw", "drawing", "sketch", "whiteboard", "드로잉", "스케치", "화이트보드", "그림"],
       icon: IconBrush,
       command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).insertContent({ type: "excalidraw" }).run(),
+        insertDiagramAndOpen(editor, range, "excalidraw"),
     },
     {
       title: "Draw.io diagram",
@@ -182,7 +183,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["drawio", "draw.io", "diagram", "architecture", "드로우", "아키텍처", "도식"],
       icon: IconSitemap,
       command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).insertContent({ type: "drawio" }).run(),
+        insertDiagramAndOpen(editor, range, "drawio"),
     },
 ] };
 

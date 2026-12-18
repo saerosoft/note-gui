@@ -1,6 +1,78 @@
 import { expect, test } from '@playwright/test';
 import { openToolbar } from './nativeControls';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
+
+function countNonWhitePngPixels(png: Buffer, region: { x: number; y: number; width: number; height: number }): number {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (png.length < 24 || !png.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG buffer');
+  let offset = 8;
+  let imgWidth = 0;
+  let imgHeight = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idatChunks: Buffer[] = [];
+  while (offset + 8 <= png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (type === 'IHDR') {
+      imgWidth = png.readUInt32BE(dataStart);
+      imgHeight = png.readUInt32BE(dataStart + 4);
+      bitDepth = png[dataStart + 8];
+      colorType = png[dataStart + 9];
+    } else if (type === 'IDAT') {
+      idatChunks.push(png.subarray(dataStart, dataEnd));
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset = dataEnd + 4;
+  }
+  if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
+    throw new Error(`Unsupported PNG format: bitDepth=${bitDepth} colorType=${colorType}`);
+  }
+  const bpp = colorType === 6 ? 4 : 3;
+  const stride = imgWidth * bpp;
+  const raw = inflateSync(Buffer.concat(idatChunks));
+  const recon = Buffer.alloc(imgHeight * stride);
+  for (let y = 0; y < imgHeight; y++) {
+    const filter = raw[y * (stride + 1)];
+    const rowStart = y * (stride + 1) + 1;
+    const outStart = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const val = raw[rowStart + x];
+      const left = x >= bpp ? recon[outStart + x - bpp] : 0;
+      const up = y > 0 ? recon[outStart - stride + x] : 0;
+      const upLeft = y > 0 && x >= bpp ? recon[outStart - stride + x - bpp] : 0;
+      let decoded = val;
+      if (filter === 1) decoded = (val + left) & 0xff;
+      else if (filter === 2) decoded = (val + up) & 0xff;
+      else if (filter === 3) decoded = (val + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        const paeth = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        decoded = (val + paeth) & 0xff;
+      }
+      recon[outStart + x] = decoded;
+    }
+  }
+  const x0 = Math.max(0, Math.floor(region.x));
+  const y0 = Math.max(0, Math.floor(region.y));
+  const x1 = Math.min(imgWidth, Math.ceil(region.x + region.width));
+  const y1 = Math.min(imgHeight, Math.ceil(region.y + region.height));
+  let nonWhite = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const idx = y * stride + x * bpp;
+      if (recon[idx] < 245 || recon[idx + 1] < 245 || recon[idx + 2] < 245) nonWhite++;
+    }
+  }
+  return nonWhite;
+}
 
 for (const width of [1600, 390]) test(`keeps native modal portals inside correctly arranged split panes at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
@@ -163,4 +235,139 @@ test('protects a native diagram draft through cancelled navigation, explicit dis
   await page.evaluate(() => window.noteExample.access.revoke());
   await expect(source).toHaveCount(0); await expect(page.getByRole('textbox', { name: '노트 본문', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
+});
+
+test('renders Excalidraw canvas visibly while drawing and after reopening under host CSS resets', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('./');
+  await page.waitForFunction(() => !!window.noteExample);
+  const id = await page.evaluate(async () => {
+    const api = window.noteExample.api;
+    const note = await api.create({ spaceId: 'local', title: 'Excalidraw visible proof', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() });
+    await api.save(note.id, {
+      title: note.title,
+      expectedRevision: 1,
+      idempotencyKey: crypto.randomUUID(),
+      bodyJson: { type: 'doc', content: [{ type: 'excalidraw', attrs: { fileId: null, source: '' } }, { type: 'paragraph' }] },
+    });
+    return note.id;
+  });
+  const injectHostResets = async () => {
+    await page.addStyleTag({
+      content: [
+        '@layer utilities { .static { position: static; } }',
+        '@layer base { body { overflow-wrap: anywhere; } input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { height: 32px; min-height: 32px; padding: 0 10px; border: 1px solid #888; } }',
+      ].join('\n'),
+    });
+  };
+  await page.goto(`?space=local&note=${id}`);
+  await injectHostResets();
+  await page.getByRole('button', { name: '드로잉 편집', exact: true }).click();
+  await page.locator('.excalidraw canvas.interactive').waitFor({ state: 'visible' });
+  await page.locator('.excalidraw label[title*="사각형"], .excalidraw label[title*="Rectangle"]').first().click();
+  await page.mouse.move(450, 350);
+  await page.mouse.down();
+  await page.mouse.move(650, 470, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+
+  const drawnMetrics = await page.evaluate(() => {
+    const wrapper = document.querySelector('.excalidraw .excalidraw__canvas-wrapper') as HTMLElement | null;
+    const stat = document.querySelector('.excalidraw canvas.static') as HTMLCanvasElement | null;
+    const bubble = document.querySelector('.excalidraw .value-bubble') as HTMLElement | null;
+    const range = document.querySelector('.excalidraw .range-input') as HTMLInputElement | null;
+    let nonWhite = 0;
+    if (stat) {
+      const data = stat.getContext('2d')?.getImageData(0, 0, stat.width, stat.height).data ?? [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 0 && (data[i] < 250 || data[i + 1] < 250 || data[i + 2] < 250)) nonWhite++;
+      }
+    }
+    return {
+      wrapperWidth: wrapper?.getBoundingClientRect().width ?? 0,
+      statPos: stat ? getComputedStyle(stat).position : '',
+      statWidth: stat?.getBoundingClientRect().width ?? 0,
+      nonWhite,
+      bubbleHeight: bubble?.getBoundingClientRect().height ?? 0,
+      bubbleWhiteSpace: bubble ? getComputedStyle(bubble).whiteSpace : '',
+      rangeHeight: range?.getBoundingClientRect().height ?? 0,
+    };
+  });
+  expect(drawnMetrics.wrapperWidth).toBeGreaterThan(1000);
+  expect(drawnMetrics.statPos).toBe('absolute');
+  expect(drawnMetrics.statWidth).toBeGreaterThan(1000);
+  expect(drawnMetrics.nonWhite).toBeGreaterThan(200);
+  expect(drawnMetrics.rangeHeight).toBeLessThanOrEqual(6);
+  expect(drawnMetrics.bubbleWhiteSpace).toBe('nowrap');
+  expect(drawnMetrics.bubbleHeight).toBeLessThan(28);
+  const drawingShot = await page.screenshot({ path: '.tmp/excalidraw-drawing.png' });
+  const drawnVisiblePixels = countNonWhitePngPixels(drawingShot, { x: 430, y: 330, width: 240, height: 160 });
+  expect(drawnVisiblePixels).toBeGreaterThan(200);
+
+  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click();
+  await page.locator('.excalidraw').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+
+  await page.reload();
+  await injectHostResets();
+  await page.getByRole('button', { name: '드로잉 편집', exact: true }).click();
+  await page.locator('.excalidraw canvas.interactive').waitFor({ state: 'visible' });
+  await page.waitForTimeout(500);
+  const reopenedMetrics = await page.evaluate(() => {
+    const wrapper = document.querySelector('.excalidraw .excalidraw__canvas-wrapper') as HTMLElement | null;
+    const stat = document.querySelector('.excalidraw canvas.static') as HTMLCanvasElement | null;
+    let nonWhite = 0;
+    if (stat) {
+      const data = stat.getContext('2d')?.getImageData(0, 0, stat.width, stat.height).data ?? [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 0 && (data[i] < 250 || data[i + 1] < 250 || data[i + 2] < 250)) nonWhite++;
+      }
+    }
+    return {
+      wrapperWidth: wrapper?.getBoundingClientRect().width ?? 0,
+      statWidth: stat?.getBoundingClientRect().width ?? 0,
+      nonWhite,
+    };
+  });
+  expect(reopenedMetrics.wrapperWidth).toBeGreaterThan(1000);
+  expect(reopenedMetrics.statWidth).toBeGreaterThan(1000);
+  expect(reopenedMetrics.nonWhite).toBeGreaterThan(200);
+  const reopenedShot = await page.screenshot({ path: '.tmp/excalidraw-reopened.png' });
+  const reopenedVisiblePixels = countNonWhitePngPixels(reopenedShot, { x: 450, y: 260, width: 540, height: 420 });
+  expect(reopenedVisiblePixels).toBeGreaterThan(200);
+});
+
+test('keeps mobile header title wide and Note GUI chrome z-index below host modals', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  await page.waitForFunction(() => !!window.noteExample);
+  const id = await page.evaluate(async () => {
+    const api = window.noteExample.api;
+    const note = await api.create({ spaceId: 'local', title: 'Mobile Header Title Check', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() });
+    window.noteExample.mounted.setAppearance({ chrome: 'embedded', titlePlacement: 'header' });
+    return note.id;
+  });
+  await page.goto(`?space=local&note=${id}`);
+  await page.evaluate(() => window.noteExample.mounted.setAppearance({ chrome: 'embedded', titlePlacement: 'header' }));
+  const titleInput = page.getByRole('textbox', { name: '페이지 제목', exact: true });
+  await expect(titleInput).toBeVisible();
+  const titleBox = await titleInput.boundingBox();
+  expect(titleBox).not.toBeNull();
+  expect(titleBox!.width).toBeGreaterThan(240);
+
+  const zValues = await page.evaluate(() => {
+    const header = document.querySelector('[data-page-header="true"]') as HTMLElement | null;
+    const navbar = document.querySelector('#page-navigation') as HTMLElement | null;
+    const mobileBar = document.querySelector('[data-mobile-touch-toolbar="true"]') as HTMLElement | null;
+    const parseZ = (el: HTMLElement | null) => {
+      if (!el) return 0;
+      const z = Number.parseInt(getComputedStyle(el).zIndex, 10);
+      return Number.isFinite(z) ? z : 0;
+    };
+    return { header: parseZ(header), navbar: parseZ(navbar), mobileBar: parseZ(mobileBar) };
+  });
+  expect(zValues.header).toBeLessThan(100);
+  expect(zValues.navbar).toBeLessThan(100);
+  expect(zValues.mobileBar).toBeLessThan(100);
 });

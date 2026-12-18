@@ -206,3 +206,21 @@ it('deletes an attachment after confirmation and removes it from the list', asyn
     window.removeEventListener('note-attachment-deleted', onDeleted);
   }
 });
+
+it('hides the delete button only when NoteFile.canDelete is explicitly false', async () => {
+  const deleteAttachment = vi.fn().mockResolvedValue(undefined);
+  const files = vi.fn().mockResolvedValue(page([
+    { ...file('admin-only', 1), canDelete: false },
+    { ...file('member-own', 1), canDelete: true },
+    file('default-allowed', 1),
+  ]));
+  const attachment = vi.fn();
+  const api = { files, attachment, deleteAttachment } as unknown as NoteApi;
+  render(<NoteAttachments api={api} noteId="note" revision={1} canEdit={true}/>);
+  const adminArticle = (await screen.findByRole('link', { name: 'admin-only.pdf' })).closest('article')!;
+  const memberArticle = screen.getByRole('link', { name: 'member-own.pdf' }).closest('article')!;
+  const defaultArticle = screen.getByRole('link', { name: 'default-allowed.pdf' }).closest('article')!;
+  expect(adminArticle.querySelector('button[aria-label="첨부 삭제"]')).toBeNull();
+  expect(memberArticle.querySelector('button[aria-label="첨부 삭제"]')).not.toBeNull();
+  expect(defaultArticle.querySelector('button[aria-label="첨부 삭제"]')).not.toBeNull();
+});

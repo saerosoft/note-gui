@@ -24,6 +24,9 @@ export type {
   NoteAppearance,
   NoteApplyDraftMode,
   NoteApplyDraftPatch,
+  NoteApplyDraftResult,
+  NoteApplyRefusal,
+  NoteApplyRefusalCode,
   NoteAttachmentOpenRequest,
   NoteColorScheme,
   NoteCoreGuiOptions,
@@ -167,6 +170,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     getActiveDraft: () => assistantController.getActiveDraft(),
     subscribeActiveDraft: listener => assistantController.subscribeActiveDraft(listener),
     applyDraftPatch: patch => assistantController.applyDraftPatch(patch),
+    applyDraftPatchWithResult: patch => assistantController.applyDraftPatchWithResult(patch),
     captureDiagram: (kind, source, captureOptions) => assistantController.captureDiagram(kind, source, captureOptions),
     unmount: () => {
       if (disposed) return;

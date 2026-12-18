@@ -113,7 +113,7 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
     <BubbleMenu
       {...bubbleMenuProps}
       appendTo={props.appendTo}
-      style={{ zIndex: 199, position: "relative" }}
+      style={{ zIndex: 45, position: "relative" }}
     >
       <div className={classes.bubbleMenu}>
             <ActionIcon.Group>

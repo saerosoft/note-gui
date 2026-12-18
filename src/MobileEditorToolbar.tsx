@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
@@ -31,20 +31,38 @@ import {
 import { pageEditorAtom } from './vendor/docmost/client/features/editor/atoms/editor-atoms';
 import { useToolbarState } from './vendor/docmost/client/features/editor/components/fixed-toolbar/use-toolbar-state';
 import { AttachmentContext } from './editor/attachmentContext';
+import { continueAfterInsertedBlock } from './editor/continueAfterInsertedBlock';
+import { useNoteAccess } from './hostRuntime';
 import classes from './MobileEditorToolbar.module.css';
 
 export interface MobileEditorToolbarProps {
   onOpenAssistant?: () => void;
+  /** Shown directly above the toolbar so it stays in view and moves with it above the on-screen keyboard. */
+  notice?: ReactNode;
 }
 
-export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProps) {
+export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToolbarProps) {
   const { t } = useTranslation();
+  const { onAccessLost } = useNoteAccess();
   const editor = useAtomValue(pageEditorAtom);
   const state = useToolbarState(editor);
   const attachment = useContext(AttachmentContext);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const aliveRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    const stop = onAccessLost(() => {
+      aliveRef.current = false;
+      setSheetOpen(false);
+    });
+    return () => {
+      aliveRef.current = false;
+      stop();
+    };
+  }, [onAccessLost]);
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -86,29 +104,40 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
   }
 
   async function handleFileSelected(file: File) {
-    if (!editor || !attachment) return;
-    const uploaded = await attachment.api.upload(attachment.noteId, file);
-    if (file.type.startsWith('image/')) {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'image',
-          attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
-        })
-        .run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'attachment',
-          attrs: {
-            fileId: uploaded.attachmentId,
-            title: uploaded.name,
-          },
-        })
-        .run();
+    if (!editor || !attachment || editor.isDestroyed || !editor.isEditable || !aliveRef.current) return;
+    attachment.reportUploadError?.('');
+    try {
+      const uploaded = await attachment.api.upload(attachment.noteId, file);
+      if (!aliveRef.current || editor.isDestroyed || !editor.isEditable) return;
+      attachment.notifyFileUploaded?.(uploaded.attachmentId);
+      if (file.type.startsWith('image/')) {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'image',
+            attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
+          })
+          .command(continueAfterInsertedBlock)
+          .run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'attachment',
+            attrs: {
+              fileId: uploaded.attachmentId,
+              title: uploaded.name,
+            },
+          })
+          .command(continueAfterInsertedBlock)
+          .run();
+      }
+    } catch (failure) {
+      if (aliveRef.current) {
+        attachment.reportUploadError?.((failure as Error)?.message || t('Upload failed.'));
+      }
     }
   }
 
@@ -119,12 +148,13 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
 
   return (
     <>
+      <div className={classes.dock} style={keyboardOffset > 0 ? { transform: `translateY(-${keyboardOffset}px)` } : undefined}>
+      {notice}
       <div
         className={classes.bar}
         data-mobile-touch-toolbar="true"
         role="toolbar"
         aria-label={t('Mobile editor toolbar')}
-        style={keyboardOffset > 0 ? { transform: `translateY(-${keyboardOffset}px)` } : undefined}
         onMouseDown={event => event.preventDefault()}
       >
         <button
@@ -273,6 +303,7 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
           }}
         />
       </div>
+      </div>
 
       {sheetOpen && (
         <div
@@ -317,7 +348,7 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleBlockquote().run())}>
                 <IconBlockquote size={18} /> <span>{t('Quote')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'callout', attrs: { type: 'info' }, content: [{ type: 'paragraph' }] }).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleCallout({ type: 'info' }).run())}>
                 <IconInfoCircle size={18} /> <span>{t('Callout')}</span>
               </button>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleCodeBlock().run())}>
@@ -329,13 +360,13 @@ export function MobileEditorToolbar({ onOpenAssistant }: MobileEditorToolbarProp
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().setHorizontalRule().run())}>
                 <IconMinus size={18} /> <span>{t('Divider')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'mermaid' }).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'mermaid' }).command(continueAfterInsertedBlock).run())}>
                 <IconChartDots size={18} /> <span>{t('Mermaid diagram')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'excalidraw' }).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'excalidraw' }).command(continueAfterInsertedBlock).run())}>
                 <IconBrush size={18} /> <span>{t('Excalidraw drawing')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'drawio' }).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'drawio' }).command(continueAfterInsertedBlock).run())}>
                 <IconSitemap size={18} /> <span>{t('Draw.io diagram')}</span>
               </button>
               {attachment && (

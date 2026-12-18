@@ -1,7 +1,7 @@
 import { graphql, request, ApiError } from './transport';
 import { docmostI18n } from './docmost/i18n';
 import type { JSONContent } from '@tiptap/core';
-import type { AttachmentRevision, Comment, CurrentKnowledgePage, KnowledgeBodyOrigin, Note, NoteAccumulation, NoteAccumulationChange, NoteApi, NoteFile, Page, PropertyValue, Provenance, Relation, RelationEvidence, RelationKind, RelationPredicate, RelationReviewState, RelationTargetPage, Revision, Space, TreeNote, Visibility } from './model';
+import type { AttachmentRevision, Comment, CommentPage, CurrentKnowledgePage, KnowledgeBodyOrigin, Note, NoteAccumulation, NoteAccumulationChange, NoteApi, NoteFile, Page, PropertyValue, Provenance, Relation, RelationEvidence, RelationKind, RelationPredicate, RelationReviewState, RelationTargetPage, Revision, Space, TreeNote, Visibility } from './model';
 
 interface WireRelation {
   id: string; fromNoteId: string; toNoteId: string; predicate: RelationPredicate; legacyPredicate: string | null; kind: RelationKind;
@@ -74,8 +74,7 @@ export const api: NoteApi = {
     };
   },
   async create({ spaceId, title, parentId, visibility, idempotencyKey }) {
-    if (parentId) throw new ApiError(docmostI18n.t('Create the new note at the root, then move it.'), 'UNSUPPORTED_PARENT_CREATE');
-    return mapNote((await graphql<{ createKnowledgeNote: WireNote }>(`mutation($input:CreateNoteInput!){createKnowledgeNote(input:$input){${fields}}}`, { input: { spaceId, title, body: '', visibility, idempotencyKey } })).createKnowledgeNote);
+    return mapNote((await graphql<{ createKnowledgeNote: WireNote }>(`mutation($input:CreateNoteInput!){createKnowledgeNote(input:$input){${fields}}}`, { input: { spaceId, title, body: '', visibility, idempotencyKey, ...(parentId ? { parentId } : {}) } })).createKnowledgeNote);
   },
   async accumulations(noteId, cursor) {
     const offset = Number(cursor || 0);
@@ -117,8 +116,8 @@ export const api: NoteApi = {
   async restore(id, revision, expectedRevision) { return mapNote((await graphql<{ restoreNote: WireNote }>(`mutation($id:UUID!,$input:RestoreNoteInput!){restoreNote(id:$id,input:$input){${fields}}}`, { id, input: { sourceRevision: revision, expectedRevision, idempotencyKey: key() } })).restoreNote); },
   async comments(noteId, cursor) {
     const offset = Number(cursor || 0);
-    const values = (await graphql<{ noteComments: { id: string; body: string; createdAt: string; authorName: string | null }[] }>('query($noteId:UUID!,$offset:Int!){noteComments(noteId:$noteId,offset:$offset,limit:20){id body createdAt authorName}}', { noteId, offset })).noteComments;
-    return { items: values.map(value => ({ ...value, authorName: value.authorName ?? docmostI18n.t('Unknown user') })), nextCursor: values.length === 20 ? String(offset + 20) : null } as Page<Comment>;
+    const { noteComments: values, noteCommentCount: total } = await graphql<{ noteComments: { id: string; body: string; createdAt: string; authorName: string | null }[]; noteCommentCount: number }>('query($noteId:UUID!,$offset:Int!){noteComments(noteId:$noteId,offset:$offset,limit:20){id body createdAt authorName} noteCommentCount(noteId:$noteId)}', { noteId, offset });
+    return { items: values.map(value => ({ ...value, authorName: value.authorName ?? docmostI18n.t('Unknown user') })), nextCursor: values.length === 20 ? String(offset + 20) : null, total } as CommentPage;
   },
   async comment(noteId, input) { await graphql('mutation($noteId:UUID!,$input:AddCommentInput!){addNoteComment(noteId:$noteId,input:$input){id}}', { noteId, input }); },
   async properties(noteId) {
@@ -171,12 +170,12 @@ export const api: NoteApi = {
     const note = await api.note(noteId);
     const data = new FormData(); data.set('file', file); data.set('noteId', noteId); data.set('spaceId', note.spaceId); data.set('visibility', note.visibility);
     if (previous) data.set('previousId', previous.attachmentId);
-    const value: { id: string; revision: number; fileName: string } = await (await request('/api/files', { method: 'POST', body: data })).json();
+    const value: { id: string; revision: number; fileName: string } = await (await request('/api/files', { method: 'POST', body: data }, 'extension')).json();
     return { attachmentId: value.id, revision: value.revision, name: value.fileName, mimeType: file.type } as AttachmentRevision;
   },
   async attachment(id) { return (await request(`/api/files/${encodeURIComponent(id)}`)).blob(); },
   async deleteAttachment(id) {
-    const result = await graphql<{ deleteFile: boolean | null }>('mutation($id:UUID!){deleteFile(id:$id)}', { id });
+    const result = await graphql<{ deleteFile: boolean | null }>('mutation($id:UUID!){deleteFile(id:$id)}', { id }, 'extension');
     if (result.deleteFile !== true) throw new ApiError(docmostI18n.t('Could not confirm the attachment deletion.'), 'DELETE_NOT_ACKNOWLEDGED');
   },
 };

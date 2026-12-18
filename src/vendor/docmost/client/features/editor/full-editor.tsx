@@ -1,15 +1,17 @@
 import classes from "./styles/editor.module.css";
-import React, { useEffect, useRef, type ReactNode } from "react";
-import { Container } from "@mantine/core";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Alert, Container } from "@mantine/core";
 import type { JSONContent } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
+import { useTranslation } from "react-i18next";
 import { TitleEditor } from "./title-editor";
 import PageEditor from "./page-editor";
 import { FixedToolbar } from "./components/fixed-toolbar/fixed-toolbar";
 import { MobileEditorToolbar } from "@knowledge/MobileEditorToolbar";
 import { AttachmentContext } from "@knowledge/editor/attachmentContext";
-import { useNoteAccess } from "@knowledge/hostRuntime";
+import { useNoteAccess, useNoteHost } from "@knowledge/hostRuntime";
 import type { NoteCoreApi } from "@knowledge/model";
+import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 
 const MemoizedTitleEditor = React.memo(TitleEditor);
 const MemoizedPageEditor = React.memo(PageEditor);
@@ -33,21 +35,92 @@ export interface FullEditorProps {
 }
 
 export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
-  const { onAccessLost } = useNoteAccess();
+  const { t } = useTranslation();
+  const host = useNoteHost();
+  const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const editorRef = useRef<Editor | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadAliveRef = useRef(true);
+  const [uploadError, setUploadError] = useState("");
+  const [liveFileIds, setLiveFileIds] = useState<ReadonlySet<string> | null>(null);
+  const tracksLiveFiles = Boolean(host.onOpenAttachment);
+
+  const notifyFileUploaded = useCallback((fileId: string) => {
+    setLiveFileIds(current => {
+      if (!current) return current;
+      const next = new Set(current);
+      next.add(fileId);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    setUploadError("");
+  }, [pageId]);
 
   useEffect(() => {
     uploadAliveRef.current = true;
     const stop = onAccessLost(() => {
       uploadAliveRef.current = false;
+      setUploadError("");
+      setLiveFileIds(null);
     });
     return () => {
       uploadAliveRef.current = false;
       stop();
     };
   }, [onAccessLost]);
+
+  useEffect(() => {
+    if (!tracksLiveFiles) {
+      setLiveFileIds(null);
+      return;
+    }
+    let active = true;
+    let sequence = 0;
+    async function loadLiveFiles() {
+      const request = ++sequence;
+      try {
+        const ids = new Set<string>();
+        let cursor: string | null = null;
+        let complete = false;
+        for (let pageIndex = 0; pageIndex < 4; pageIndex++) {
+          const result = await api.files(pageId, cursor);
+          if (!active || request !== sequence || !uploadAliveRef.current) return;
+          for (const item of result.items) ids.add(item.id);
+          if (result.nextCursor == null) {
+            complete = true;
+            break;
+          }
+          cursor = result.nextCursor;
+        }
+        if (active && request === sequence && uploadAliveRef.current) {
+          setLiveFileIds(complete ? ids : null);
+        }
+      } catch {
+        if (active && request === sequence) setLiveFileIds(null);
+      }
+    }
+    void loadLiveFiles();
+    const stopRefresh = onAccessRefresh(loadLiveFiles);
+    const onDeleted = (event: Event) => {
+      const detail = (event as CustomEvent<{ fileId?: string }>).detail;
+      if (!detail?.fileId) return;
+      setLiveFileIds(current => {
+        if (!current || !current.has(detail.fileId!)) return current;
+        const next = new Set(current);
+        next.delete(detail.fileId!);
+        return next;
+      });
+    };
+    window.addEventListener("note-attachment-deleted", onDeleted);
+    return () => {
+      active = false;
+      sequence++;
+      stopRefresh();
+      window.removeEventListener("note-attachment-deleted", onDeleted);
+    };
+  }, [api, pageId, tracksLiveFiles, onAccessRefresh]);
 
   useEffect(() => {
     if (!editable) return;
@@ -63,32 +136,57 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
   async function handleSlashFileChange(file: File) {
     const editor = editorRef.current;
     if (!editor || editor.isDestroyed || !editor.isEditable || !uploadAliveRef.current) return;
-    const uploaded = await api.upload(pageId, file);
-    if (!uploadAliveRef.current || editor.isDestroyed || !editor.isEditable) return;
-    if (file.type.startsWith("image/")) {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: "image",
-          attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
-        })
-        .run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: "attachment",
-          attrs: { fileId: uploaded.attachmentId, title: uploaded.name },
-        })
-        .run();
+    setUploadError("");
+    try {
+      const uploaded = await api.upload(pageId, file);
+      if (!uploadAliveRef.current || editor.isDestroyed || !editor.isEditable) return;
+      notifyFileUploaded(uploaded.attachmentId);
+      if (file.type.startsWith("image/")) {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: "image",
+            attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
+          })
+          .command(continueAfterInsertedBlock)
+          .run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: "attachment",
+            attrs: { fileId: uploaded.attachmentId, title: uploaded.name },
+          })
+          .command(continueAfterInsertedBlock)
+          .run();
+      }
+    } catch (failure) {
+      if (uploadAliveRef.current) {
+        setUploadError((failure as Error)?.message || t("Upload failed."));
+      }
     }
   }
 
+  // The editor area stretches to the toolbar; a click in its empty part below the document continues at the end.
+  function focusEndBelowContent(event: React.MouseEvent<HTMLDivElement>) {
+    const editor = editorRef.current;
+    const content = event.currentTarget.querySelector(".editor-container");
+    if (event.target !== event.currentTarget || !editor || editor.isDestroyed || !content) return;
+    if (event.clientY > content.getBoundingClientRect().bottom) editor.commands.focus("end");
+  }
+
+  const uploadNotice = uploadError ? (
+    <Alert color="red" role="alert" radius={0} py={6} withCloseButton closeButtonLabel={t("Close")} onClose={() => setUploadError("")} classNames={{ root: classes.uploadNotice, message: classes.uploadNoticeMessage }}>
+      {uploadError}
+    </Alert>
+  ) : null;
+  const showFixedToolbar = editable && showToolbar && !showMobileToolbar;
+
   return (
-    <AttachmentContext.Provider value={{ api, noteId: pageId, editable }}>
-      <Container size={1020} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
+    <AttachmentContext.Provider value={{ api, noteId: pageId, editable, liveFileIds, notifyFileUploaded, reportUploadError: setUploadError }}>
+      <Container size={1020} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
         {hideInlineTitle
           ? <h1 className="note-print-title">{title}</h1>
           : <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />}
@@ -118,8 +216,14 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
           />
         )}
       </Container>
-      {editable && showToolbar && !showMobileToolbar && <MemoizedFixedToolbar />}
-      {editable && showMobileToolbar && <MobileEditorToolbar onOpenAssistant={onOpenAssistant} />}
+      {editable && showMobileToolbar
+        ? <MobileEditorToolbar onOpenAssistant={onOpenAssistant} notice={uploadNotice} />
+        : (showFixedToolbar || uploadNotice) && (
+          <div className={classes.bottomDock}>
+            {uploadNotice}
+            {showFixedToolbar && <MemoizedFixedToolbar />}
+          </div>
+        )}
     </AttachmentContext.Provider>
   );
 }

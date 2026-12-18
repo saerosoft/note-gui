@@ -6,6 +6,7 @@ import shellKorean from '../locales/ko-KR/shell.json';
 import relationsKorean from '../locales/ko-KR/relations.json';
 import knowledgeKorean from '../locales/ko-KR/knowledge.json';
 import editorKorean from '../locales/ko-KR/editor.json';
+import englishTerms from '../locales/en-US/terms.json';
 import type { NoteLocale } from '../host';
 
 export const noteLocales: readonly NoteLocale[] = ['ko-KR', 'en-US'];
@@ -17,7 +18,11 @@ void docmostI18n.use(initReactI18next).init({
   lng: defaultNoteLocale, fallbackLng: 'en', initAsync: false,
   keySeparator: false, nsSeparator: false,
   interpolation: { escapeValue: false },
-  resources: { 'ko-KR': { translation: { ...korean, ...coreKorean, ...shellKorean, ...relationsKorean, ...knowledgeKorean, ...editorKorean } } },
+  resources: {
+    'ko-KR': { translation: { ...korean, ...coreKorean, ...shellKorean, ...relationsKorean, ...knowledgeKorean, ...editorKorean } },
+    // English text is the key; these entries only replace source wording that differs from the product's terms.
+    'en-US': { translation: englishTerms },
+  },
 });
 
 export function normalizeNoteLocale(locale: unknown): NoteLocale {

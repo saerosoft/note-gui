@@ -12,6 +12,10 @@ it('uses same session and CSRF double submit without caching body content', asyn
   expect(init.credentials).toBe('same-origin'); expect(init.cache).toBe('no-store');
   expect(init.headers.get('X-XSRF-TOKEN')).toBe('test-token');
 });
+it('maps HTTP 404 responses to ApiError code NOT_FOUND', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: '요청한 정보를 찾을 수 없습니다.' }), { status: 404, headers: { 'Content-Type': 'application/problem+json' } })));
+  await expect(request('/api/files/deleted-file')).rejects.toMatchObject({ code: 'NOT_FOUND', message: '요청한 정보를 찾을 수 없습니다.' });
+});
 it('clears mounted content on forbidden responses and rejects stale reads', async () => {
   const listener = vi.fn(); const stop = onAccessLost(listener);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })));
@@ -117,4 +121,13 @@ it.each([
   const response = await request(path, { method });
   expect(response.status).toBe(200);
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('keeps the network failure code and copy for an expired request deadline and exposes the timeout as its cause', async () => {
+  document.cookie = 'XSRF-TOKEN=test-token';
+  const deadline = new DOMException('signal timed out', 'TimeoutError');
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(deadline));
+  const failure = await graphql('query Spaces { spaces { id } }').catch((error: unknown) => error);
+  expect(failure).toMatchObject({ code: 'NETWORK', message: '서버 응답을 확인하지 못했습니다. 작성 중인 내용은 이 창에 남아 있습니다. 다시 시도해 주세요.' });
+  expect((failure as Error).cause).toBe(deadline);
 });

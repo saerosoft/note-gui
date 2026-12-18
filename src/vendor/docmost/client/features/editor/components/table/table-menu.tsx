@@ -103,7 +103,7 @@ export const TableMenu = React.memo(
         resizeDelay={0}
         getReferencedVirtualElement={getReferencedVirtualElement}
         ref={(element) => {
-          if (element) element.style.zIndex = "99";
+          if (element) element.style.zIndex = "35";
         }}
         options={{
           placement: "bottom",

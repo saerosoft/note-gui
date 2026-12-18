@@ -11,6 +11,11 @@
     );
   }
 
+  /* Other stored colours keep their own light background in dark mode, so their text takes a dark ink. */
+  mark[data-color]:not([data-color="#98d8f2"], [data-color="#7edb6c"], [data-color="#e0d6ed"], [data-color="#ffc6c2"], [data-color="#faf594"], [data-color="#f5c8a9"], [data-color="#f5cfe0"], [data-color="#dfdfd7"], [data-color="#d7c4b7"]) {
+    color: light-dark(currentColor, #1f2328);
+  }
+
   /* Blue */
   mark[data-color="#98d8f2"] {
     background-color: light-dark(

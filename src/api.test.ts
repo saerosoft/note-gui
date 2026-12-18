@@ -66,6 +66,13 @@ it('shows the comment author by display name and never by account ID', async () 
   expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining('authorName'), { noteId: 'note', offset: 0 });
   expect(page.items.map(item => item.authorName)).toEqual(['Local owner', '알 수 없는 사용자']);
 });
+it('reads the comment total with the comment page so the tab shows the real count', async () => {
+  vi.mocked(graphql).mockResolvedValueOnce({ noteComments: Array.from({ length: 20 }, (_, index) => ({ id: `c${index}`, body: 'x', createdAt: '2026-10-23T00:00:00Z', authorName: 'Owner' })), noteCommentCount: 22 });
+  const page = await api.comments('note', '20');
+  expect(vi.mocked(graphql).mock.calls[0][0]).toContain('noteCommentCount(noteId:$noteId)');
+  expect(graphql).toHaveBeenLastCalledWith(expect.any(String), { noteId: 'note', offset: 20 });
+  expect(page).toMatchObject({ total: 22, nextCursor: '40' });
+});
 it('collects the sources, rules, reviews and actions of a note without duplicates', async () => {
   const accumulation = {
     changeSetId: 'set', spaceId: 'space', title: 'Added',
@@ -126,4 +133,27 @@ it('accepts a complete relation-target page even when it fills twenty rows and r
 it.each(['-1', '20.5', 'NaN', '100020'])('rejects invalid relation-target offset %s before an API call', async cursor => {
   await expect(api.findRelationNotes('anchor', '', cursor)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   expect(graphql).not.toHaveBeenCalled();
+});
+it('forwards parentId when creating a child note through createKnowledgeNote', async () => {
+  vi.mocked(graphql).mockResolvedValueOnce({
+    createKnowledgeNote: {
+      id: 'child-1', spaceId: 'space-1', ownerId: 'owner', title: 'Child', revision: 1,
+      richBody: null, authoredBody: '', body: '', bodyOrigin: 'HUMAN', visibility: 'SPACE', parentId: 'parent-1', canEdit: true,
+    },
+  });
+  const created = await api.create({ spaceId: 'space-1', title: 'Child', parentId: 'parent-1', visibility: 'SPACE', idempotencyKey: 'k-1' });
+  expect(created.parentId).toBe('parent-1');
+  expect(graphql).toHaveBeenLastCalledWith(
+    expect.stringContaining('createKnowledgeNote'),
+    { input: { spaceId: 'space-1', title: 'Child', body: '', visibility: 'SPACE', idempotencyKey: 'k-1', parentId: 'parent-1' } },
+  );
+});
+it('uses extension scope for deleteAttachment so action-level FORBIDDEN does not revoke workspace access', async () => {
+  vi.mocked(graphql).mockResolvedValueOnce({ deleteFile: true });
+  await api.deleteAttachment!('file-1');
+  expect(graphql).toHaveBeenLastCalledWith(
+    expect.stringContaining('deleteFile'),
+    { id: 'file-1' },
+    'extension',
+  );
 });

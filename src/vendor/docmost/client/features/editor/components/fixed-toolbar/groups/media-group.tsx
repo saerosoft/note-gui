@@ -7,14 +7,13 @@ import { useDocmostUpload } from "@knowledge/docmost/useDocmostUpload";
 
 export const MediaGroup: FC = () => {
   const input = useRef<HTMLInputElement>(null);
-  const { upload, busy, error } = useDocmostUpload();
+  const { upload, busy } = useDocmostUpload();
   function pickFile(accept: string) { if (input.current) { input.current.accept = accept; input.current.click(); } }
   const { t } = useTranslation();
 
   return (
     <>
     <input ref={input} type="file" hidden multiple disabled={busy} onChange={event => { void upload(Array.from(event.currentTarget.files || [])); event.currentTarget.value = ""; }} />
-    {error && <span role="alert">{error}</span>}
     <Menu shadow="md" position="top-start" withArrow={false} floatingStrategy="fixed">
       <Menu.Target>
         <Tooltip label={t("Insert media")} withArrow>

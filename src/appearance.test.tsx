@@ -254,7 +254,7 @@ it('removes app header and Ctrl+K hijack in embedded chrome while keeping sideba
   expect(screen.getByLabelText('오른쪽 편집 창')).toBeTruthy();
 
   // Ask link and space-scoped note search remain reachable in the sidebar.
-  const nav = screen.getByRole('navigation', { name: '공간 탐색' });
+  const nav = screen.getByRole('navigation', { name: '워크스페이스 탐색' });
   const askLink = within(nav).getByRole('link', { name: 'AI 대화' });
   expect(askLink.getAttribute('href')).toBe('/spaces/space/ask');
   fireEvent.click(within(nav).getByRole('button', { name: '검색' }));

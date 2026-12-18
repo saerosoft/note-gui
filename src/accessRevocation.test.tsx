@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { Space } from './model';
@@ -27,12 +27,14 @@ function server() {
   const state: {
     spaces: Space[];
     spacesFailure: boolean;
+    spacesTimeout: boolean;
     canEdit: boolean;
     pendingSpaces?: Promise<Space[]>;
     pendingTree?: Promise<(typeof folder | typeof child)[]>;
   } = {
     spaces: [{ id: 'space', name: 'Space', accessEpoch: 1, myRole: 'OWNER' }],
     spacesFailure: false,
+    spacesTimeout: false,
     canEdit: true,
   };
   const reads = { spaces: 0, tree: 0, note: 0 };
@@ -42,6 +44,7 @@ function server() {
     if (query.includes('spaces')) {
       reads.spaces++;
       if (state.spacesFailure) throw new TypeError('Access revalidation failed');
+      if (state.spacesTimeout) throw new DOMException('signal timed out', 'TimeoutError');
       const spaces = await (state.pendingSpaces ?? state.spaces);
       return reply({ spaces: spaces.map(value => query.includes('accessEpoch') ? value : { id: value.id, name: value.name }) });
     }
@@ -183,6 +186,25 @@ it('hides stale tree data within sixty seconds when a thirty-second check stalls
   await settle();
   expect(screen.queryByRole('navigation', { name: '노트 트리' })).toBeNull();
   fireEvent(window, new Event('focus'));
+  await settle();
+  expect(screen.getByRole('treeitem', { name: 'Cached folder' })).toBeTruthy();
+});
+
+it.each(['request deadline', 'stalled check'])('shows the access-check timeout copy with the same retry control after a %s', async cause => {
+  const value = server();
+  await cacheBothPages();
+  const pending = deferred<typeof value.state.spaces>();
+  if (cause === 'request deadline') value.state.spacesTimeout = true;
+  else value.state.pendingSpaces = pending.promise;
+
+  fireEvent(window, new Event('focus'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_100); });
+
+  const alert = screen.getAllByRole('alert').find(element => element.textContent?.includes('접근 권한 확인 시간이 초과되었습니다.'));
+  expect(alert).toBeTruthy();
+  expect(alert!.textContent).not.toContain('서버 응답을 확인하지 못했습니다');
+  value.state.spacesTimeout = false; value.state.pendingSpaces = undefined; pending.resolve(value.state.spaces);
+  fireEvent.click(within(alert!).getByRole('button', { name: '접근 권한 다시 확인' }));
   await settle();
   expect(screen.getByRole('treeitem', { name: 'Cached folder' })).toBeTruthy();
 });

@@ -28,7 +28,7 @@ test('keeps the Docmost document canvas inside measured desktop and narrow viewp
       if (width === 375) {
         const toggle = page.getByRole('button', { name: '페이지 탐색', exact: true }).filter({ visible: true });
         await toggle.click();
-        await expect(page.getByRole('navigation', { name: '공간 탐색', exact: true })).toBeVisible();
+        await expect(page.getByRole('navigation', { name: '워크스페이스 탐색', exact: true })).toBeVisible();
         await page.getByRole('button', { name: '페이지 탐색 닫기', exact: true }).click();
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       }

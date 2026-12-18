@@ -130,7 +130,7 @@ export function createLocalNoteApi(options: LocalNoteStoreOptions): NoteCoreApi 
       if (!source) throw new ApiError('Revision not found.', 'NOT_FOUND');
       value.note.title = source.title; value.note.bodyJson = structuredClone(source.bodyJson); advance(value); return value.note;
     }); },
-    comments(id, cursor) { return transaction(false, store => page(record(store, id).comments, cursor)); },
+    comments(id, cursor) { return transaction(false, store => { const comments = record(store, id).comments; return { ...page(comments, cursor), total: comments.length }; }); },
     comment(id, input) { return transaction(true, store => replay(store, `comment:${id}`, input.idempotencyKey, input, () => {
       if (!input.body.trim()) invalid('A comment must contain text.');
       record(store, id).comments.push({ id: crypto.randomUUID(), body: input.body, createdAt: new Date().toISOString(), authorName: 'Local user' });

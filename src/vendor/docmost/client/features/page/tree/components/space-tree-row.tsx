@@ -24,7 +24,9 @@ export function SpaceTreeRow({ node, isOpen, hasChildren, toggleOpen, rowRef, ta
       className={classes.node} data-dirty={dirty || undefined} tabIndex={tabIndex} {...treeItemProps} onClick={() => onOpen(node.id)}
       onKeyDown={event => { if (event.key === "Enter") onOpen(node.id); }}>
       <PageArrow isOpen={isOpen} hasChildren={hasChildren} onToggle={toggleOpen} label={t("Show child tree of {{title}}", { title: node.title })}/>
-      <IconFileDescription size={16} stroke={1.7} className={classes.icon}/>
+      {node.icon
+        ? <span aria-hidden className={`${classes.icon} ${classes.emojiIcon}`} style={node.iconColor ? { color: node.iconColor, background: `color-mix(in srgb, ${node.iconColor} 15%, transparent)` } : undefined}>{node.icon}</span>
+        : <IconFileDescription size={16} stroke={1.7} className={classes.icon} style={node.iconColor ? { color: node.iconColor } : undefined}/>}
       <span className={classes.text} title={node.title || undefined}>{node.title}</span>
       {dirty && <span className="note-gui-tree-dirty-dot" title={t("Unsaved edits")} aria-label={t("Unsaved edits")}/>}
       {loading && <Loader size={12} aria-label={t("Reading child notes of {{title}}", { title: node.title })}/>}

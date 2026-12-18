@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
 import type {
   NoteActiveDraftSnapshot,
   NoteApplyDraftPatch,
+  NoteApplyDraftResult,
   NoteColorScheme,
   NoteDiagramCaptureResult,
   NoteDiagramKind,
@@ -14,8 +15,11 @@ import { useNoteAccess } from './hostRuntime';
 export interface PaneAssistantBinding {
   paneId: string;
   getSnapshot: () => NoteActiveDraftSnapshot | null;
-  applyPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  applyPatch: (patch: NoteApplyDraftPatch) => Promise<PaneApplyResult>;
 }
+
+/** An apply result plus the upload error that the boolean API rethrows. */
+export type PaneApplyResult = NoteApplyDraftResult & { failure?: unknown };
 
 export interface AssistantController {
   bridge?: NoteHostAssistantBridge;
@@ -25,6 +29,7 @@ export interface AssistantController {
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   subscribeActiveDraft: (listener: (snapshot: NoteActiveDraftSnapshot | null) => void) => () => void;
   applyDraftPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  applyDraftPatchWithResult: (patch: NoteApplyDraftPatch) => Promise<NoteApplyDraftResult>;
   captureDiagram: (kind: NoteDiagramKind, source: string, options?: { theme?: NoteColorScheme }) => Promise<NoteDiagramCaptureResult>;
   dispose: () => void;
 }
@@ -54,6 +59,12 @@ export function createAssistantController(
     for (const listener of [...listeners]) {
       try { listener(snapshot); } catch { /* Isolate host subscriber errors. */ }
     }
+  };
+
+  const applyActive = async (patch: NoteApplyDraftPatch): Promise<PaneApplyResult> => {
+    const binding = disposed ? undefined : panes.get(activePane) ?? [...panes.values()].find(item => item.getSnapshot() !== null);
+    if (!binding) return { applied: false, uploadedFileIds: [], refusal: { code: 'NOT_EDITABLE', message: 'No editable note is open.' } };
+    return binding.applyPatch(patch);
   };
 
   return {
@@ -86,10 +97,10 @@ export function createAssistantController(
       return () => { listeners.delete(listener); };
     },
     async applyDraftPatch(patch) {
-      if (disposed) return false;
-      const binding = panes.get(activePane) ?? [...panes.values()].find(item => item.getSnapshot() !== null);
-      if (!binding) return false;
-      return binding.applyPatch(patch);
+      return throwUploadFailure(await applyActive(patch));
+    },
+    async applyDraftPatchWithResult(patch) {
+      return publicApplyResult(await applyActive(patch));
     },
     captureDiagram(kind, source, options) {
       if (disposed) {
@@ -114,6 +125,16 @@ export function createAssistantController(
       listeners.clear();
     },
   };
+}
+
+/** The boolean apply API keeps throwing an upload failure, as it always did. */
+export function throwUploadFailure(result: PaneApplyResult): boolean {
+  if (result.refusal?.code === 'UPLOAD_FAILED') throw result.failure;
+  return result.applied;
+}
+
+export function publicApplyResult({ applied, uploadedFileIds, refusal }: PaneApplyResult): NoteApplyDraftResult {
+  return refusal ? { applied, uploadedFileIds, refusal } : { applied, uploadedFileIds };
 }
 
 export const NoteAssistantContext = createContext<AssistantController | null>(null);

@@ -8,6 +8,7 @@ import { listCachedDraftNoteIds, subscribeCachedDrafts } from './draftCache';
 import type { CreateNote, NoteCoreApi, NoteSummary, Page, Space, TreeNote, Visibility } from './model';
 import { NotePicker } from './NotePicker';
 import { TreeCache } from './treeCache';
+import { NOTE_TITLE_MAX_LENGTH, TITLE_LIMIT_MESSAGE, rejectsTitleEdit } from './titleLimit';
 import { DocTree } from './vendor/docmost/client/features/page/tree/components/doc-tree';
 import { SpaceTreeRow } from './vendor/docmost/client/features/page/tree/components/space-tree-row';
 import type { TreeNode } from './vendor/docmost/client/features/page/tree/model/tree-model.types';
@@ -40,8 +41,10 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
   const [moved, setMoved] = useState<{ id: string; spaceId: string } | null>(null);
   const [spaces, setSpaces] = useState<Space[]>([]);
   const writableSpaces = spaces.filter(value => policyApi ? policies?.get(value.id)?.capabilities.write : value.myRole === 'OWNER' || value.myRole === 'EDITOR');
+  const hasMultipleWritableSpaces = writableSpaces.length > 1;
   const canWrite = writableSpaces.some(value => value.id === spaceId);
   const [title, setTitle] = useState('');
+  const [titleLimitHit, setTitleLimitHit] = useState(false);
   const [visibility, setVisibility] = useState<Visibility>('SPACE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -203,7 +206,7 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
     finally { if (start === epoch.current) setBusy(false); }
   }
   async function create() {
-    if (!canWrite || busy || locating || !title.trim() || parentId !== null) return;
+    if (!canWrite || busy || locating || !title.trim()) return;
     const createVisibility = policy?.mode === 'SHARED' ? 'SPACE' : visibility;
     const previous = pendingCreate.current;
     const input = previous && previous.spaceId === spaceId && previous.title === title.trim() && previous.parentId === parentId && previous.visibility === createVisibility
@@ -268,14 +271,16 @@ export function NoteTree({ api, spaceId, activeNoteId, onOpen }: Props) {
     />
     {!page.items.length && !busy && !locating && !locationError && <p className={treeStyles.statusText}>{t('No notes in this path.')}</p>}
     {(previous.length > 0 || page.nextCursor !== null) && <Group justify="space-between" className={treeStyles.pagerRow}><Button size="compact-xs" variant="subtle" color="gray" disabled={!previous.length || busy || locating} onClick={() => { setCursor(previous.at(-1) ?? null); setPrevious(values => values.slice(0, -1)); }}>{t('Previous')}</Button><Button size="compact-xs" variant="subtle" color="gray" disabled={page.nextCursor === null || busy || locating} onClick={() => { setPrevious(values => [...values.slice(-30), cursor]); setCursor(page.nextCursor); }}>{t('Next')}</Button></Group>}
-    {canWrite && <>{createOpen && <form className={treeStyles.createForm} aria-label={t('New page')} onSubmit={event => { event.preventDefault(); void create(); }}>{policy?.mode === 'SHARED' ? <Text size="sm">{t('Shared with organization members')}</Text> : <Select comboboxProps={{ withinPortal: false }} label={t('Sharing scope')} value={visibility} disabled={busy || locating} data={[{value:"SPACE",label:t('Space members')},{value:"PRIVATE",label:t('Only visible to me')}]} onChange={value => setVisibility(value === "PRIVATE" ? "PRIVATE" : "SPACE")}/>}<TextInput label={t('New note title')} value={title} disabled={busy || locating} required maxLength={300} onChange={event => setTitle(event.currentTarget.value)}/>{parentId && <p>{t('Create new notes at the root, then move them.')}</p>}<Button type="submit" size="xs" disabled={busy || locating || !title.trim() || parentId !== null}>{t('Create in current path')}</Button></form>}
+    {canWrite && <>{createOpen && <form className={treeStyles.createForm} aria-label={t('New page')} onSubmit={event => { event.preventDefault(); void create(); }}>{policy?.mode === 'SHARED' ? <Text size="sm">{t('Shared with organization members')}</Text> : <Select comboboxProps={{ withinPortal: false }} label={t('Sharing scope')} value={visibility} disabled={busy || locating} data={[{value:"SPACE",label:t('Space members')},{value:"PRIVATE",label:t('Only visible to me')}]} onChange={value => setVisibility(value === "PRIVATE" ? "PRIVATE" : "SPACE")}/>}<TextInput label={t('New note title')} value={title} disabled={busy || locating} required error={titleLimitHit && <span role="alert">{t(TITLE_LIMIT_MESSAGE, { max: NOTE_TITLE_MAX_LENGTH })}</span>} onBlur={() => setTitleLimitHit(false)} onChange={event => { const next = event.currentTarget.value; const refused = rejectsTitleEdit(title.length, next.length); setTitleLimitHit(refused); if (!refused) setTitle(next); }}/><Button type="submit" size="xs" disabled={busy || locating || !title.trim()}>{t('Create in current path')}</Button></form>}
     <details className={treeStyles.bulkMove}><summary>{t('Move selected notes · {{selected}}', { selected: selected.length })}</summary><form onSubmit={event => { event.preventDefault(); if (destination && selected.includes(destination.id)) { setError(t('Selected notes cannot be moved under themselves.')); return; } void perform(() => move(selected, destination?.id ?? null, moveSpace)); }}>
-      <Select comboboxProps={{ withinPortal: false }} label={t('Destination space')} data={writableSpaces.map(value => ({ value: value.id, label: value.name }))} value={moveSpace} disabled={busy} onChange={value => { if (value) { setMoveSpace(value); setDestination(null); } }}/>
+      {hasMultipleWritableSpaces && <Select comboboxProps={{ withinPortal: false }} label={t('Destination space')} data={writableSpaces.map(value => ({ value: value.id, label: value.name }))} value={moveSpace} disabled={busy} onChange={value => { if (value) { setMoveSpace(value); setDestination(null); } }}/>}
       <NotePicker api={api} spaceId={moveSpace} label={t('Destination parent note (root if none is selected)')} selected={destination} onSelect={setDestination} exclude={selected} disabled={busy}/>
       <p>{t('Drop notes on another note to move them under it, or on the root or parent button to move them there. Dragging a selected note moves all selected notes.')}</p>
-      <p>{t('Selected notes move together with all their child notes. You can choose another space in the same organization; visibility and private owners are kept. The whole move is rejected if attachment history or links outside the tree exist.')}</p><Button type="submit" size="xs" disabled={!selected.length || busy}>{t('Move selected')}</Button>
+      <p>{hasMultipleWritableSpaces
+        ? t('Selected notes move together with all their child notes. You can choose another space in the same organization; visibility and private owners are kept. The whole move is rejected if attachment history or links outside the tree exist.')
+        : t('Selected notes move together with all their child notes within this space. Visibility and private owners are kept.')}</p><Button type="submit" size="xs" disabled={!selected.length || busy}>{t('Move selected')}</Button>
     </form></details></>}
-    {moved && <p role="status" className={treeStyles.statusText}>{t('Notes moved.')} <a href={`${window.location.pathname}?${new URLSearchParams({ space: moved.spaceId, note: moved.id })}`} target="_blank" rel="noreferrer">{t('Open in the destination space')}</a></p>}
+    {moved && <p role="status" className={treeStyles.statusText}>{t('Notes moved.')}{moved.spaceId !== spaceId && <> <a href={`${window.location.pathname}?${new URLSearchParams({ space: moved.spaceId, note: moved.id })}`} target="_blank" rel="noreferrer">{t('Open in the destination space')}</a></>}</p>}
   </nav>;
 }
 

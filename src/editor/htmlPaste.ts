@@ -147,7 +147,7 @@ export function isSafeExternalHref(raw: string | null | undefined): string | nul
   try {
     const parsed = new URL(trimmed);
     const protocol = parsed.protocol.toLowerCase();
-    if (protocol !== 'https:' && protocol !== 'http:' && protocol !== 'mailto:') return null;
+    if (protocol !== 'https:' && protocol !== 'http:' && protocol !== 'mailto:' && protocol !== 'tel:') return null;
     if (parsed.username || parsed.password) return null;
     if ((protocol === 'https:' || protocol === 'http:') && !parsed.hostname) return null;
     return trimmed;
@@ -232,7 +232,7 @@ function isNormalWeight(weight: string | undefined): boolean {
   return Number.isFinite(num) && num < 500;
 }
 
-export function normalizePastedHtml(html: string): string {
+export function normalizePastedHtml(html: string, onDroppedImages?: (count: number) => void): string {
   if (!html || typeof DOMParser === 'undefined') return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const { body } = doc;
@@ -282,12 +282,15 @@ export function normalizePastedHtml(html: string): string {
       link.setAttribute('href', safeHref);
     }
   }
+  let droppedImages = 0;
   for (const img of Array.from(body.querySelectorAll('img'))) {
     const fileId = img.getAttribute('fileid') ?? img.getAttribute('data-file-id') ?? '';
     if (!UUID_RE.test(fileId.trim())) {
       img.remove();
+      droppedImages++;
     }
   }
+  if (droppedImages) onDroppedImages?.(droppedImages);
 
   // 5. Propagate row background shading down to table cells and normalize cell alignment/background.
   for (const tr of Array.from(body.querySelectorAll('tr'))) {

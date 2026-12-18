@@ -7,7 +7,13 @@ export interface Note {
   presentation?: NotePresentation;
   visibility: Visibility; canEdit: boolean; parentId: string | null;
 }
-export interface TreeNote { id: string; title: string; parentId: string | null; hasChildren: boolean; revision: number }
+export interface TreeNote {
+  id: string; title: string; parentId: string | null; hasChildren: boolean; revision: number;
+  /** Optional host-owned note icon (for example an emoji) shown instead of the default page icon. */
+  icon?: string;
+  /** Optional CSS colour for the row icon. */
+  iconColor?: string;
+}
 export interface Page<T> { items: T[]; nextCursor: string | null }
 export interface Space { id: string; name: string; accessEpoch: number; myRole: 'OWNER' | 'EDITOR' | 'VIEWER' }
 export interface NoteSummary { id: string; title: string }
@@ -15,6 +21,7 @@ export interface RelationTargetPage extends Page<NoteSummary> { noteId: string; 
 export interface NotePresentation { bodyOrigin?: KnowledgeBodyOrigin }
 export interface Revision { id: string; revision: number; title: string; createdAt: string; bodyJson: JSONContent; editorName?: string | null; bodyOrigin?: KnowledgeBodyOrigin; presentation?: NotePresentation }
 export interface Comment { id: string; body: string; createdAt: string; authorName: string }
+export interface CommentPage extends Page<Comment> { total?: number }
 export type PropertyValue = { id?: string; key: string; valueType: 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE'; value: string };
 export type RelationPredicate = 'DERIVED_FROM' | 'SUPPORTS' | 'SUPERSEDES' | 'RELATED_TO';
 export type RelationKind = 'RECORDED' | 'INFERRED' | 'UNCERTAIN';
@@ -36,7 +43,7 @@ export interface Provenance {
   reviews: { id: string; spaceId: string; title: string; kind: 'proposal' | 'changeSet'; status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | null }[];
   actions: { id: string; spaceId: string; title: string }[];
 }
-export interface NoteFile { id: string; fileName: string; mediaType: string; byteSize: number; checksum: string; revision: number; previousId: string | null; createdAt: string }
+export interface NoteFile { id: string; fileName: string; mediaType: string; byteSize: number; checksum: string; revision: number; previousId: string | null; createdAt: string; canDelete?: boolean }
 export interface AttachmentRevision { attachmentId: string; revision: number; name: string; mimeType: string }
 export interface NoteAccumulation {
   id: string; spaceId: string; changeSetId: string; kind: string; title: string; preview: string;
@@ -75,7 +82,7 @@ export interface NoteCoreApi {
   move(ids: string[], parentId: string | null, spaceId: string): Promise<void>;
   history(id: string, cursor: string | null): Promise<Page<Revision>>;
   restore(id: string, revision: number, expectedRevision: number): Promise<Note>;
-  comments(id: string, cursor: string | null): Promise<Page<Comment>>;
+  comments(id: string, cursor: string | null): Promise<CommentPage>;
   comment(id: string, input: AddComment): Promise<void>;
   properties(id: string): Promise<PropertyValue[]>;
   setProperties(id: string, values: PropertyValue[], expectedRevision: number): Promise<void>;

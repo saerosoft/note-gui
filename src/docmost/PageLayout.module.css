@@ -16,7 +16,7 @@
   min-height: 0;
   border-left: 1px solid var(--mantine-color-default-border);
   background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
-  z-index: 100;
+  z-index: 25;
 }
 .aside[hidden] { display: none; }
 

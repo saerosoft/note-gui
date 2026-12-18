@@ -18,7 +18,7 @@
   .header button, .header a { min-height: 44px; min-width: 44px; }
   .header a { display: inline-flex; align-items: center; justify-content: center; }
   .header svg { display: block; width: 20px; height: 20px; }
-  .mobileBackdrop { display: block; position: fixed; inset: 45px 0 0 min(320px, calc(100vw - 48px)); z-index: 119; border: 0; padding: 0; background: rgba(0, 0, 0, 0.4); cursor: pointer; }
+  .mobileBackdrop { display: block; position: fixed; inset: 45px 0 0 min(320px, calc(100vw - 48px)); z-index: 29; border: 0; padding: 0; background: rgba(0, 0, 0, 0.4); cursor: pointer; }
   .embeddedBackdrop { position: absolute; inset: 0 0 0 min(320px, calc(100% - 48px)); }
   .resizeHandle { display: none; }
 }

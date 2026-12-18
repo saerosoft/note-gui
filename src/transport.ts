@@ -1,14 +1,19 @@
 import { ApiError, legacyAccess } from './access';
 import { docmostI18n } from './docmost/i18n';
+import { clearSpaceCachedDrafts } from './draftCache';
 export { ApiError } from './access';
 
 const REQUEST_DEADLINE = 30_000;
 const networkMessage = () => docmostI18n.t('Could not confirm the server response. Your unsaved work remains in this window. Please try again.');
+// The cause keeps a deadline expiry (`TimeoutError`) distinguishable from other network failures.
+const networkFailure = (message: string, cause: unknown) => Object.assign(new ApiError(message, 'NETWORK'), { cause });
 
 export const onAccessLost = legacyAccess.onAccessLost;
 export const clearAccess = legacyAccess.revoke;
 export const onAccessRefresh = legacyAccess.onAccessRefresh;
 export const refreshAccess = legacyAccess.refresh;
+// Sign-out or an expired session ends the identity, so every space's cached drafts go with it.
+function revokeIdentity() { clearSpaceCachedDrafts(); clearAccess(); }
 
 let issuing: Promise<string> | undefined;
 function token() {
@@ -16,11 +21,11 @@ function token() {
   if (cookie) return Promise.resolve(decodeURIComponent(cookie.slice(11)));
   issuing ??= fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(REQUEST_DEADLINE) })
     .then(async response => {
-      if (response.status === 401 || response.status === 403) clearAccess();
+      if (response.status === 401) revokeIdentity(); else if (response.status === 403) clearAccess();
       if (!response.ok) throw new ApiError(docmostI18n.t('Could not prepare the secure request. Please try again.'), 'CSRF');
       const data: { token: string } = await response.json();
       return data.token;
-    }).catch(error => { if (error instanceof ApiError) throw error; throw new ApiError(docmostI18n.t('Could not connect to the server. Please try again.'), 'NETWORK'); }).finally(() => { issuing = undefined; });
+    }).catch(error => { if (error instanceof ApiError) throw error; throw networkFailure(docmostI18n.t('Could not connect to the server. Please try again.'), error); }).finally(() => { issuing = undefined; });
   return issuing;
 }
 
@@ -41,15 +46,16 @@ export async function request(path: string, init: RequestInit = {}, scope: 'core
   if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');
   let response: Response;
   try { response = await fetch(path, { ...init, headers, signal, credentials: 'same-origin', cache: 'no-store' }); }
-  catch { throw new ApiError(networkMessage(), 'NETWORK'); }
+  catch (error) { throw networkFailure(networkMessage(), error); }
   if (response.status === 401 || response.status === 403) {
-    if (response.status === 401 || scope === 'core') clearAccess();
+    if (response.status === 401) revokeIdentity(); else if (scope === 'core') clearAccess();
     throw new ApiError(scope === 'extension' && response.status === 403 ? docmostI18n.t('Check your access to this feature.') : docmostI18n.t('Check your sign-in or access permissions. Open material has been cleared.'), 'ACCESS_DENIED');
   }
   if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { detail?: string } | null;
-    throw new ApiError(problem?.detail || (response.status === 409 ? docmostI18n.t('Another change was saved first. Your content is kept; check the latest version.') : docmostI18n.t('The request could not be processed.')), response.status === 409 ? 'CONFLICT' : 'REQUEST_FAILED');
+    const code = response.status === 404 ? 'NOT_FOUND' : response.status === 409 ? 'CONFLICT' : 'REQUEST_FAILED';
+    throw new ApiError(problem?.detail || (response.status === 409 ? docmostI18n.t('Another change was saved first. Your content is kept; check the latest version.') : docmostI18n.t('The request could not be processed.')), code);
   }
   return response;
 }
@@ -62,13 +68,14 @@ export async function graphql<T>(query: string, variables: object = {}, scope: '
     if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');
     // A malformed JSON response remains a parse failure; an interrupted stream leaves a mutation's outcome uncertain.
     if (error instanceof ApiError || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'SyntaxError')) throw error;
-    throw new ApiError(networkMessage(), 'NETWORK');
+    throw networkFailure(networkMessage(), error);
   }
   if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');
   if (body.errors?.length) {
     const failure = body.errors[0];
     const code = failure.extensions?.code || failure.extensions?.classification || 'GRAPHQL';
-    if (['UNAUTHORIZED', 'UNAUTHENTICATED'].includes(code) || (scope === 'core' && ['FORBIDDEN', 'ACCESS_DENIED'].includes(code))) clearAccess();
+    if (['UNAUTHORIZED', 'UNAUTHENTICATED'].includes(code)) revokeIdentity();
+    else if (scope === 'core' && ['FORBIDDEN', 'ACCESS_DENIED'].includes(code)) clearAccess();
     throw new ApiError(failure.message, code, failure.extensions?.field);
   }
   if (!body.data) throw new ApiError(docmostI18n.t('The server response was empty.'), 'EMPTY_RESPONSE');

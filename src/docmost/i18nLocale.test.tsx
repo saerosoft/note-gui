@@ -321,4 +321,17 @@ it('renders Korean labels for mounted FullEditor toolbar, code block placeholder
 
   expect(screen.getByText('첨부파일')).toBeTruthy();
   expect(screen.queryByText('attachment')).toBeNull();
+  expect(screen.getByRole('button', { name: '복사' })).toBeTruthy();
+
+  try {
+    await act(async () => { await docmostI18n.changeLanguage('en-US'); });
+    expect(document.querySelector('.ProseMirror [data-type="pageBreak"]')?.getAttribute('data-label')).toBe('Page break');
+    expect(screen.getByRole('textbox', { name: 'Note body' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
+    expect(document.querySelector('.ProseMirror [data-type="pageBreak"]')?.getAttribute('data-label')).toBe('페이지 나누기');
+    expect(screen.getByRole('textbox', { name: '노트 본문' })).toBeTruthy();
+  } finally {
+    await docmostI18n.changeLanguage('ko-KR');
+  }
 });

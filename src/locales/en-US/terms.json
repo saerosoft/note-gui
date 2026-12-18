@@ -1,0 +1,17 @@
+{
+  "Space members": "Workspace members",
+  "Check the destination parent note. Choose another parent note or the root that meets the space, path, visibility, and private note owner conditions.": "Check the destination parent note. Choose another parent note or the root that meets the workspace, path, visibility, and private note owner conditions.",
+  "Destination space": "Destination workspace",
+  "Selected notes move together with all their child notes. You can choose another space in the same organization; visibility and private owners are kept. The whole move is rejected if attachment history or links outside the tree exist.": "Selected notes move together with all their child notes. You can choose another workspace in the same organization; visibility and private owners are kept. The whole move is rejected if attachment history or links outside the tree exist.",
+  "Selected notes move together with all their child notes within this space. Visibility and private owners are kept.": "Selected notes move together with all their child notes within this workspace. Visibility and private owners are kept.",
+  "Open in the destination space": "Open in the destination workspace",
+  "Check your sign-in or space access. Sign in with the same account on the main screen and refresh to reopen the requested space and note.": "Check your sign-in or workspace access. Sign in with the same account on the main screen and refresh to reopen the requested workspace and note.",
+  "Switch spaces and discard unsaved changes?": "Switch workspaces and discard unsaved changes?",
+  "Check your current read access to the space.": "Check your current read access to the workspace.",
+  "Space sidebar": "Workspace sidebar",
+  "Space configuration": "Workspace configuration",
+  "Select space": "Select workspace",
+  "Current space": "Current workspace",
+  "No accessible spaces.": "No accessible workspaces.",
+  "Only notes in the same space and visibility can be linked. Private notes must also share an owner.": "Only notes in the same workspace and visibility can be linked. Private notes must also share an owner."
+}

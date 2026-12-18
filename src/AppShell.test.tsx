@@ -125,8 +125,8 @@ it('requires confirmation before a native space selection discards pane drafts',
   show();
   fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep the first workspace draft' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '공간 선택' }));
-  fireEvent.click(await screen.findByRole('combobox', { name: '공간' }));
+  fireEvent.click(screen.getByRole('button', { name: '워크스페이스 선택' }));
+  fireEvent.click(await screen.findByRole('combobox', { name: '워크스페이스' }));
   fireEvent.click(await screen.findByRole('option', { name: 'Second workspace' }));
   expect(confirm).toHaveBeenCalledOnce();
   expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep the first workspace draft');

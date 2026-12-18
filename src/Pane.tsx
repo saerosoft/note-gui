@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActionIcon, Alert, Box, Button, Group, Menu, Tabs, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Group, Menu, Popover, Tabs, Text, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useTranslation } from 'react-i18next';
 import {
@@ -35,7 +35,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
-import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, type Draft } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, openDraft, prepareSave, refuseSave, type Draft } from './paneState';
 import Page from './vendor/docmost/client/pages/page/page';
 import { DocmostPaneProvider } from './docmost/DocmostPaneProvider';
 import { NotePanels, type CommentDraft, type NotePanel } from './NotePanels';
@@ -46,11 +46,16 @@ import { ApiError } from './access';
 import { useNoteAccess, useNoteCore, useNoteHost, useKnowledgeContext, useRelations, useNotePolicy, useNoteContentAccess, useNoteAssociations } from './hostRuntime';
 import { useNoteAppearance } from './appearance';
 import { NativeDraftContext } from './docmost/nativeDraft';
-import { DocumentAssistantSlot, NotePaneMetaContext, useNoteAssistant } from './assistantRuntime';
+import { DocumentAssistantSlot, NotePaneMetaContext, publicApplyResult, throwUploadFailure, useNoteAssistant, type PaneApplyResult } from './assistantRuntime';
 import { useNoteNavigation } from './navigationRuntime';
 import { diagramPayload } from './docmost/diagramFiles';
 import { exportNoteHtml, exportNoteMarkdown } from './docmost/exportNote';
-import { validateDocument } from './docmost/validateDocument';
+import { bindDiagramsIntoDocument, checkPatch, type UploadedDiagram } from './docmost/assistantPatch';
+import { documentSchema } from './editor/documentSchema';
+import { NoteTitleStep, titleOfTransaction } from './editor/titleStep';
+import { dropUnboundFiles } from './editor/unboundFiles';
+import { closeHistory } from '@tiptap/pm/history';
+import { NOTE_TITLE_MAX_LENGTH, TITLE_LIMIT_MESSAGE, rejectsTitleEdit } from './titleLimit';
 import {
   clearCachedDraft,
   readAutoSavePreference,
@@ -59,8 +64,11 @@ import {
   writeCachedDraft,
   type AutoSavePreference,
 } from './draftCache';
-import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteDiagramKind, NoteHeaderExtraMenuIcon } from './host';
+import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteApplyRefusal, NoteHeaderExtraMenuIcon } from './host';
 import { readGlobalToolbarVisibility, subscribeGlobalToolbarVisibility, writeGlobalToolbarVisibility } from './toolbarPreference';
+
+// A note-level refusal: this note is gone or hidden from this user, while the workspace stays reachable.
+const noteLossCodes = ['NOT_FOUND'];
 
 interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; requestSeq?: number; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
 export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
@@ -106,6 +114,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [contextEpoch, setContextEpoch] = useState(0);
   const [latest, setLatest] = useState<Draft>();
+  const [titleLimitHit, setTitleLimitHit] = useState(false);
   const [details, setDetails] = useState<'details' | 'knowledge' | 'assistant' | null>(null);
   const [detailPanel, setDetailPanel] = useState<NotePanel>('comments');
   const [openedDetails, setOpenedDetails] = useState(false);
@@ -118,6 +127,19 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   const [autoSaving, setAutoSaving] = useState(false);
   const lastEditVersionRef = useRef<Record<string, number>>({});
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  // Notes this session can no longer reach; their unsaved text stays visible for copying.
+  const [lost, setLost] = useState<Record<string, boolean>>({});
+  const lostRef = useRef(lost); lostRef.current = lost;
+  const markNoteLost = useCallback((id: string) => {
+    if (lostRef.current[id]) return;
+    lostRef.current = { ...lostRef.current, [id]: true };
+    setLost(lostRef.current);
+  }, []);
+  const forgetNoteLost = (ids: string[]) => {
+    if (!ids.some(id => lostRef.current[id])) return;
+    const next = { ...lostRef.current }; for (const id of ids) delete next[id];
+    lostRef.current = next; setLost(next);
+  };
   const state = useRef(drafts); state.current = drafts;
   const sessionEpoch = useRef(0);
   const openSequence = useRef(0);
@@ -135,7 +157,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
   useEffect(() => onAccessLost(() => {
-    sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
+    sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); lostRef.current = {}; setLost({}); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
   }), [assistant, paneId]);
   const update = (id: string, transform: (draft: Draft) => Draft) => setDrafts(values => values[id] ? { ...values, [id]: transform(values[id]) } : values);
   async function open(id: string) {
@@ -148,6 +170,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       const note = await api.note(id);
       if (epoch !== sessionEpoch.current || sequence !== openSequence.current) return;
       tabOwners.current[id] = Symbol(id);
+      forgetNoteLost([id]);
       const cached = readCachedDraft(note.spaceId, note.id);
       const initialDraft: Draft = cached
         ? { ...openDraft(note), title: cached.title, body: structuredClone(cached.body), dirty: true, version: 1 }
@@ -174,6 +197,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         } catch (failure) {
           if (epoch !== sessionEpoch.current || owner !== tabOwners.current[id]) return;
           if (!(failure instanceof ApiError) || failure.code !== 'NOT_FOUND') throw failure;
+          if (state.current[id]?.dirty) { markNoteLost(id); return; }
           delete tabOwners.current[id];
           setDrafts(values => { const next = { ...values }; delete next[id]; state.current = next; return next; });
           setCommentDrafts(values => { const next = { ...values }; delete next[id]; return next; });
@@ -191,9 +215,26 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   }, [api, onLocation]);
   useEffect(() => { if (requestedId) void open(requestedId); }, [requestedId, requestSeq]);
   const draft = active ? drafts[active] : undefined;
+  const knowledgeRevision = draft?.note.revision;
+  const [currentKnowledgeCount, setCurrentKnowledgeCount] = useState<{ noteId: string; count: string } | null>(null);
+  useEffect(() => {
+    if (!knowledgeContext || !active) return;
+    let alive = true; let sequence = 0; const noteId = active;
+    // A failed read shows no count; the knowledge panel reports read errors itself.
+    const read = () => {
+      const request = ++sequence;
+      knowledgeContext.currentKnowledge(noteId, null).then(
+        page => { if (alive && request === sequence) setCurrentKnowledgeCount(page.items.length ? { noteId, count: `${page.items.length}${page.nextCursor !== null ? '+' : ''}` } : null); },
+        () => { if (alive && request === sequence) setCurrentKnowledgeCount(null); },
+      );
+    };
+    read();
+    window.addEventListener('note-changed', read);
+    return () => { alive = false; window.removeEventListener('note-changed', read); };
+  }, [knowledgeContext, active, knowledgeRevision, contextEpoch]);
   const policyApi = useNotePolicy();
   const policy = useNoteContentAccess(draft?.note.spaceId ?? '');
-  const canEdit = !!draft?.note.canEdit && (!policyApi || !!(policy?.capabilities.read && policy.capabilities.write));
+  const canEdit = !!draft?.note.canEdit && (!policyApi || !!(policy?.capabilities.read && policy.capabilities.write)) && !(active && lost[active]);
   canEditRef.current = canEdit;
   const audience = policy?.mode === 'SHARED' ? t('Shared with organization members') : policyApi && !policy ? t('Checking visibility') : draft?.note.visibility === 'PRIVATE' ? t('Only visible to me') : draft?.note.visibility === 'ADMINISTRATORS' ? t('Administrators only') : t('Space members');
   const activeOwner = active ? tabOwners.current[active] : undefined;
@@ -224,65 +265,63 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     };
   }, [paneId]);
 
-  const applyAssistantPatch = useCallback(async (patch: NoteApplyDraftPatch): Promise<boolean> => {
+  const applyAssistantPatch = useCallback(async (patch: NoteApplyDraftPatch): Promise<PaneApplyResult> => {
+    const uploadedFileIds: string[] = [];
+    const refuse = (refusal: NoteApplyRefusal, failure?: unknown): PaneApplyResult => ({ applied: false, uploadedFileIds, refusal, ...(failure === undefined ? {} : { failure }) });
     const id = activeRef.current;
-    if (!id || !canEditRef.current || invalidRef.current[id]) return false;
-    const current = state.current[id];
-    if (!current) return false;
+    const current = id ? state.current[id] : undefined;
+    if (!id || !current || !canEditRef.current || invalidRef.current[id] || lostRef.current[id]) return refuse({ code: 'NOT_EDITABLE', message: 'The open note is not editable.' });
     const epoch = sessionEpoch.current;
     const owner = tabOwners.current[id];
+    const liveEditor = () => { const editor = editorRef.current; return editor && !editor.isDestroyed ? editor : null; };
+    const checked = checkPatch(patch, liveEditor()?.schema ?? documentSchema(), liveEditor()?.getJSON() ?? current.body);
+    if ('refusal' in checked) return refuse(checked.refusal);
 
-    const uploadedDiagrams: Array<{ kind: NoteDiagramKind; fileId: string; source: string; replaceIndex?: number }> = [];
-    if (patch.diagrams?.length) {
-      for (const item of patch.diagrams) {
-        const file = diagramPayload(item.kind, item.source);
-        const attachment = await api.upload(id, file);
-        if (epoch !== sessionEpoch.current || activeRef.current !== id || tabOwners.current[id] !== owner || !canEditRef.current) {
-          return false;
-        }
-        uploadedDiagrams.push({ kind: item.kind, fileId: attachment.attachmentId, source: item.source, replaceIndex: item.replaceIndex });
+    const uploadedDiagrams: UploadedDiagram[] = [];
+    for (const [diagramIndex, item] of (patch.diagrams ?? []).entries()) {
+      let attachment;
+      try { attachment = await api.upload(id, diagramPayload(item.kind, item.source)); }
+      catch (failure) { return refuse({ code: 'UPLOAD_FAILED', message: (failure as Error)?.message || 'Upload failed.', diagramIndex }, failure); }
+      uploadedFileIds.push(attachment.attachmentId);
+      if (epoch !== sessionEpoch.current || activeRef.current !== id || tabOwners.current[id] !== owner || !canEditRef.current || lostRef.current[id]) {
+        return refuse({ code: 'NOTE_CHANGED', message: 'The open note or its access changed during the upload.', diagramIndex });
       }
+      uploadedDiagrams.push({ kind: item.kind, fileId: attachment.attachmentId, source: item.source, replaceIndex: item.replaceIndex });
     }
 
-    if (patch.title !== undefined) {
-      update(id, value => editDraft(value, { title: patch.title }));
+    const editor = liveEditor();
+    const latest = state.current[id] ?? current;
+    const title = patch.title !== undefined && patch.title !== latest.title ? patch.title : undefined;
+    let body: JSONContent | undefined;
+    if (checked.body !== undefined || uploadedDiagrams.length > 0) {
+      body = structuredClone(checked.body ?? (editor ? editor.getJSON() : latest.body));
+      bindDiagramsIntoDocument(body, uploadedDiagrams);
     }
-
-    if (patch.body !== undefined || uploadedDiagrams.length > 0) {
-      const editor = editorRef.current;
-      const baseBody: JSONContent = structuredClone(
-        patch.body ?? (editor && !editor.isDestroyed ? editor.getJSON() : current.body),
-      );
-      if (uploadedDiagrams.length > 0) {
-        bindDiagramsIntoDocument(baseBody, uploadedDiagrams);
-      }
-      if (editor && !editor.isDestroyed) {
-        if (!validateDocument(baseBody, editor.schema)) return false;
-        const nextDoc = editor.schema.nodeFromJSON(baseBody);
+    if (!editor) {
+      update(id, value => editDraft(value, { ...(title !== undefined ? { title } : {}), ...(body ? { body } : {}) }));
+    } else if (body || title !== undefined) {
+      const tr = editor.state.tr;
+      if (body) {
+        const nextDoc = editor.schema.nodeFromJSON(body);
         const mode = patch.mode ?? 'replace_document';
-        let tr;
         if (mode === 'replace_selection') {
           const { from, to } = editor.state.selection;
           const inlineReplacement = nextDoc.childCount === 1 && nextDoc.firstChild?.isTextblock && from < to;
-          if (inlineReplacement && nextDoc.firstChild) {
-            tr = editor.state.tr.replaceWith(from, to, nextDoc.firstChild.content);
-          } else {
-            tr = editor.state.tr.replaceWith(from, to, nextDoc.content);
-          }
+          tr.replaceWith(from, to, inlineReplacement && nextDoc.firstChild ? nextDoc.firstChild.content : nextDoc.content);
         } else if (mode === 'insert_below') {
           const { $to } = editor.state.selection;
-          const insertPos = $to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size;
-          tr = editor.state.tr.insert(insertPos, nextDoc.content);
+          tr.insert($to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size, nextDoc.content);
         } else {
-          tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
+          tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
         }
-        editor.view.dispatch(tr);
-      } else {
-        update(id, value => editDraft(value, { body: baseBody }));
       }
+      if (title !== undefined) tr.step(new NoteTitleStep(latest.title, title));
+      // One apply is one undo entry: it neither joins the edit before it nor the typing after it.
+      editor.view.dispatch(closeHistory(tr));
+      editor.view.dispatch(closeHistory(editor.state.tr));
     }
     assistant?.notifyDraftChanged(paneId);
-    return true;
+    return { applied: true, uploadedFileIds };
   }, [api, assistant, paneId]);
 
   useEffect(() => {
@@ -292,6 +331,18 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   useEffect(() => { assistant?.notifyDraftChanged(paneId); }, [assistant, paneId, active, drafts, canEdit, invalid]);
   const handleEditorReady = useCallback((instance: Editor | null) => {
     editorRef.current = instance;
+    instance?.on('transaction', ({ transaction }) => {
+      const title = titleOfTransaction(transaction);
+      const id = activeRef.current;
+      if (title !== undefined && id) update(id, value => editDraft(value, { title }));
+    });
+    // Hosts read the selection from the draft snapshot; a selected range or its end is news for them.
+    let selected = false;
+    instance?.on('selectionUpdate', ({ editor }) => {
+      const now = !editor.state.selection.empty;
+      if (now || selected) assistant?.notifyDraftChanged(paneId);
+      selected = now;
+    });
     assistant?.notifyDraftChanged(paneId);
   }, [assistant, paneId]);
   useEffect(() => { setLatest(undefined); }, [active]);
@@ -324,6 +375,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         anyChanged = true;
       } else if (!current.dirty && lastEditVersionRef.current[id] !== undefined) {
         delete lastEditVersionRef.current[id];
+        // Edits that returned the note to its saved state leave no draft to keep.
+        clearCachedDraft(id);
       }
     }
     if (!anyChanged) return;
@@ -345,13 +398,17 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     };
   }, [flushDirtyDraftsToCache]);
 
-  async function save(targetId?: string, fromAutoSave = false) {
+  async function save(targetId?: string, fromAutoSave = false): Promise<boolean> {
     const id = targetId ?? activeRef.current;
-    if (!id || saving.current || invalidRef.current[id]) return;
-    const current = state.current[id];
-    if (!current || !current.dirty || !canEditRef.current) return;
+    if (!id || saving.current || invalidRef.current[id] || lostRef.current[id]) return false;
+    let current = state.current[id];
+    if (!current || !current.dirty || !canEditRef.current) return false;
+    saving.current = true;
+    const editor = id === activeRef.current ? editorRef.current : null;
+    const dropped = editor && !editor.isDestroyed ? dropUnboundFiles(editor) : 0;
+    if (dropped) current = editDraft(current, { body: editor!.getJSON() });
     const prepared = prepareSave(current); const pending = prepared.pending!; const epoch = sessionEpoch.current;
-    setDrafts(values => ({ ...values, [id]: prepared })); setBusy(true); if (fromAutoSave) setAutoSaving(true); saving.current = true; setError('');
+    setDrafts(values => ({ ...values, [id]: prepared })); setBusy(true); if (fromAutoSave) setAutoSaving(true); setError(dropped ? t('{{count}} image or file blocks without an uploaded file were removed before saving.', { count: dropped }) : '');
     try {
       const note = await api.save(id, pending.input);
       if (epoch === sessionEpoch.current) {
@@ -362,8 +419,15 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         update(id, value => acceptSave(value, note, pending.version));
         window.dispatchEvent(new Event('note-changed'));
       }
+      return epoch === sessionEpoch.current;
     }
-    catch (e) { if (epoch === sessionEpoch.current) setError((e as Error).message); }
+    catch (e) {
+      if (epoch === sessionEpoch.current) {
+        update(id, value => refuseSave(value, pending.input.idempotencyKey, e));
+        if (e instanceof ApiError && noteLossCodes.includes(e.code)) markNoteLost(id); else setError((e as Error).message);
+      }
+      return false;
+    }
     finally { setBusy(false); setAutoSaving(false); saving.current = false; }
   }
 
@@ -409,6 +473,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       clearCachedDraft(id);
       delete tabOwners.current[id];
     }
+    forgetNoteLost(closable);
     const remaining = tabs.filter(value => !closeSet.has(value));
     setTabs(remaining);
     setDrafts(values => { const next = { ...values }; for (const id of closable) delete next[id]; return next; });
@@ -424,6 +489,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   const forceCloseNote = useCallback((id: string) => {
     clearCachedDraft(id);
     delete tabOwners.current[id];
+    if (lostRef.current[id]) { const next = { ...lostRef.current }; delete next[id]; lostRef.current = next; setLost(next); }
     const currentTabs = tabsRef.current;
     if (!currentTabs.includes(id) && activeRef.current !== id) return;
     const remaining = currentTabs.filter(value => value !== id);
@@ -479,8 +545,22 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   function toggleKnowledge() {
     setOpenedKnowledge(true); setDetails(value => value === 'knowledge' ? null : 'knowledge');
   }
+  function closePanel() {
+    setDetails(null);
+    const editor = editorRef.current;
+    if (editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
+  }
   function toggleAssistant() {
     setOpenedAssistant(true); setDetails(value => value === 'assistant' ? null : 'assistant');
+  }
+  const [copyNotice, setCopyNotice] = useState('');
+  async function copyUnsavedText(id: string) {
+    const current = state.current[id];
+    if (!current) return;
+    const editor = editorRef.current;
+    const body = editor && !editor.isDestroyed && activeRef.current === id ? editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n') : '';
+    try { await navigator.clipboard.writeText(`${current.title}\n\n${body}`); setCopyNotice(t('Copied the unsaved text.')); }
+    catch { setCopyNotice(t('Copying failed. Select the text in the note and copy it.')); }
   }
   const hasDocumentAssistant = Boolean(assistant?.bridge?.mountDocumentAssistant);
   const toggleToolbarVisibility = () => {
@@ -490,7 +570,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   };
   const effectiveShowMobileToolbar = Boolean(narrow && showToolbar);
   const effectiveShowDesktopToolbar = Boolean(!narrow && showToolbar);
-  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
+  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section className="pane note-gui-pane" aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
+      event.preventDefault();
+      if (!event.repeat) void save();
+    }
+  }}>
     {!appearance.hideTabs && <Box className="note-gui-tabs" data-has-controls={Boolean(leadingTabControls || trailingTabControls) || undefined}>
       {leadingTabControls && <Group gap={4} wrap="nowrap" className="note-gui-tabs-controls note-gui-tabs-leading">{leadingTabControls}</Group>}
       <Box className="note-gui-tabs-scroll"><Tabs value={active} onChange={id => { if (id) void open(id); }}>
@@ -526,30 +611,48 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         <Button onClick={() => { if (window.confirm(t('Discard your changes and open the server version?'))) { clearCachedDraft(active); update(active, () => latest); setEditorEpoch(value => value + 1); setLatest(undefined); } }}>{t('Open server version')}</Button>
         <Button variant="subtle" onClick={() => setLatest(undefined)}>{t('Keep my edits')}</Button>
       </Group></Alert>}
+      {lost[active] && <Alert color="red" role="alert" className="note-access-lost">
+        <p>{t('You can no longer access this note.')}{draft.dirty ? ` ${t('Your unsaved changes were not saved. Copy them before you close the tab.')}` : ''}</p>
+        <Group gap="xs">
+          {draft.dirty && <Button size="xs" onClick={() => void copyUnsavedText(active)}>{t('Copy unsaved text')}</Button>}
+          <Button size="xs" variant="subtle" onClick={() => forceCloseNote(active)}>{t('Close tab')}</Button>
+        </Group>
+        {copyNotice && <Text size="sm" role="status">{copyNotice}</Text>}
+      </Alert>}
       <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={`${paneId}:${active}:${editorEpoch}`} header={<>
         <Group gap="xs" wrap="nowrap" className="note-page-breadcrumb">
           {appearance.hideTabs && leadingTabControls}
           <IconFileText size={17} stroke={1.5}/>
           {appearance.titlePlacement === 'header' ? (
-            <input
-              type="text"
-              className="note-header-title-input"
-              aria-label={t('Page title')}
-              value={draft.title}
-              placeholder={t('Untitled')}
-              readOnly={!canEdit || Boolean(invalid[active])}
-              onChange={event => {
-                if (!canEdit || invalid[active]) return;
-                update(active, value => editDraft(value, { title: event.currentTarget.value }));
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  editorRef.current?.commands.focus('start');
-                }
-              }}
-            />
+            <Popover opened={titleLimitHit} position="bottom-start" withinPortal zIndex={1400} trapFocus={false} returnFocus={false} onChange={opened => { if (!opened) setTitleLimitHit(false); }}>
+              <Popover.Target>
+                <input
+                  type="text"
+                  className="note-header-title-input"
+                  aria-label={t('Page title')}
+                  aria-invalid={titleLimitHit || undefined}
+                  value={draft.title}
+                  placeholder={t('Untitled')}
+                  readOnly={!canEdit || Boolean(invalid[active])}
+                  onChange={event => {
+                    if (!canEdit || invalid[active]) return;
+                    const nextTitle = event.currentTarget.value;
+                    if (rejectsTitleEdit(draft.title.length, nextTitle.length)) { setTitleLimitHit(true); return; }
+                    setTitleLimitHit(false);
+                    update(active, value => editDraft(value, { title: nextTitle }));
+                  }}
+                  onBlur={() => setTitleLimitHit(false)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      editorRef.current?.commands.focus('start');
+                    }
+                  }}
+                />
+              </Popover.Target>
+              <Popover.Dropdown role="alert" className="note-title-limit-message">{t(TITLE_LIMIT_MESSAGE, { max: NOTE_TITLE_MAX_LENGTH })}</Popover.Dropdown>
+            </Popover>
           ) : (
             <Text size="sm" truncate>{draft.title || t('Untitled')}</Text>
           )}
@@ -649,12 +752,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
         </Menu>
       </Group></>} editor={{
         api, pageId: active, title: draft.title, content: draft.body, showToolbar: effectiveShowDesktopToolbar, showMobileToolbar: effectiveShowMobileToolbar, hideInlineTitle: appearance.titlePlacement === 'header', onOpenAssistant: hasDocumentAssistant ? toggleAssistant : undefined, editable: canEdit && !invalid[active],
-         byline: <Text size="xs" c={draft.dirty ? 'orange' : 'dimmed'} className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })} · {draft.dirty ? (autoSavePref.enabled ? `${t('Unsaved edits')} · ${t('Auto-save in {{minutes}}m', { minutes: autoSavePref.delayMinutes })}` : t('Unsaved edits')) : t('Saved')}</Text>,
+         byline: <Group gap={8} wrap="wrap"><Text size="xs" c={draft.dirty ? 'orange' : 'dimmed'} className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })} · {draft.dirty ? (autoSavePref.enabled ? `${t('Unsaved edits')} · ${t('Auto-save in {{minutes}}m', { minutes: autoSavePref.delayMinutes })}` : t('Unsaved edits')) : t('Saved')}</Text>
+           {knowledgeContext && currentKnowledgeCount?.noteId === active && <Button size="compact-xs" variant="light" leftSection={<IconInfoCircle size={14} stroke={1.6}/>} className="note-current-knowledge-count" aria-label={t('Open {{total}} current summary items', { total: currentKnowledgeCount.count })} onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>{t('{{total}} current summary items', { total: currentKnowledgeCount.count })}</Button>}</Group>,
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),
         onChange: body => update(active, value => editDraft(value, { body })),
         onEditorReady: handleEditorReady,
-      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : t('Note details')} onClose={() => setDetails(null)}>
+      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : t('Note details')} closeLabel={details === 'assistant' ? t('Close AI writing assistant') : details === 'knowledge' ? t('Close knowledge info') : t('Close note details')} onClose={closePanel}>
          {openedAssistant && hasDocumentAssistant && <div hidden={details !== 'assistant'} style={{ display: details === 'assistant' ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
            <DocumentAssistantSlot context={{
              paneId,
@@ -662,9 +766,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
              noteId: active,
              editable: canEdit && !invalid[active],
              getDraft: getDraftSnapshot,
-             applyPatch: applyAssistantPatch,
+             applyPatch: async patch => throwUploadFailure(await applyAssistantPatch(patch)),
+             applyPatchWithResult: async patch => publicApplyResult(await applyAssistantPatch(patch)),
+             save: () => save(),
+             reportNoteAccessLost: () => markNoteLost(active),
              captureDiagram: (kind, source) => assistant!.captureDiagram(kind, source),
-             close: () => setDetails(null),
+             close: closePanel,
            }}/>
          </div>}
          {openedKnowledge && knowledgeContext && <div key={contextEpoch} hidden={details !== 'knowledge'} className="note-knowledge-panels">
@@ -767,53 +874,4 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       );
     })()}
   </section></DocmostPaneProvider></NativeDraftContext.Provider>;
-}
-
-function bindDiagramsIntoDocument(
-  doc: JSONContent,
-  uploaded: Array<{ kind: NoteDiagramKind; fileId: string; source: string; replaceIndex?: number }>,
-) {
-  const remaining = [...uploaded];
-  const visitBindPlaceholders = (node: JSONContent) => {
-    if (node.type && (node.type === 'mermaid' || node.type === 'excalidraw' || node.type === 'drawio') && !node.attrs?.fileId) {
-      const idx = remaining.findIndex(item => item.kind === node.type && item.replaceIndex === undefined);
-      if (idx >= 0) {
-        const [match] = remaining.splice(idx, 1);
-        node.attrs = { fileId: match.fileId, source: match.kind === 'mermaid' ? match.source : null };
-      }
-    }
-    if (Array.isArray(node.content)) {
-      for (const child of node.content) visitBindPlaceholders(child);
-    }
-  };
-  visitBindPlaceholders(doc);
-
-  const rootContent = Array.isArray(doc.content) ? doc.content : (doc.content = []);
-  for (const item of remaining) {
-    const attrs = { fileId: item.fileId, source: item.kind === 'mermaid' ? item.source : null };
-    if (item.replaceIndex !== undefined) {
-      let seen = 0;
-      let replaced = false;
-      const visitReplace = (node: JSONContent) => {
-        if (replaced) return;
-        if (node.type === item.kind) {
-          if (seen === item.replaceIndex) {
-            node.attrs = attrs;
-            replaced = true;
-            return;
-          }
-          seen++;
-        }
-        if (Array.isArray(node.content)) {
-          for (const child of node.content) visitReplace(child);
-        }
-      };
-      visitReplace(doc);
-      if (!replaced) {
-        rootContent.push({ type: item.kind, attrs });
-      }
-    } else {
-      rootContent.push({ type: item.kind, attrs });
-    }
-  }
 }

@@ -35,4 +35,24 @@ describe('pane draft ownership', () => {
     expect(acceptMetadata(dirty, { ...note, title: 'Another author', revision: 3 }).note.revision).toBe(1);
     expect(acceptMetadata(dirty, { ...note, revision: 2 }).title).toBe('My pending title');
   });
+  it('is clean again when edits return the title and body to the saved note', () => {
+    const edited = editDraft(openDraft(note), { body: { type: 'doc', content: [{ type: 'bulletList', content: [] }] } });
+    expect(edited.dirty).toBe(true);
+    const reverted = editDraft(edited, { body: { type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: null }, content: [{ text: 'Original', type: 'text' }] }] } });
+    expect(reverted.dirty).toBe(false);
+    expect(reverted.version).toBe(edited.version + 1);
+    expect(editDraft(reverted, { title: 'Title ' }).dirty).toBe(true);
+    expect(editDraft(reverted, { body: { type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Original' }] }] } }).dirty).toBe(true);
+  });
+  it('tells a same-length change from the saved body and compares again after the saved body changes', () => {
+    const opened = openDraft(note);
+    const paragraph = (text: string, marks?: { type: string }[]) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text, ...(marks ? { marks } : {}) }] }] });
+    expect(editDraft(opened, { body: paragraph('Origina!') }).dirty).toBe(true);
+    expect(editDraft(opened, { body: paragraph('Original', [{ type: 'bold' }]) }).dirty).toBe(true);
+    expect(editDraft(opened, { body: paragraph('Original!') }).dirty).toBe(true);
+    expect(editDraft(opened, { body: opened.note.bodyJson }).dirty).toBe(false);
+    const saved = acceptSave(prepareSave(editDraft(opened, { body: paragraph('Saved later') })), { ...note, revision: 2, bodyJson: paragraph('Saved later') }, 1);
+    expect(editDraft(saved, { body: paragraph('Original') }).dirty).toBe(true);
+    expect(editDraft(saved, { body: paragraph('Saved later') }).dirty).toBe(false);
+  });
 });

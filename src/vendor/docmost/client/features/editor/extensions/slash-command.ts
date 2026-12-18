@@ -10,9 +10,11 @@ export default Extension.create({
   name: 'slash-command',
   addProseMirrorPlugins() {
     return [Suggestion<SlashMenuItemType, SlashMenuItemType>({
-      pluginKey: slashMenuPluginKey, editor: this.editor, char: '/',
+      pluginKey: slashMenuPluginKey, editor: this.editor, char: '/', allowSpaces: true,
       command: ({ editor, range, props }) => props.command({ editor, range }),
       allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== 'codeBlock',
+      // Item names such as "Heading 1" contain spaces; a spaced query stays open only while it still matches, so prose is not captured.
+      shouldShow: ({ query }) => !/\s/.test(query) || (!/^\s/.test(query) && Object.keys(getSuggestionItems({ query })).length > 0),
       items: props => Object.values(getSuggestionItems(props)).flat(),
       render: renderItems,
     })];

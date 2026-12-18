@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react';
+import { MantineProvider, useComputedColorScheme } from '@mantine/core';
 import { useAtomValue } from 'jotai';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Editor } from '@tiptap/react';
@@ -120,6 +121,27 @@ it('edits the real Mermaid source UI and preserves exact source in the new attac
   expect(await text(value.upload.mock.calls[0][1])).toBe(changed);
   await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject({ fileId: 'new-immutable-file', source: changed }));
 });
+it.each([
+  ['mermaid', '원본 편집', 'Mermaid 원본', 'graph TD\n A[First] --> B', 'graph TD\n A[Second] --> B'],
+  ['drawio', '다이어그램 편집', 'Draw.io XML', xml, changedXml],
+])('points the %s node at each applied attachment version, also when applied twice without a save', async (kind, edit, label, first, second) => {
+  const value = client(xml); const onChange = vi.fn();
+  value.upload.mockResolvedValueOnce({ attachmentId: 'version-1', revision: 1, name: 'diagram', mimeType: 'text/plain' })
+    .mockResolvedValueOnce({ attachmentId: 'version-2', revision: 1, name: 'diagram', mimeType: 'text/plain' });
+  render(<DocmostPaneProvider><section className="pane"><FullEditor api={value} pageId="diagram-note" title="Diagram" content={{ type: 'doc', content: [{ type: kind, attrs: { fileId: null, source: null } }] }} editable onTitleChange={vi.fn()} onChange={onChange} onInvalid={vi.fn()}/><Capture/></section></DocmostPaneProvider>);
+  const expected = (fileId: string, source: string) => ({ fileId, source: kind === 'mermaid' ? source : null });
+  for (const [index, next] of [first, second].entries()) {
+    const open = await screen.findByRole('button', { name: edit });
+    await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false)); fireEvent.click(open);
+    fireEvent.change(await screen.findByRole('textbox', { name: label }), { target: { value: next } });
+    fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+    await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(index + 1));
+    expect(value.upload.mock.calls[index][2]).toEqual(index ? { attachmentId: 'version-1', revision: 1, name: '', mimeType: '' } : undefined);
+    await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject(expected(`version-${index + 1}`, next)));
+    expect(onChange.mock.calls.at(-1)?.[0].content[0].attrs).toMatchObject(expected(`version-${index + 1}`, next));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: label })).toBeNull());
+  }
+});
 it('withholds the injected diagram during revalidation, retains its unsaved XML and clears it on revocation', async () => {
   const value = client(); const access = createNoteAccess();
   render(<NoteHostProvider api={value} host={{ access, destinations: {} }}>{show('drawio', value)}</NoteHostProvider>);
@@ -193,9 +215,26 @@ it('previews stored Draw.io XML as an SVG exported only by the approved preview 
   expect((await screen.findByRole<HTMLImageElement>('img', { name: 'Draw.io 다이어그램 미리보기' })).src).toBe(svg);
   expect(screen.queryByTitle('Draw.io preview')).toBeNull();
 });
+it('returns keyboard focus to the editor when the hidden Draw.io preview frame takes it', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
+  render(show('drawio', client()));
+  const frame = await screen.findByTitle<HTMLIFrameElement>('Draw.io preview');
+  const body = screen.getByRole('textbox', { name: '노트 본문' });
+  act(() => body.focus());
+  expect(document.activeElement).toBe(body);
+  act(() => { frame.focus(); window.dispatchEvent(new FocusEvent('blur')); });
+  expect(document.activeElement).toBe(body);
+});
 it('does not frame a Draw.io preview without an approved origin', async () => {
   render(show('drawio', client()));
   await screen.findByRole('button', { name: '다이어그램 편집' });
   await act(async () => {});
   expect(screen.queryByTitle('Draw.io preview')).toBeNull();
+});
+it('renders pane content such as diagram views in the colour scheme the GUI resolved', () => {
+  function Scheme() { return <output>{useComputedColorScheme()}</output>; }
+  const view = render(<MantineProvider env="test" forceColorScheme="dark"><DocmostPaneProvider><Scheme/></DocmostPaneProvider></MantineProvider>);
+  expect(screen.getByRole('status').textContent).toBe('dark');
+  view.rerender(<MantineProvider env="test" forceColorScheme="light"><DocmostPaneProvider><Scheme/></DocmostPaneProvider></MantineProvider>);
+  expect(screen.getByRole('status').textContent).toBe('light');
 });

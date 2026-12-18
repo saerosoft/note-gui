@@ -1,19 +1,55 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
 import { Text } from "@tiptap/extension-text";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { UndoRedo } from "@tiptap/extensions";
+import { Extension } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
 import { useAtomValue, useSetAtom } from "jotai";
 import { pageEditorAtom, titleEditorAtom } from "./atoms/editor-atoms";
 import { useTranslation } from "react-i18next";
+import { NOTE_TITLE_MAX_LENGTH, TITLE_LIMIT_MESSAGE, rejectsTitleEdit } from "@knowledge/titleLimit";
 
 export interface TitleEditorProps {
   pageId: string;
   title: string;
   editable: boolean;
   onChange: (title: string) => void;
+}
+
+function titleLimit(onReject: () => void) {
+  return Extension.create({
+    name: "titleLimit",
+    addProseMirrorPlugins() {
+      return [new Plugin({
+        props: {
+          handleDOMEvents: {
+            beforeinput(view, event) {
+              const text = event.inputType === "insertText" || event.inputType === "insertReplacementText"
+                ? event.data ?? event.dataTransfer?.getData("text/plain")
+                : undefined;
+              if (!text) return false;
+              const { from, to } = view.state.selection;
+              const current = view.state.doc.textContent;
+              const next = current.length - view.state.doc.textBetween(from, to).length + text.length;
+              if (!rejectsTitleEdit(current.length, next)) return false;
+              event.preventDefault();
+              onReject();
+              return true;
+            },
+          },
+        },
+        filterTransaction(tr, state) {
+          if (!tr.docChanged || tr.getMeta("preventUpdate")) return true;
+          if (!rejectsTitleEdit(state.doc.textContent.length, tr.doc.textContent.length)) return true;
+          onReject();
+          return false;
+        },
+      })];
+    },
+  });
 }
 
 function titleDocument(title: string) {
@@ -25,15 +61,21 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
   const pageEditor = useAtomValue(pageEditorAtom);
   const setTitleEditor = useSetAtom(titleEditorAtom);
   const change = useRef(onChange); change.current = onChange;
+  const [limitHit, setLimitHit] = useState(false);
+  const placeholderText = t("Untitled");
+  const placeholderRef = useRef(placeholderText);
+  placeholderRef.current = placeholderText;
   const titleEditor = useEditor({
     extensions: [
       Document.extend({ content: "heading" }), Heading.configure({ levels: [1] }), Text,
-      Placeholder.configure({ placeholder: t("Untitled"), showOnlyWhenEditable: false }),
+      Placeholder.configure({ placeholder: () => placeholderRef.current, showOnlyWhenEditable: false }),
       UndoRedo.configure({ depth: 20 }),
+      titleLimit(() => setLimitHit(true)),
     ],
     content: titleDocument(title), editable, immediatelyRender: true,
     shouldRerenderOnTransaction: false,
-    onUpdate: ({ editor }) => change.current(editor.getText()),
+    onUpdate: ({ editor }) => { setLimitHit(false); change.current(editor.getText()); },
+    onBlur: () => setLimitHit(false),
     editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } },
   }, [pageId]);
 
@@ -47,9 +89,11 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
     }
   }, [title, titleEditor]);
   useEffect(() => {
-    titleEditor?.setEditable(editable, false);
-    titleEditor?.setOptions({ editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } } });
-  }, [editable, titleEditor, t]);
+    if (!titleEditor || titleEditor.isDestroyed) return;
+    titleEditor.setEditable(editable, false);
+    titleEditor.setOptions({ editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } } });
+    titleEditor.view.dispatch(titleEditor.state.tr.setMeta("placeholderLocale", placeholderText));
+  }, [editable, titleEditor, t, placeholderText]);
 
   function handleTitleKeyDown(event: React.KeyboardEvent) {
     if (!titleEditor || !pageEditor || !editable || event.shiftKey) return;
@@ -71,5 +115,8 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
     if (key === "ArrowDown" || (key === "ArrowRight" && !$head.nodeAfter)) pageEditor.commands.focus("start");
   }
 
-  return <div className="page-title"><EditorContent editor={titleEditor} onKeyDown={handleTitleKeyDown} /></div>;
+  return <div className="page-title">
+    <EditorContent editor={titleEditor} onKeyDown={handleTitleKeyDown} />
+    {limitHit && <p role="alert" className="note-title-limit-message">{t(TITLE_LIMIT_MESSAGE, { max: NOTE_TITLE_MAX_LENGTH })}</p>}
+  </div>;
 }

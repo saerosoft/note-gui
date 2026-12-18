@@ -970,9 +970,9 @@ test('keeps single-page tree pager hidden, formats attachment sizes, aligns mobi
 
   // Desktop note & attachment panel: unified KMS terms and human-readable file size with exact byte title.
   await row.click();
-  await expect(page.locator('.note-body-status')).toContainText('공간 구성원 · 버전 1 · 저장됨');
+  await expect(page.locator('.note-body-status')).toContainText('워크스페이스 구성원 · 버전 1 · 저장됨');
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
-  await expect(page.getByText('공간 구성원 · 버전 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('워크스페이스 구성원 · 버전 1', { exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: '첨부파일', exact: true }).click();
   const sizeBadge = page.locator('.note-attachments [title="1,572,864 바이트"]');
   await expect(sizeBadge).toHaveText('1.5 MB');

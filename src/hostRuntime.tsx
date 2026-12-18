@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ApiError, createNoteAccess, legacyAccess } from './access';
 import { clearSpaceCachedDrafts } from './draftCache';
 import type { NoteCoreGuiOptions, NoteDestination, NoteHost } from './host';
-import type { NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi } from './model';
+import type { NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi, Space } from './model';
 import type { NoteContentAccess } from './collaboration';
 
 const Runtime = createContext<ReturnType<typeof createNoteSession> | null>(null);
@@ -12,6 +12,8 @@ export const NoteHostContext = createContext<NoteHost>(emptyHost);
 export const NoteDirtyContext = createContext<(dirty: boolean) => void>(() => {});
 export const NotePolicyContext = createContext<ReadonlyMap<string, NoteContentAccess> | undefined>(undefined);
 const readOperations = new Set(['spaces', 'tree', 'ancestors', 'note', 'findNotes', 'history', 'comments', 'properties', 'files', 'attachment', 'provenance', 'accumulations', 'currentKnowledge', 'accumulationChange', 'findRelationNotes', 'relations', 'relationEvidence', 'contentAccess', 'targets', 'list', 'state']);
+const scopedActionOperations = new Set(['deleteAttachment', 'upload']);
+const identityLossCodes = ['UNAUTHENTICATED', 'UNAUTHORIZED'];
 
 /** Guards every adapter result, including extension data and attachment bytes, by mount/access generation. */
 export function createNoteSession(options: NoteCoreGuiOptions) {
@@ -19,6 +21,9 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
   let disposed = false;
   let revoked = false;
   let unsubscribe: (() => void)[] = [];
+  // Access loss retires the drafts of the spaces this mount read; identity loss retires every cached draft.
+  const readSpaces = new Set<string>();
+  const clearReadSpaceDrafts = () => readSpaces.forEach(spaceId => clearSpaceCachedDrafts(spaceId));
   interface Refresh { generation: number; pending: Set<Promise<unknown>>; failures: { reason: unknown; core: boolean }[] }
   let refreshing: Refresh | undefined;
   const notifyRefresh = access.refresh;
@@ -57,10 +62,19 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
           try {
             const result = await Reflect.apply(value, target, args);
             if (disposed || generation !== access.generation) throw new ApiError('Access changed while loading.', 'STALE_ACCESS');
+            if (core && key === 'spaces' && Array.isArray(result)) (result as Space[]).forEach(space => readSpaces.add(space.id));
             return result;
           } catch (failure) {
             if (disposed || generation !== access.generation) throw new ApiError('Access changed while loading.', 'STALE_ACCESS');
-            if (core && failure instanceof ApiError && ['ACCESS_DENIED', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'].includes(failure.code)) { clearSpaceCachedDrafts(); access.revoke(); }
+            if (core && failure instanceof ApiError) {
+              const revokeCodes = scopedActionOperations.has(String(key))
+                ? ['UNAUTHENTICATED', 'UNAUTHORIZED']
+                : ['ACCESS_DENIED', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'];
+              if (revokeCodes.includes(failure.code)) {
+                if (identityLossCodes.includes(failure.code)) clearSpaceCachedDrafts(); else clearReadSpaceDrafts();
+                access.revoke();
+              }
+            }
             throw failure;
           }
         })();
@@ -83,7 +97,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
     refreshAuthority: () => refresh('authority'),
     connect() {
       if (disposed || unsubscribe.length) return;
-      unsubscribe = [options.host.access.onAccessLost(() => { clearSpaceCachedDrafts(); access.revoke(); }), options.host.access.onAccessRefresh(() => access.refresh())];
+      unsubscribe = [options.host.access.onAccessLost(() => { clearReadSpaceDrafts(); access.revoke(); }), options.host.access.onAccessRefresh(() => access.refresh())];
     },
     dispose() { if (disposed) return; disposed = true; access.revoke(); unsubscribe.forEach(stop => stop()); unsubscribe = []; },
   };

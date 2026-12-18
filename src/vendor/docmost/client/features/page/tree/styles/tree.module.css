@@ -64,6 +64,17 @@
     color: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2));
 }
 
+.emojiIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: rem(18px);
+    height: rem(18px);
+    border-radius: rem(4px);
+    font-size: rem(13px);
+    line-height: 1;
+}
+
 .actionIcon {
     color: light-dark(var(--mantine-color-dark-3), var(--mantine-color-gray-4));
 }

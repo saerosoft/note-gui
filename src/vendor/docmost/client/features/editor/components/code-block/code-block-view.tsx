@@ -53,6 +53,7 @@ export default function CodeBlockView(props: NodeViewProps) {
               <ActionIcon
                 color={copied ? "teal" : "gray"}
                 variant="subtle"
+                aria-label={copied ? t("Copied") : t("Copy")}
                 onClick={copy}
               >
                 {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}

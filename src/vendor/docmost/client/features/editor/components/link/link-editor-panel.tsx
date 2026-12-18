@@ -3,13 +3,13 @@ import { Group, ScrollArea, Text, TextInput, UnstyledButton } from "@mantine/cor
 import { IconLink, IconWorld } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./link.module.css";
-import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
+import { linkHref } from "@knowledge/docmost/safeLinkUrl";
 
 export function LinkEditorPanel({ onSetLink }: { onSetLink: (url: string) => void }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState("");
   const listId = useId();
-  const safe = safeLinkUrl(url);
+  const safe = linkHref(url);
   return <div><form onSubmit={event => { event.preventDefault(); if (safe) onSetLink(safe); }}>
     <TextInput leftSection={<IconLink size={16} stroke={1.5} color="var(--mantine-color-dimmed)"/>} classNames={{ input: classes.linkInput }}
       placeholder="https://" aria-label={t("Add link")} role="combobox" aria-expanded={!!safe} aria-controls={listId} aria-autocomplete="list"
@@ -22,6 +22,6 @@ export function LinkEditorPanel({ onSetLink }: { onSetLink: (url: string) => voi
       </div></Group>
     </UnstyledButton>
   </ScrollArea.Autosize>}
-  {!!url && !safe && <Text role="alert" c="red">{t("Enter an HTTP, HTTPS, or email link.")}</Text>}
+  {!!url && !safe && <Text role="alert" c="red">{t("Enter a web, email (mailto:) or phone (tel:) link, a path that starts with /, or a #section.")}</Text>}
   </div>;
 }

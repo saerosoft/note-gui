@@ -124,6 +124,90 @@ frame that receives the stored diagram source and returns an SVG image, so the
 source reaches that origin without opening the editor. The host must also allow this origin in its `frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection query
 parameters on the current host pathname; these are GUI locations, not KMS routes.
 
+## Document assistant bridge
+
+`assistant.mountDocumentAssistant(container, context)` renders host UI in the
+note aside. `MountedNoteGui.applyDraftPatch` and
+`applyDraftPatchWithResult(patch): Promise<NoteApplyDraftResult>` apply to the
+active pane like `context.applyPatch` and `context.applyPatchWithResult`.
+
+```ts
+interface NoteDocumentAssistantContext {
+  paneId: string; spaceId: string; noteId: string; editable: boolean;
+  getDraft(): NoteActiveDraftSnapshot | null;
+  applyPatch(patch: NoteApplyDraftPatch): Promise<boolean>;
+  applyPatchWithResult(patch: NoteApplyDraftPatch): Promise<NoteApplyDraftResult>;
+  save(): Promise<boolean>;
+  reportNoteAccessLost(): void;
+  captureDiagram(kind: NoteDiagramKind, source: string): Promise<NoteDiagramCaptureResult>;
+  close(): void;
+}
+interface NoteApplyDraftResult { applied: boolean; uploadedFileIds: string[]; refusal?: NoteApplyRefusal }
+interface NoteApplyRefusal {
+  code: 'NOT_EDITABLE' | 'NOTE_CHANGED' | 'INVALID_DOCUMENT' | 'INVALID_DIAGRAM' | 'MISSING_FILE' | 'UNSAFE_LINK' | 'UPLOAD_FAILED';
+  message: string; path?: number[]; nodeType?: string; attribute?: string; diagramIndex?: number;
+}
+```
+
+- One applied patch, title included, is one undo step of the note body editor:
+  Ctrl/Cmd+Z reverts title and body together and redo reapplies both. Earlier
+  typing is not merged into that step.
+- The whole patch is checked before any diagram upload: every node type,
+  attribute and mark must exist in the editor schema, image and attachment nodes
+  need a `fileId`, every new link must pass the link rule below, and every
+  diagram needs a known kind, non-empty valid source and a non-negative integer
+  `replaceIndex`. A refused patch uploads nothing and changes nothing.
+  `message` is English developer text; hosts show their own text per `code`.
+  `path` holds child indexes from the patch `body` root, and `diagramIndex`
+  indexes `patch.diagrams`.
+- `uploadedFileIds` lists every attachment the call uploaded, also when an
+  upload fails (`UPLOAD_FAILED`) or the note or session changes during upload
+  (`NOTE_CHANGED`), so a host can clean them up.
+- `applyPatch` keeps its 0.12 behaviour: it resolves `false` on a refusal and
+  rethrows an upload failure. `applyPatchWithResult` never throws for an upload
+  failure.
+- Each uploaded diagram binds to a body node of its kind: first one with the
+  same `source`, then the `replaceIndex`-th node of that kind, then (without
+  `replaceIndex`) an empty placeholder of that kind. Only a diagram that matches
+  no node is appended, so a diagram already in the body is never added twice.
+- Links already present in the draft stay as they are. Untouched nodes keep
+  their exact JSON.
+- `save()` saves through the same path as the Save button and Ctrl/Cmd+S
+  (also while the focus is in the aside) and resolves `true` only when the save
+  was accepted.
+- `reportNoteAccessLost()` tells the GUI that this one note is no longer
+  reachable. The GUI shows a note-level message, stops editing that note and
+  offers to copy the unsaved title and text; it does not revoke the mount. A save
+  that returns `NOT_FOUND` does the same, and so does a reload that returns
+  `NOT_FOUND` for a note with unsaved changes (a clean note's tab closes as
+  before).
+- `close()` and the aside close button close the panel and return the focus to
+  the note body. The close button names the open panel ("Close AI writing
+  assistant"), and on coarse pointers the aside close button, the header actions
+  and the mobile toolbar buttons are at least 44 px.
+
+A draft is dirty when its title or body differs from the saved note in the
+editor's normalised form (schema attribute defaults, and the trailing paragraph
+the editor adds after a final table, diagram or other non-paragraph block). An
+untouched note opens clean, and an exact restore of the saved content is clean.
+
+### Editor document rules
+
+- Link `href`: `http:`, `https:`, `mailto:`, `tel:`, a path starting with one
+  `/`, or `#anchor`. A typed or patched host without a scheme becomes
+  `https://`. Other schemes (`ftp:`, `ftps:`, `sms:`, `callto:`, `cid:`,
+  `xmpp:`, `javascript:` and so on), protocol-relative `//` links and
+  credentials are refused. Pasted HTML keeps only absolute `http:`, `https:`,
+  `mailto:` and `tel:` links, since its relative links point into another site.
+- Image and attachment blocks without an uploaded `fileId` are never saved:
+  pasting leaves them out with a notice, and a save removes any that remain (one
+  undo step) and says how many.
+- Inserting a Mermaid, Draw.io or Excalidraw diagram from the slash menu opens
+  its editor at once; closing that editor without content removes the empty
+  block.
+- On touch devices a native text selection (for example an Android long-press)
+  becomes the editor selection, so `getDraft()` and the editor menus see it.
+
 ## Appearance and embedded chrome
 
 Both `NoteCoreGuiOptions` and `NoteGuiOptions` accept optional `appearance?: NoteAppearance`.
@@ -165,7 +249,7 @@ for as follows:
 | Sidebar collapse / mobile drawer toggle (`페이지 탐색`) | Moved | Pinned to the leading edge of the primary pane's tab bar (`.note-gui-tabs`). |
 | Split-pane toggle (`두 창으로` / `한 창으로`) | Moved | Pinned to the trailing edge of the tab bar (left pane when single, right pane when split). |
 | Space-scoped note search (`노트 검색`) | Retained | Reachable from `검색` in `SpaceSidebar`. |
-| AI chat link (`AI 대화`, when `destinations.resolve({ kind: 'ask', spaceId })` is supplied) | Moved | Rendered in `SpaceSidebar` alongside `개요`, `검색`, and `공간 설정`. |
+| AI chat link (`AI 대화`, when `destinations.resolve({ kind: 'ask', spaceId })` is supplied) | Moved | Rendered in `SpaceSidebar` alongside `개요`, `검색`, and `워크스페이스 설정`. |
 | Brand logo / title (`Knowledge Engine`), `홈` link, header search input, and `window` `Ctrl+K`/`Cmd+K` listener | Dropped | Owned by the embedding host shell so Note GUI does not duplicate top-bar branding/search or hijack the host's global command shortcut. |
 
 ## Core data and operations
@@ -210,7 +294,7 @@ interface NoteCoreApi {
   move(ids: string[], parentId: string | null, spaceId: string): Promise<void>;
   history(id: string, cursor: string | null): Promise<Page<Revision>>;
   restore(id: string, revision: number, expectedRevision: number): Promise<Note>;
-  comments(id: string, cursor: string | null): Promise<Page<Comment>>;
+  comments(id: string, cursor: string | null): Promise<CommentPage>;
   comment(id: string, input: AddComment): Promise<void>;
   properties(id: string): Promise<PropertyValue[]>;
   setProperties(id: string, values: PropertyValue[], expectedRevision: number): Promise<void>;
@@ -223,14 +307,14 @@ interface NoteCoreApi {
 
 | Operation | Required semantics |
 | --- | --- |
-| `spaces`, `tree`, `ancestors`, `note`, `findNotes` | Current authorized snapshots. Ancestors are root-to-parent, excluding the selected note. `TreeNote.hasChildren` is a navigation hint. Reads must not expose inaccessible counts or titles. |
-| `create` | `CreateNote` has `spaceId`, `title`, nullable `parentId`, `visibility`, `idempotencyKey`. Commit once per intent and return stable identity. The retained KMS adapter supports root creation and rejects non-null parents explicitly. |
-| `save` | `SaveNote` has `title`, `bodyJson`, `expectedRevision`, `idempotencyKey`. Compare revision and write atomically. Return the committed document and allocated revision. The GUI reuses its pending key and content after uncertain failure, even if the local editor has since changed. |
+| `spaces`, `tree`, `ancestors`, `note`, `findNotes` | Current authorized snapshots. Ancestors are root-to-parent, excluding the selected note. `TreeNote.hasChildren` is a navigation hint. `TreeNote` also allows optional `icon?: string` (for example an emoji, shown instead of the default page icon in the tree row) and `iconColor?: string` (a CSS colour for that row icon); omitted keeps the default icon. Hosts that store appearance as note properties supply these here and keep such internal properties out of `properties`. Reads must not expose inaccessible counts or titles. |
+| `create` | `CreateNote` has `spaceId`, `title`, nullable `parentId`, `visibility`, `idempotencyKey`. Commit once per intent and return stable identity. A non-null `parentId` is forwarded to the host for child-note creation. |
+| `save` | `SaveNote` has `title`, `bodyJson`, `expectedRevision`, `idempotencyKey`. Compare revision and write atomically. Return the committed document and allocated revision. The GUI reuses its pending key and content after uncertain failure, even if the local editor has since changed. After a definite refusal (`CONFLICT`, `INVALID_INPUT`, `NOT_FOUND`, `FORBIDDEN`, `ACCESS_DENIED`) it drops that request, and the next save sends the current draft under a new key. |
 | `move` | IDs identify a complete atomic move to the specified space/parent. Validate the current hierarchy, authority and all moved descendants. This retained signature has no caller revision/key. A host that needs per-note revisions must read them and compare within its transport/service operation, as the KMS adapter does. Repeating an already completed placement must be safe. |
 | `history`, `restore` | History uses immutable revision identity. Restore copies the selected document into a new revision after checking `expectedRevision`; it never mutates history. Preserve supplied authorship metadata. A stale restore conflicts. The retained signature has no caller idempotency key; after an uncertain outcome reread before offering another restore. |
-| `comments`, `comment` | `AddComment` has `body` and `idempotencyKey`. Exact replay creates one comment. The GUI reloads comments and note metadata after acknowledgement. |
+| `comments`, `comment` | Comments are ordered oldest first. `CommentPage` is `Page<Comment>` plus optional `total?: number`, the count of all authorized comments on the note; the comment tab shows it. The bundled KMS adapter reads it from `noteCommentCount(noteId: UUID!): Int!` in the same query as the page. Without `total` the tab shows the loaded count, followed by `+` while more pages exist. `AddComment` has `body` and `idempotencyKey`. Exact replay creates one comment. After acknowledgement the GUI rereads note metadata and the comments from the first page through the last one, and shows the newest comment. |
 | `properties`, `setProperties`, `deleteProperty` | Properties have optional `id`, `key`, `valueType` (`TEXT | NUMBER | BOOLEAN | DATE`) and string `value`. Set upserts only supplied names; omitted names remain. The GUI sends one field at a time. Delete requires the property's identity and current note revision. Check revisions atomically and advance note metadata. No caller key is present: after acknowledgement, retry reload rather than repeating the write. |
-| `files`, `upload`, `attachment` | Files list all authorized immutable files, including retained versions not embedded in the document. An `AttachmentRevision` has `attachmentId`, `revision`, `name`, `mimeType`; uploads may identify a previous immutable revision. Validate it before creating a successor. In the current editor, file IDs identify immutable blobs and their dereference revision is 1; `NoteFile.revision` is the displayed chain revision. Return actual bytes, never an unchecked URL. Upload does not commit a document reference: save the note separately. Upload has no caller key; an uncertain failure may leave an unreferenced stored blob and must not be reported as undone. |
+| `files`, `upload`, `attachment` | Files list all authorized immutable files, including retained versions not embedded in the document. `NoteFile` also allows optional `canDelete?: boolean` (omitted means allowed as before; `false` hides the delete button in the attachments tab without affecting the inline block's document-removal button). An `AttachmentRevision` has `attachmentId`, `revision`, `name`, `mimeType`; uploads may identify a previous immutable revision. Validate it before creating a successor. In the current editor, file IDs identify immutable blobs and their dereference revision is 1; `NoteFile.revision` is the displayed chain revision. Return actual bytes, never an unchecked URL. Upload does not commit a document reference: save the note separately. Upload has no caller key; an uncertain failure may leave an unreferenced stored blob and must not be reported as undone. |
 
 For idempotent operations, the host binds a key to the caller, operation, target
 and exact intent. Exact replay returns the original committed result; changed
@@ -270,7 +354,10 @@ source revisions, rule versions, reviews and actions, without granting access to
 their destinations. `accumulations` returns applied operations, immutable
 evidence, rules and result revisions. `currentKnowledge` returns the selected
 note ID/revision, explicit body origin and current items; authored text is never
-inferred to be current knowledge. `accumulationChange` selects an accumulation
+inferred to be current knowledge. The GUI also reads its first page whenever a note
+opens, its revision changes or `note-changed` fires, and shows the item count
+(`+` while more pages exist) beside the note status; the count opens the knowledge
+panel. No items or a failed read show nothing. `accumulationChange` selects an accumulation
 operation ID and returns its proposal, saved before/after comparison and recorded
 policy. All extension models, including evidence scope, source/application
 times and truncated-quote markers, are exported from the root.
@@ -413,7 +500,12 @@ it, the GUI reads through `api.attachment` and downloads a temporary object URL.
 Hosts publish identity or access revocation with `revoke()`. Each mount creates
 its own delivery generation, clears protected drafts/panels/media on revocation
 and rejects late results, including responses from adapters that ignore
-cancellation. Revocation is terminal for that mount; a subsequently authenticated
+cancellation. Revocation removes the browser-cached drafts only of the spaces
+that mount read through `spaces()`; drafts of other spaces stay. On sign-out or
+an identity change the host calls the root export `clearSpaceCachedDrafts()`
+without a space to remove every cached draft. A core operation that fails with
+`UNAUTHENTICATED | UNAUTHORIZED`, and the bundled KMS transport on HTTP 401,
+also remove every cached draft. Revocation is terminal for that mount; a subsequently authenticated
 identity needs a new mount. Before an in-place authority revalidation, publish
 `await refresh()`: it invalidates older responses and waits for subscribed
 revalidation and the actual guarded reads it starts, including React-effect
@@ -458,9 +550,11 @@ real edit-capability changes may switch the frame to its appropriate viewer.
 
 All core and extension calls use the mount's guarded adapter. Core
 `ACCESS_DENIED | UNAUTHENTICATED | UNAUTHORIZED | FORBIDDEN` errors revoke the
-mount; optional-extension errors show a panel failure. A generation change or
-disposal retires delivery with `STALE_ACCESS`. Revocation/cleanup never asserts
-that server work was cancelled or a committed write rolled back.
+mount, except `FORBIDDEN` on an attachment upload or delete, which is an
+action-level refusal rather than loss of workspace access; optional-extension
+errors show a panel failure. A generation change or disposal retires delivery
+with `STALE_ACCESS`. Revocation/cleanup never asserts that server work was
+cancelled or a committed write rolled back.
 
 ## Errors
 

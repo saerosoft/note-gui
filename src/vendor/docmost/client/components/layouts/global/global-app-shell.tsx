@@ -49,7 +49,7 @@ export default function GlobalAppShell({ children, embedded = false, header, sid
   const controls: ShellControls = { mobileOpened, desktopOpened, openMobile, toggleMobile, toggleDesktop };
   return <>
     <SkipToMain/>
-    <AppShell mode={embedded ? 'static' : 'fixed'} zIndex={120} header={embedded ? undefined : { height: 45 }} navbar={{
+    <AppShell mode={embedded ? 'static' : 'fixed'} zIndex={30} header={embedded ? undefined : { height: 45 }} navbar={{
       width: sidebarWidth, breakpoint: 'sm',
       collapsed: { mobile: !mobileOpened, desktop: !desktopOpened },
     }} padding={0} className={embedded ? layout.embeddedShell : undefined} data-chrome={embedded ? 'embedded' : 'full'}>

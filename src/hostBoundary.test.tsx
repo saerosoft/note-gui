@@ -138,8 +138,11 @@ it('uses shared write capability for creation without administrator promotion or
   const api = { ...core(), spaces: async () => [{ id: 'space', name: 'Shared viewer', accessEpoch: 1, myRole: 'VIEWER' as const }] };
   const create = vi.spyOn(api, 'create');
   render(<MantineProvider env="test"><NoteHostProvider api={api} policy={{ contentAccess: async () => sharedAccess }} host={{ access: createNoteAccess(), destinations: {} }}><Workspace api={api}/></NoteHostProvider></MantineProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: '새 페이지' }));
+  // The tree disables its creation controls while the first location and tree reads run; a click then is ignored.
+  await waitFor(() => expect(screen.getByRole('button', { name: '새 페이지' })).toHaveProperty('disabled', false));
+  fireEvent.click(screen.getByRole('button', { name: '새 페이지' }));
   expect(screen.queryByRole('combobox', { name: '공유 범위' })).toBeNull();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '새 노트 제목' })).toHaveProperty('disabled', false));
   fireEvent.change(screen.getByRole('textbox', { name: '새 노트 제목' }), { target: { value: 'Shared creation' } });
   fireEvent.click(screen.getByRole('button', { name: '현재 경로에 만들기' }));
   await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ visibility: 'SPACE', title: 'Shared creation' })));
@@ -348,6 +351,33 @@ it('unsubscribes the injected host lifecycle on unmount and ignores a late note'
   view.unmount(); await act(async () => finish(note));
   expect(stopLost).toHaveBeenCalledOnce(); expect(stopRefresh).toHaveBeenCalledOnce();
   expect(document.body.textContent).not.toContain('Independent document');
+});
+it('shows the current summary count beside the note status, keeps it fresh after note changes, and opens the knowledge panel from it', async () => {
+  const claim = (id: string) => ({ id, claimKind: 'CONFIRMED_FACT' as const, body: `Accepted claim ${id}`, resultRevision: 1, appliedAt: '2026-10-31T00:00:00Z', evidenceCount: 0, evidence: [], rules: [] });
+  let items = [claim('a'), claim('b')]; let nextCursor: string | null = null; let failing = false;
+  const currentKnowledge = vi.fn(async () => { if (failing) throw new Error('Current items unavailable'); return { noteId: 'note', revision: 1, bodyOrigin: 'HUMAN' as const, items, nextCursor }; });
+  show({ provenance: async () => ({ sources: [], rules: [], reviews: [], actions: [] }), currentKnowledge, accumulations: async () => ({ items: [], nextCursor: null }), accumulationChange: async () => { throw new Error('No comparison selected'); } });
+  const count = await screen.findByRole('button', { name: '현재 정리 2건 열기' });
+  expect(count.textContent).toBe('현재 정리 2건');
+  expect(currentKnowledge).toHaveBeenCalledWith('note', null);
+  fireEvent.click(count);
+  await screen.findByText('Accepted claim b');
+  expect(screen.getByRole('button', { name: '지식 정보' }).getAttribute('aria-expanded')).toBe('true');
+  items = [claim('c')]; nextCursor = 'next';
+  act(() => { window.dispatchEvent(new Event('note-changed')); });
+  await screen.findByRole('button', { name: '현재 정리 1+건 열기' });
+  failing = true;
+  act(() => { window.dispatchEvent(new Event('note-changed')); });
+  await waitFor(() => expect(screen.queryByRole('button', { name: /현재 정리 .*건 열기/ })).toBeNull());
+  failing = false; items = []; nextCursor = null;
+  act(() => { window.dispatchEvent(new Event('note-changed')); });
+  await waitFor(() => expect(currentKnowledge.mock.results.length).toBeGreaterThanOrEqual(5));
+  expect(screen.queryByRole('button', { name: /현재 정리 .*건 열기/ })).toBeNull();
+});
+it('shows no current summary count when the host supplies no knowledge context', async () => {
+  show();
+  await screen.findByDisplayValue('Independent document');
+  expect(screen.queryByRole('button', { name: /현재 정리 .*건 열기/ })).toBeNull();
 });
 it('refreshes contextual projections without remounting or dropping the editor draft', async () => {
   let allowed = true;
@@ -602,9 +632,9 @@ it('uses unified KMS space-visibility and version labels in pane status and menu
     <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/>
   </NoteHostProvider></MantineProvider>);
   await screen.findByDisplayValue('Independent document');
-  expect(document.querySelector('.note-body-status')?.textContent).toBe('공간 구성원 · 버전 3 · 저장됨');
+  expect(document.querySelector('.note-body-status')?.textContent).toBe('워크스페이스 구성원 · 버전 3 · 저장됨');
   fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
-  expect(await screen.findByText('공간 구성원 · 버전 3')).toBeTruthy();
+  expect(await screen.findByText('워크스페이스 구성원 · 버전 3')).toBeTruthy();
   expect(document.body.textContent).not.toContain('개정');
   expect(document.body.textContent).not.toContain('공간 공유');
 });

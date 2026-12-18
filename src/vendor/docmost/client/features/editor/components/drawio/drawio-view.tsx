@@ -13,6 +13,7 @@ import { DrawioPreview } from "@knowledge/docmost/DrawioPreview";
 import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
+import { removeEmptyDiagram, takeOpenRequest } from "@knowledge/docmost/diagramOpenRequest";
 
 export default function DrawioView(props: NodeViewProps) {
   const access = useNoteAccess();
@@ -43,10 +44,14 @@ export default function DrawioView(props: NodeViewProps) {
       if (!stored.loaded || !authorized.current) return;
     xml.current = stored.source; setInitialXML(stored.source); setDirty(false); setMessageError(""); open();
   };
+  const [autoOpened, setAutoOpened] = useState(false);
+  useEffect(() => {
+    if (stored.loaded && takeOpenRequest(props)) { setAutoOpened(true); handleOpen(); }
+  }, [stored.loaded]);
   const handleClose = useCallback(() => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); }
-  }, [stored.busy, dirty, close, t]);
+    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); if (autoOpened) removeEmptyDiagram(props); }
+  }, [stored.busy, dirty, close, t, autoOpened, props]);
   const apply = useCallback(async (source: string) => {
     if (await stored.saveData(source)) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); return true; }
     return false;

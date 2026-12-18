@@ -10,6 +10,7 @@ import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
 import { captureDiagram } from "@knowledge/docmost/diagramCapture";
 import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
 import { useNoteAccess } from "@knowledge/hostRuntime";
+import { removeEmptyDiagram, takeOpenRequest } from "@knowledge/docmost/diagramOpenRequest";
 
 export default function MermaidView(props: NodeViewProps) {
   const access = useNoteAccess();
@@ -58,16 +59,20 @@ export default function MermaidView(props: NodeViewProps) {
     return () => { active = false; };
   }, [opened, source, computedColorScheme, t]);
 
+  const [autoOpened, setAutoOpened] = useState(false);
+  useEffect(() => {
+    if (stored.loaded && takeOpenRequest(props)) { setSource(stored.source); setDirty(false); setAutoOpened(true); setOpened(true); }
+  }, [stored.loaded]);
   function close() {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { setDirty(false); setAssistantOpen(false); setOpened(false); }
+    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { setDirty(false); setAssistantOpen(false); setOpened(false); if (autoOpened) removeEmptyDiagram(props); }
   }
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} contentEditable={false}>
     <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { setSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? t("Edit source") : t("View source")}</Button></Group>
     <div className={classes.mermaid} contentEditable={false} dangerouslySetInnerHTML={{ __html: preview }}/>
     {(stored.error || error) && <p className={classes.error} role="alert">{t("{{error}} · The source is preserved.", { error: stored.error || error })}</p>}
-    <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={close} title="Mermaid" size={hasDiagramAssistant ? "xl" : "md"} closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': t('Close Mermaid') }}>
+    <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={close} zIndex={1400} title="Mermaid" size={hasDiagramAssistant ? "xl" : "md"} closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': t('Close Mermaid') }}>
       {hasDiagramAssistant && (
         <Group justify="flex-end" mb="xs">
           <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>

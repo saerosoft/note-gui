@@ -14,6 +14,7 @@ import { excalidrawLanguageCode, loadExcalidraw } from "@knowledge/docmost/excal
 import { ExcalidrawPreview } from "@knowledge/docmost/ExcalidrawPreview";
 import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
 import { useNoteAccess } from "@knowledge/hostRuntime";
+import { removeEmptyDiagram, takeOpenRequest } from "@knowledge/docmost/diagramOpenRequest";
 
 const ExcalidrawComponent = lazy(() => loadExcalidraw().then(module => ({ default: module.Excalidraw })));
 
@@ -69,10 +70,14 @@ export default function ExcalidrawView(props: NodeViewProps) {
       if (await stored.saveData(source)) { setDirty(false); setAssistantOpen(false); close(); }
     } catch { if (mounted.current) setLoadError(t("Could not save the Excalidraw source. Please try again.")); }
   }, [excalidrawAPI, stored.busy, stored.saveData, close, t]);
+  const [autoOpened, setAutoOpened] = useState(false);
+  useEffect(() => {
+    if (stored.loaded && takeOpenRequest(props)) { setAutoOpened(true); void handleOpen(); }
+  }, [stored.loaded]);
   const handleClose = useCallback(() => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) { setDirty(false); setAssistantOpen(false); close(); setExcalidrawAPI(null); }
-  }, [stored.busy, dirty, close, t]);
+    if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) { setDirty(false); setAssistantOpen(false); close(); setExcalidrawAPI(null); if (autoOpened) removeEmptyDiagram(props); }
+  }, [stored.busy, dirty, close, t, autoOpened, props]);
 
   const applyAssistantSource = useCallback((nextSource: string) => {
     try {
@@ -110,7 +115,7 @@ export default function ExcalidrawView(props: NodeViewProps) {
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
-    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={false}>
+    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={false} zIndex={1400}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
         <LoadingOverlay visible={stored.busy}/>
         <Group justify="flex-end" wrap="nowrap" bg="var(--mantine-color-body)" p="xs">

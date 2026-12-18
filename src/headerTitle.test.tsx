@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { NoteAppearanceContext } from './appearance';
 import { createNoteAccess } from './access';
@@ -56,6 +57,8 @@ function makeApi(): NoteCoreApi {
   };
 }
 
+afterEach(cleanup);
+
 describe('Pane header titlePlacement', () => {
   it('renders an editable title input in the page header and hides the redundant inline title when titlePlacement is header', async () => {
     window.localStorage.clear();
@@ -80,5 +83,114 @@ describe('Pane header titlePlacement', () => {
 
     fireEvent.change(input, { target: { value: 'Recruiting 2026' } });
     expect((input as HTMLInputElement).value).toBe('Recruiting 2026');
+  });
+
+  it('refuses a pasted header title over 240 characters with an announced message instead of cutting it', async () => {
+    window.localStorage.clear();
+    const api = makeApi();
+    render(
+      <MantineProvider env="test">
+        <NoteAppearanceContext.Provider value={{ chrome: 'embedded', toolbarMode: 'mobile', hideTabs: false, titlePlacement: 'header' }}>
+          <NoteHostProvider api={api} host={{ access: createNoteAccess(), destinations: {} }}>
+            <Pane api={api} paneId="Main" requestedId="note-recruiting" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+          </NoteHostProvider>
+        </NoteAppearanceContext.Provider>
+      </MantineProvider>,
+    );
+    const input = await screen.findByDisplayValue<HTMLInputElement>('Recruiting');
+    fireEvent.change(input, { target: { value: 'x'.repeat(240) } });
+    expect(input.value).toHaveLength(240);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(input, { target: { value: 'y'.repeat(241) } });
+    expect(input.value).toBe('x'.repeat(240));
+    expect((await screen.findByRole('alert')).textContent).toBe('제목은 240자까지 쓸 수 있어 이번 입력은 반영하지 않았습니다.');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(input, { target: { value: 'short' } });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(input.value).toBe('short');
+  });
+
+  it('safely clears header title to empty string even under StrictMode deferred updaters', async () => {
+    window.localStorage.clear();
+    const api = makeApi();
+    const access = createNoteAccess();
+
+    render(
+      <MantineProvider env="test">
+        <NoteAppearanceContext.Provider value={{ chrome: 'embedded', toolbarMode: 'mobile', hideTabs: false, titlePlacement: 'header' }}>
+          <NoteHostProvider api={api} host={{ access, destinations: {} }}>
+            <StrictMode>
+              <Pane api={api} paneId="Main" requestedId="note-recruiting" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+            </StrictMode>
+          </NoteHostProvider>
+        </NoteAppearanceContext.Provider>
+      </MantineProvider>,
+    );
+
+    const input = await screen.findByDisplayValue('Recruiting');
+    fireEvent.change(input, { target: { value: '' } });
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
+  });
+
+  it('saves via Ctrl/Cmd+S when dirty, ignores clean/read-only, and never saves twice', async () => {
+    window.localStorage.clear();
+    let resolveSave!: (note: Note) => void;
+    const save = vi.fn().mockImplementation((_id: string, input: { title: string }) => new Promise<Note>(resolve => {
+      resolveSave = resolve;
+      void input;
+    }));
+    const api: NoteCoreApi = { ...makeApi(), save };
+    const access = createNoteAccess();
+
+    const { unmount } = render(
+      <MantineProvider env="test">
+        <NoteAppearanceContext.Provider value={{ chrome: 'embedded', toolbarMode: 'mobile', hideTabs: false, titlePlacement: 'header' }}>
+          <NoteHostProvider api={api} host={{ access, destinations: {} }}>
+            <Pane api={api} paneId="Main" requestedId="note-recruiting" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+          </NoteHostProvider>
+        </NoteAppearanceContext.Provider>
+      </MantineProvider>,
+    );
+
+    const input = await screen.findByDisplayValue('Recruiting');
+    // Clean note: Ctrl+S prevents default and does not call save
+    const cleanEvent = new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+
+    // Dirty note: rapid double Ctrl+S calls save exactly once
+    fireEvent.change(input, { target: { value: 'Updated via shortcut' } });
+    fireEvent.keyDown(input, { key: 's', code: 'KeyS', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 's', code: 'KeyS', metaKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][1].title).toBe('Updated via shortcut');
+
+    await act(async () => {
+      resolveSave({ ...sampleNote, title: 'Updated via shortcut', revision: 4 });
+    });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true));
+    unmount();
+
+    // Read-only note: Ctrl+S does not call save
+    const roSave = vi.fn();
+    const roApi: NoteCoreApi = {
+      ...makeApi(),
+      note: async () => ({ ...sampleNote, canEdit: false }),
+      save: roSave,
+    };
+    render(
+      <MantineProvider env="test">
+        <NoteAppearanceContext.Provider value={{ chrome: 'embedded', toolbarMode: 'mobile', hideTabs: false, titlePlacement: 'header' }}>
+          <NoteHostProvider api={roApi} host={{ access: createNoteAccess(), destinations: {} }}>
+            <Pane api={roApi} paneId="Main" requestedId="note-recruiting" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+          </NoteHostProvider>
+        </NoteAppearanceContext.Provider>
+      </MantineProvider>,
+    );
+    const roInput = await screen.findByDisplayValue('Recruiting');
+    fireEvent.keyDown(roInput, { key: 's', code: 'KeyS', ctrlKey: true });
+    expect(roSave).not.toHaveBeenCalled();
   });
 });

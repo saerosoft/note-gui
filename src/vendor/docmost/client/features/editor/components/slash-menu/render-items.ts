@@ -31,7 +31,7 @@ export default function renderItems() {
       component = new ReactRenderer(CommandList, { props: { ...props, items: { basic: props.items }, listId }, editor: props.editor });
       getReferenceClientRect = props.clientRect || null;
       popup = document.createElement('div');
-      Object.assign(popup.style, { zIndex: '199', position: 'fixed', top: '0', left: '0' });
+      Object.assign(popup.style, { zIndex: '45', position: 'fixed', top: '0', left: '0' });
       // The access boundary hides this popup with its pane, including during reauthorization.
       const pane = props.editor.view.dom.closest('.pane');
       if (!pane) { destroy(); return; }

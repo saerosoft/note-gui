@@ -26,6 +26,20 @@ export function DrawioPreview({ source, origin }: { source?: string; origin: str
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [origin, source, revoked, rendered]);
+  useEffect(() => {
+    if (!origin || !source || revoked || rendered) return;
+    let previous = document.activeElement;
+    const remember = (event: FocusEvent) => { if (event.target !== frame.current) previous = event.target as Element; };
+    // Draw.io focuses its own window when it loads; the hidden export frame hands the keyboard back to whoever had it.
+    const reclaim = () => {
+      if (!frame.current || document.activeElement !== frame.current) return;
+      frame.current.blur();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+    document.addEventListener('focusin', remember);
+    window.addEventListener('blur', reclaim);
+    return () => { document.removeEventListener('focusin', remember); window.removeEventListener('blur', reclaim); };
+  }, [origin, source, revoked, rendered]);
   if (!origin || !source || revoked) return null;
   if (image && rendered) return <div className="drawio-preview"><img src={image.url} alt={t('Draw.io diagram preview')}/></div>;
   return <div className="drawio-preview">

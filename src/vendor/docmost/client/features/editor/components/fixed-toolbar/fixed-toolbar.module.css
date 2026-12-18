@@ -6,7 +6,7 @@
   inset-inline-end: auto;
   width: 100%;
   flex-shrink: 0;
-  z-index: 99;
+  z-index: 25;
   display: flex;
   align-items: center;
   min-height: 44px;

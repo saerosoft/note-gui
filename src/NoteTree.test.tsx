@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NoteApi, TreeNote } from './model';
 import { NoteTree } from './NoteTree';
@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.mocked(draggable).mockClear();
   vi.mocked(dropTargetForElements).mockClear();
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -52,9 +53,8 @@ it('moves a dragged note under the note it is dropped on', async () => {
   await screen.findByRole('treeitem', { name: 'Alpha' });
   drag(row('Alpha'), row('Beta'));
   await waitFor(() => expect(value.move).toHaveBeenCalledExactlyOnceWith(['note-0'], 'note-1', 'space'));
-  const destination = await screen.findByRole('link', { name: '이동한 공간에서 열기' });
-  expect(destination.getAttribute('href')).toBe(`${import.meta.env.BASE_URL}?space=space&note=note-0`);
-  expect(destination.getAttribute('target')).toBe('_blank');
+  await screen.findByText('노트를 이동했습니다.');
+  expect(screen.queryByRole('link', { name: '이동한 워크스페이스에서 열기' })).toBeNull();
 });
 
 it('moves the whole selection when a selected note is dragged to the root', async () => {
@@ -136,11 +136,11 @@ it('explains a rejected move parent while retaining the selection and requiring 
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '선택 노트 이동' }).disabled).toBe(false);
   expect(value.move).toHaveBeenCalledExactlyOnceWith(['note-0'], 'note-1', 'space');
   expect(value.tree).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('link', { name: '이동한 공간에서 열기' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '이동한 워크스페이스에서 열기' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: '다시 선택' }));
   fireEvent.click(screen.getByRole('button', { name: '선택 노트 이동' }));
-  await screen.findByRole('link', { name: '이동한 공간에서 열기' });
+  await screen.findByText('노트를 이동했습니다.');
   expect(value.move).toHaveBeenCalledTimes(2);
   expect(value.move).toHaveBeenLastCalledWith(['note-0'], null, 'space');
   expect(screen.queryByRole('alert')).toBeNull();
@@ -202,7 +202,7 @@ it.each(['resolve', 'reject'] as const)('does not restore a late move %s or dest
   expect(screen.queryByRole('treeitem')).toBeNull();
   expect(screen.queryByText('Beta', { selector: 'strong' })).toBeNull();
   expect(screen.queryByRole('button', { name: '선택 노트 이동' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '이동한 공간에서 열기' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '이동한 워크스페이스에서 열기' })).toBeNull();
   expect(value.move).toHaveBeenCalledTimes(1);
   expect(value.tree).toHaveBeenCalledTimes(1);
 });
@@ -269,7 +269,7 @@ it.each([
   }
 
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.queryByRole('link', { name: '이동한 공간에서 열기' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '이동한 워크스페이스에서 열기' })).toBeNull();
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Alpha 선택' }).checked).toBe(true);
   expect(screen.getByText('Beta', { selector: 'strong' })).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '선택 노트 이동' }).disabled).toBe(false);
@@ -277,7 +277,7 @@ it.each([
   expect(value.move).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole('button', { name: '선택 노트 이동' }));
-  await screen.findByRole('link', { name: '이동한 공간에서 열기' });
+  await screen.findByText('노트를 이동했습니다.');
   expect(value.move).toHaveBeenCalledTimes(2);
   expect(value.move).toHaveBeenLastCalledWith(['note-0'], 'note-1', 'space');
 });
@@ -422,4 +422,107 @@ it.each(['page-2', ''])('renders the tree pager row whenever pagination is avail
   await screen.findByRole('treeitem', { name: 'Alpha' });
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '이전' }).disabled).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '다음' }).disabled).toBe(false);
+});
+
+it('refuses a new note title over 240 characters with an announced message instead of cutting it', async () => {
+  show();
+  await screen.findByRole('treeitem', { name: 'Alpha' });
+  fireEvent.click(screen.getByRole('button', { name: '새 페이지' }));
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: '새 노트 제목' });
+  fireEvent.change(input, { target: { value: 'a'.repeat(240) } });
+  expect(input.value).toHaveLength(240);
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(input, { target: { value: 'b'.repeat(241) } });
+  expect(input.value).toBe('a'.repeat(240));
+  expect(screen.getByRole('alert').textContent).toBe('제목은 240자까지 쓸 수 있어 이번 입력은 반영하지 않았습니다.');
+  fireEvent.change(input, { target: { value: 'a'.repeat(239) } });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('hides cross-space move UI when only one writable space exists and shows it when multiple exist', async () => {
+  show();
+  await screen.findByRole('treeitem', { name: 'Alpha' });
+  expect(screen.queryByLabelText('대상 워크스페이스')).toBeNull();
+  expect(screen.queryByText(/같은 조직의 다른 워크스페이스를 선택할 수 있으며/)).toBeNull();
+  expect(screen.getByText(/이 워크스페이스 안에서 함께 이동합니다/)).toBeTruthy();
+  cleanup();
+
+  const move = vi.fn().mockResolvedValue(undefined);
+  const api = {
+    spaces: vi.fn().mockResolvedValue([
+      { id: 'space-a', name: 'Space A', accessEpoch: 1, myRole: 'OWNER' },
+      { id: 'space-b', name: 'Space B', accessEpoch: 1, myRole: 'OWNER' },
+    ]),
+    tree: vi.fn().mockResolvedValue({ items: notes, nextCursor: null }),
+    findNotes: vi.fn().mockResolvedValue([]),
+    move,
+  } as unknown as NoteApi;
+  render(<MantineProvider><NoteTree api={api} spaceId="space-a" activeNoteId={null} onOpen={vi.fn()}/></MantineProvider>);
+  await screen.findByRole('treeitem', { name: 'Alpha' });
+  const spaceSelect = screen.getByRole('combobox', { name: '대상 워크스페이스' });
+  expect(spaceSelect).toBeTruthy();
+  expect(screen.getByText(/같은 조직의 다른 워크스페이스를 선택할 수 있으며/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Alpha 선택' }));
+  fireEvent.click(spaceSelect);
+  fireEvent.click(await screen.findByRole('option', { name: 'Space B', hidden: true }));
+  fireEvent.click(screen.getByRole('button', { name: '선택 노트 이동' }));
+  await waitFor(() => expect(move).toHaveBeenCalledExactlyOnceWith(['note-0'], null, 'space-b'));
+  const destination = await screen.findByRole('link', { name: '이동한 워크스페이스에서 열기' });
+  expect(destination.getAttribute('href')).toBe(`${import.meta.env.BASE_URL}?space=space-b&note=note-0`);
+  expect(destination.getAttribute('target')).toBe('_blank');
+});
+
+it('allows creating a child note in the current focused path', async () => {
+  const create = vi.fn().mockResolvedValue({
+    id: 'child-note', spaceId: 'space', title: 'Child page', revision: 1,
+    bodyJson: { type: 'doc', content: [{ type: 'paragraph' }] }, visibility: 'SPACE', parentId: 'note-0', canEdit: true,
+  });
+  const onOpen = vi.fn();
+  const api = {
+    spaces: vi.fn().mockResolvedValue([{ id: 'space', name: 'Space', accessEpoch: 1, myRole: 'OWNER' }]),
+    tree: vi.fn().mockResolvedValue({ items: notes, nextCursor: null }),
+    findNotes: vi.fn().mockResolvedValue([]),
+    create,
+  } as unknown as NoteApi;
+  render(<MantineProvider><NoteTree api={api} spaceId="space" activeNoteId={null} onOpen={onOpen}/></MantineProvider>);
+  await screen.findByRole('treeitem', { name: 'Alpha' });
+  fireEvent.click(screen.getByRole('button', { name: 'Alpha 하위 트리에 집중' }));
+  await waitFor(() => expect(api.tree).toHaveBeenLastCalledWith('space', 'note-0', null));
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '새로고침' }).disabled).toBe(false));
+
+  fireEvent.click(screen.getByRole('button', { name: '새 페이지' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '새 노트 제목' }), { target: { value: 'Child page' } });
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '현재 경로에 만들기' });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+    spaceId: 'space',
+    title: 'Child page',
+    parentId: 'note-0',
+    visibility: 'SPACE',
+  })));
+  expect(onOpen).toHaveBeenCalledWith('child-note');
+});
+
+it('shows a host-supplied note icon and colour in the tree row and keeps the default icon otherwise', async () => {
+  const api = {
+    spaces: vi.fn().mockResolvedValue([{ id: 'space', name: 'Space', accessEpoch: 1, myRole: 'OWNER' }]),
+    tree: vi.fn().mockResolvedValue({ items: [
+      { id: 'rocket', title: 'Launch', parentId: null, hasChildren: false, revision: 1, icon: '🚀', iconColor: '#7C3AED' },
+      { id: 'tinted', title: 'Tinted', parentId: null, hasChildren: false, revision: 1, iconColor: '#059669' },
+      { id: 'plain', title: 'Plain', parentId: null, hasChildren: false, revision: 1 },
+    ], nextCursor: null }),
+    findNotes: vi.fn().mockResolvedValue([]),
+    move: vi.fn(),
+  } as unknown as NoteApi;
+  render(<MantineProvider><NoteTree api={api} spaceId="space" activeNoteId={null} onOpen={vi.fn()}/></MantineProvider>);
+  const launch = await screen.findByRole('treeitem', { name: 'Launch' });
+  const emoji = within(launch).getByText('🚀');
+  expect(emoji.getAttribute('aria-hidden')).toBe('true');
+  expect(emoji.style.color).toBe('rgb(124, 58, 237)');
+  expect(launch.querySelector('svg.tabler-icon-file-description')).toBeNull();
+  const tinted = row('Tinted').querySelector<SVGElement>('svg.tabler-icon-file-description')!;
+  expect(tinted.style.color).toBe('rgb(5, 150, 105)');
+  const plain = row('Plain').querySelector<SVGElement>('svg.tabler-icon-file-description')!;
+  expect(plain.style.color).toBe('');
 });

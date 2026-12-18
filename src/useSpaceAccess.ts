@@ -8,12 +8,21 @@ import { docmostI18n } from './docmost/i18n';
 const ACCESS_CHECK_INTERVAL = 30_000;
 const ACCESS_CHECK_DEADLINE = 30_000;
 
+const timeoutMessage = () => docmostI18n.t('The access check timed out. Try again.');
+const isTimeoutError = (value: unknown) => typeof value === 'object' && value !== null && Reflect.get(value, 'name') === 'TimeoutError';
+
 function withinAccessDeadline<T>(operation: Promise<T>): Promise<T> {
   let timer = 0;
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = window.setTimeout(() => reject(new Error(docmostI18n.t('The access check timed out. Try again.'))), ACCESS_CHECK_DEADLINE);
+    timer = window.setTimeout(() => reject(Object.assign(new Error(timeoutMessage()), { name: 'TimeoutError' })), ACCESS_CHECK_DEADLINE);
   });
   return Promise.race([operation, deadline]).finally(() => window.clearTimeout(timer));
+}
+
+// A host request deadline reaches the check as a network failure caused by `TimeoutError`.
+function accessFailure(error: unknown): Error {
+  if (isTimeoutError(error) || (error instanceof Error && isTimeoutError(error.cause))) return new Error(timeoutMessage());
+  return error instanceof Error ? error : new Error(docmostI18n.t('Could not check access. Try again.'));
 }
 
 export function useSpaceAccess(api: NoteCoreApi) {
@@ -73,7 +82,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
       if (!active.current || stopped.current || sequence !== request.current) return;
       version.current++;
       blocked.current = true;
-      setFailure(error instanceof Error ? error : new Error(docmostI18n.t('Could not check access. Try again.')));
+      setFailure(accessFailure(error));
       setRefreshing(false);
       if (hostRefresh) throw error;
     } finally {

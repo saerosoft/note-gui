@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { sanitizeUrl } from "../sanitizeUrl";
+import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 
 export interface AttachmentOptions {
   HTMLAttributes: Record<string, any>;
@@ -118,12 +119,11 @@ export const Attachment = Node.create<AttachmentOptions>({
     return {
       setAttachment:
         (attrs: AttachmentAttributes) =>
-        ({ commands }) => {
-          return commands.insertContent({
-            type: "attachment",
-            attrs: attrs,
-          });
-        },
+        ({ chain }) =>
+          chain()
+            .insertContent({ type: "attachment", attrs: attrs })
+            .command(continueAfterInsertedBlock)
+            .run(),
     };
   },
 

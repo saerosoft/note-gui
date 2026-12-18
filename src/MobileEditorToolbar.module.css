@@ -3,7 +3,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 120;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -13,6 +13,14 @@
   overflow-x: auto;
   flex-shrink: 0;
   -webkit-overflow-scrolling: touch;
+}
+
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  flex-shrink: 0;
+  background: var(--mantine-color-body);
 }
 
 .bar::-webkit-scrollbar {
@@ -127,5 +135,12 @@
   .bar,
   .sheetBackdrop {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-width: 44px;
+    height: 44px;
   }
 }

@@ -92,7 +92,7 @@ export function CalloutMenu({ editor, appendTo }: EditorMenuProps) {
       appendTo={appendTo}
       pluginKey={`callout-menu`}
       ref={(element) => {
-        if (element) element.style.zIndex = "99";
+        if (element) element.style.zIndex = "35";
       }}
       updateDelay={0}
       getReferencedVirtualElement={getReferencedVirtualElement}

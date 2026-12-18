@@ -86,6 +86,18 @@
   color: var(--mantine-color-dimmed);
   font-weight: 500;
 }
+.note-title-limit-message {
+  margin: 4px 0 0;
+  max-width: 320px;
+  color: var(--mantine-color-error);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.page-title .note-title-limit-message { max-width: none; margin: 0 1.25rem 4px; }
+@media (max-width: 48em) {
+  .page-title .note-title-limit-message { margin-inline: 0.75rem; }
+}
 .note-print-title { display: none; }
 @media print {
   .note-print-title { display: block; margin: 0 0 8px; font-size: 24px; font-weight: 700; }
@@ -95,8 +107,9 @@
   z-index: 1500;
   min-width: 212px;
   max-width: 268px;
-  max-height: min(76vh, 460px);
+  max-height: calc(100dvh - 16px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border-radius: 10px;
   border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
@@ -175,6 +188,10 @@
 .note-knowledge-panels { display: flex; flex-direction: column; gap: 12px; }
 .note-panel-content[hidden], .note-detail-panels[hidden], .note-knowledge-panels[hidden] { display: none; }
 .note-panels [role=tablist] { flex-wrap: wrap; }
+/* The drawer body is a bounded column: a detail panel scrolls inside it, so the comment composer stays inside the drawer. */
+.note-aside-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; }
+.note-aside-body > .note-detail-panels:not([hidden]), .note-detail-panels > .note-panels { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.note-panels > .note-panel-content:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .context-card { padding: 12px 14px; border-radius: 8px; background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7)); border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); display: flex; flex-direction: column; gap: 8px; font-size: var(--mantine-font-size-sm); }
 .context-card h2 { margin: 0; font-size: var(--mantine-font-size-sm); font-weight: 600; color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-dark-0)); }
 .context-card p, .context-card ul { margin: 0; line-height: 1.5; }
@@ -191,9 +208,18 @@
 .note-gui-pane pre code { font-family: inherit; }
 .note-attachments { overflow-wrap: anywhere; }
 .excalidraw-preview img { display: block; max-width: 100%; height: auto; max-height: 480px; }
+.excalidraw { isolation: isolate; }
+.excalidraw .excalidraw__canvas-wrapper { position: absolute; inset: 0; width: 100%; height: 100%; }
+.excalidraw .excalidraw__canvas,
+.excalidraw .excalidraw__canvas.static,
+.excalidraw .excalidraw__canvas.interactive { position: absolute; top: 0; left: 0; max-width: none; max-height: none; }
+.excalidraw .range-wrapper .range-input[type="range"] { height: 4px; min-height: 0; padding: 0; border: 0; }
+.excalidraw .value-bubble,
+.excalidraw .zero-label { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .drawio-preview img { display: block; max-width: 100%; height: auto; max-height: 480px; margin: 0 auto; }
 .drawio-preview-frame { position: fixed; left: -10000px; top: 0; width: 1024px; height: 768px; border: 0; visibility: hidden; pointer-events: none; }
 /* Non-portaled native dialogs still use the viewport as their horizontal origin. */
+.note-gui-pane-root .mantine-Modal-inner { inset-inline: 0; }
 .drawio-dialog-viewport { inset: 0; }
 .drawio-dialog { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .drawio-dialog > header { flex-shrink: 0; }
@@ -205,8 +231,17 @@
   .note-gui-panes[data-split=true] .note-gui-pane-root { min-height: 70dvh; }
 }
 @media (max-width: 47.99em) {
+  .note-page-breadcrumb { flex: 1 0 100%; min-width: 0; }
   .note-page-breadcrumb > svg { display: none; }
+  .note-page-actions { flex: 1 1 100%; justify-content: flex-end; justify-content: safe flex-end; max-width: 100%; overflow-x: auto; }
+  .note-page-actions > * { flex-shrink: 0; }
   .note-gui-tabs [role=tab] { max-width: 160px; }
   .note-gui-tabs-controls button { min-height: 36px; min-width: 36px; }
   .note-gui-pane .empty button { margin-top: 8px; min-height: 44px; }
+}
+
+/* Panel open and close controls are touch targets of at least 44 px on touch screens. */
+@media (pointer: coarse) {
+  .note-aside-close,
+  .note-page-actions .mantine-ActionIcon-root { min-width: 44px; min-height: 44px; }
 }

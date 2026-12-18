@@ -8,6 +8,7 @@ import { Image } from '@tiptap/extension-image';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { codeLowlight } from '../docmost/codeLanguages';
 import { docmostI18n } from '../docmost/i18n';
+import { linkHref } from '../docmost/safeLinkUrl';
 import { isWhiteBackgroundNoise, normalizeCssColor, normalizeTextAlign } from './htmlPaste';
 import CodeBlockView from '../vendor/docmost/client/features/editor/components/code-block/code-block-view';
 import { Attachment } from '../vendor/attachment/attachment';
@@ -23,7 +24,7 @@ import MermaidView from '../vendor/docmost/client/features/editor/components/cod
 function diagram(name: string, view: typeof DrawioView) {
   return Node.create({
     name, group: 'block', atom: true, draggable: true,
-    addAttributes() { return { fileId: { default: null }, source: { default: null } }; },
+    addAttributes() { return { fileId: { default: null }, source: { default: '' } }; },
     parseHTML() { return [{ tag: `div[data-type="${name}"]` }]; },
     renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-type': name })]; },
     addNodeView() { return ReactNodeViewRenderer(view); },
@@ -193,13 +194,14 @@ export function editorExtensions() {
     StarterKit.configure({ link: false, orderedList: false, codeBlock: false }),
     CodeBlockLowlight.extend({ addNodeView() { return ReactNodeViewRenderer(CodeBlockView); } }).configure({ lowlight: codeLowlight }),
     OrderedList.extend({ addAttributes() { const attrs: Attributes = this.parent?.() || {}; delete attrs.type; return attrs; } }),
-    Link.extend({ addAttributes() { return { href: { default: null }, title: { default: null } }; } }).configure({ openOnClick: false, protocols: ['https', 'http', 'mailto'], HTMLAttributes: { rel: 'noopener noreferrer' } }),
+    Link.extend({ addAttributes() { return { href: { default: null, parseHTML: element => linkHref(element.getAttribute('href') ?? '') }, title: { default: null } }; } })
+      .configure({ openOnClick: false, protocols: ['https', 'http', 'mailto', 'tel'], defaultProtocol: 'https', isAllowedUri: url => linkHref(url) !== null, HTMLAttributes: { rel: 'noopener noreferrer' } }),
     TextStyle,
     Highlight,
     Subscript,
     Superscript,
     TextAlign,
-    TaskList, TaskItem.configure({ nested: true }),
+    TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: node => docmostI18n.t('Task item checkbox: {{text}}', { text: node.firstChild?.textContent || docmostI18n.t('Empty item') }) } }),
     Table.configure({ resizable: true }), TableRow,
     TableCell.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
     TableHeader.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),

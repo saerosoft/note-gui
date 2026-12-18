@@ -7,7 +7,7 @@ import { DocmostHistory } from './docmost/DocmostHistory';
 import { NoteProperties, type PropertyDraft } from './NoteProperties';
 import { NoteRelations } from './NoteRelations';
 import { NoteAttachments } from './NoteAttachments';
-import type { AddComment, Comment, Note, NoteCoreApi, Page, Revision } from './model';
+import type { AddComment, CommentPage, Note, NoteCoreApi, Page, Revision } from './model';
 import { useNoteAccess, useRelations, useNoteAssociations } from './hostRuntime';
 import { NoteAssociations } from './NoteAssociations';
 
@@ -28,7 +28,9 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     const next = value as NotePanel;
     setLocalPanel(next); onPanelChange?.(next);
   }
-  const [comments, setComments] = useState<Page<Comment>>({ items: [], nextCursor: null });
+  const [comments, setComments] = useState<CommentPage>({ items: [], nextCursor: null });
+  const revealNewestComment = useRef(false);
+  const [newestCommentReveal, setNewestCommentReveal] = useState(0);
   const [history, setHistory] = useState<Page<Revision>>({ items: [], nextCursor: null });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,7 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
   const commentDraft = suppliedCommentDraft ?? localCommentDraft;
   const updateCommentDraft = onCommentDraftChange ?? setLocalCommentDraft;
   const mounted = useRef(true);
+  const commenting = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const ownsTab = isCurrent ?? (() => mounted.current);
   useEffect(() => {
@@ -46,7 +49,18 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
       const request = ++sequence;
       setError(''); setBusy(true); setLoaded(false); setComments({ items: [], nextCursor: null }); setHistory({ items: [], nextCursor: null });
       try {
-        if (panel === 'comments') { const value = await api.comments(note.id, null); if (alive && request === sequence) setComments(value); }
+        if (panel === 'comments') {
+          const revealing = revealNewestComment.current;
+          let value = await api.comments(note.id, null);
+          while (revealing && value.nextCursor !== null && alive && request === sequence) {
+            const next = await api.comments(note.id, value.nextCursor);
+            value = { items: [...value.items, ...next.items].slice(-100), nextCursor: next.nextCursor, total: next.total ?? value.total };
+          }
+          if (alive && request === sequence) {
+            setComments(value);
+            if (revealing) { revealNewestComment.current = false; setNewestCommentReveal(count => count + 1); }
+          }
+        }
         if (panel === 'history') { const value = await api.history(note.id, null); if (alive && request === sequence) setHistory(value); }
         if (alive && request === sequence) { setLoaded(true); if (reload) updateCommentDraft(value => value.error ? { ...value, error: undefined } : value); }
       } catch (failure) { if (alive && request === sequence) setError((failure as Error).message); }
@@ -67,7 +81,8 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     finally { setBusy(false); }
   }
   async function comment(message: string) {
-    if (busy || commentDraft.busy || !message.trim()) return false;
+    if (commenting.current || busy || commentDraft.busy || !message.trim()) return false;
+    commenting.current = true;
     const previous = commentDraft.pending;
     const request = previous && previous.noteId === note.id && previous.input.body === message
       ? previous : { noteId: note.id, input: { body: message, idempotencyKey: crypto.randomUUID() } };
@@ -79,10 +94,10 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
       committed = true;
       if (!ownsTab()) return true;
       updateCommentDraft(value => ({ ...value, pending: undefined, body: value.body === message ? '' : value.body }));
-      const [comments, current] = await Promise.all([api.comments(request.noteId, null), api.note(request.noteId)]);
-      if (ownsTab()) { onRevision(current); setComments(comments); }
+      const current = await api.note(request.noteId);
+      if (ownsTab()) { revealNewestComment.current = true; onRevision(current); setReload(value => value + 1); }
     } catch (failure) { updateCommentDraft(value => ({ ...value, error: (failure as Error).message })); }
-    finally { if (ownsTab()) { setBusy(false); updateCommentDraft(value => ({ ...value, busy: false })); } }
+    finally { commenting.current = false; if (ownsTab()) { setBusy(false); updateCommentDraft(value => ({ ...value, busy: false })); } }
     return committed;
   }
   return <aside className="note-panels" aria-label={t('Note details')}>
@@ -91,8 +106,8 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     </Tabs.List></Tabs>
     {(error || commentDraft.error) && <p role="alert">{error || commentDraft.error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
     {(error || commentDraft.error) && !busy && !commentDraft.busy && <Button variant="subtle" onClick={() => void retryRead()}>{t('Reload note details')}</Button>}
-    {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content"><CommentListWithTabs comments={comments} canComment={note.canEdit} isLoading={busy || commentDraft.busy} showEmpty={loaded} draft={commentDraft.body} onDraftChange={body => updateCommentDraft(value => ({ ...value, body }))} onSave={comment}
-      onLoadMore={() => void perform(async () => { const page = await api.comments(note.id, comments.nextCursor); setComments({ items: [...comments.items, ...page.items].slice(-100), nextCursor: page.nextCursor }); })}/></div>}
+    {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content"><CommentListWithTabs comments={comments} canComment={note.canEdit} isLoading={busy || commentDraft.busy} showEmpty={loaded} revealNewest={newestCommentReveal} draft={commentDraft.body} onDraftChange={body => updateCommentDraft(value => ({ ...value, body }))} onSave={comment}
+      onLoadMore={() => void perform(async () => { const page = await api.comments(note.id, comments.nextCursor); setComments({ items: [...comments.items, ...page.items].slice(-100), nextCursor: page.nextCursor, total: page.total ?? comments.total }); })}/></div>}
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
       {dirty && <p>{t('Save your current changes before restoring.')}</p>}
       <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}

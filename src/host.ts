@@ -48,8 +48,38 @@ export interface NoteActiveDraftSnapshot {
 export interface NoteDiagramPatchItem {
   kind: NoteDiagramKind;
   source: string;
-  /** Optional zero-based index among existing diagram nodes of the same kind to update in place; omit to insert. */
+  /** Zero-based index among the body's diagram nodes of the same kind; used only when no node of that kind has the same `source`. Omit to insert. */
   replaceIndex?: number;
+}
+
+/** Rule that made `applyPatchWithResult` refuse a patch. */
+export type NoteApplyRefusalCode =
+  | 'NOT_EDITABLE'
+  | 'NOTE_CHANGED'
+  | 'INVALID_DOCUMENT'
+  | 'INVALID_DIAGRAM'
+  | 'MISSING_FILE'
+  | 'UNSAFE_LINK'
+  | 'UPLOAD_FAILED';
+
+export interface NoteApplyRefusal {
+  code: NoteApplyRefusalCode;
+  /** English developer-facing detail; hosts show their own localized text per `code`. */
+  message: string;
+  /** Child indexes from the patch `body` root to the offending node (`[2]` is the third top-level block). */
+  path?: number[];
+  nodeType?: string;
+  /** Offending node or mark attribute, or the mark type for an unknown mark. */
+  attribute?: string;
+  /** Index into `patch.diagrams` for diagram and upload refusals. */
+  diagramIndex?: number;
+}
+
+export interface NoteApplyDraftResult {
+  applied: boolean;
+  /** Attachment IDs this call uploaded, also when it was refused after an upload. */
+  uploadedFileIds: string[];
+  refusal?: NoteApplyRefusal;
 }
 
 export type NoteApplyDraftMode = 'replace_document' | 'replace_selection' | 'insert_below';
@@ -70,7 +100,14 @@ export interface NoteDocumentAssistantContext {
   editable: boolean;
   getDraft: () => NoteActiveDraftSnapshot | null;
   applyPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  /** Same as `applyPatch`, but validates before any upload and reports the uploads and the refusal reason. Never throws for an upload failure. */
+  applyPatchWithResult: (patch: NoteApplyDraftPatch) => Promise<NoteApplyDraftResult>;
+  /** Saves the open note through the same path as the Save button and Ctrl/Cmd+S; resolves true only when a save was accepted. */
+  save: () => Promise<boolean>;
+  /** Reports that the host lost access to this one note; the GUI keeps the unsaved text available for copying instead of retiring the workspace. */
+  reportNoteAccessLost: () => void;
   captureDiagram: (kind: NoteDiagramKind, source: string) => Promise<NoteDiagramCaptureResult>;
+  /** Closes the panel and returns the focus to the note body. */
   close: () => void;
 }
 
@@ -238,8 +275,10 @@ export interface MountedNoteGui {
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */
   subscribeActiveDraft: (listener: (snapshot: NoteActiveDraftSnapshot | null) => void) => () => void;
-  /** Applies a title/body/diagram patch to the active editable note draft with TipTap undo support. */
+  /** Applies a title/body/diagram patch to the active editable note draft as one undo step of the note body editor. */
   applyDraftPatch: (patch: NoteApplyDraftPatch) => Promise<boolean>;
+  /** Same as `applyDraftPatch`, with the uploads and the refusal reason. */
+  applyDraftPatchWithResult: (patch: NoteApplyDraftPatch) => Promise<NoteApplyDraftResult>;
   /** Renders, structurally validates, and captures a bounded PNG for a diagram source in the browser. */
   captureDiagram: (kind: NoteDiagramKind, source: string, options?: { theme?: NoteColorScheme }) => Promise<NoteDiagramCaptureResult>;
 }

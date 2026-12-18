@@ -420,7 +420,7 @@ for (const { colorScheme, chrome } of MATRIX) {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('textbox', { name: '노트 본문', exact: true })).toBeVisible();
     // Wait for navbar collapse transition to complete and confirm navbar is fully off-canvas.
-    const nav = rootLocator.getByRole('navigation', { name: '공간 탐색' });
+    const nav = rootLocator.getByRole('navigation', { name: '워크스페이스 탐색' });
     await expect.poll(async () => {
       const slotLeft = chrome === 'embedded' ? (await rootLocator.boundingBox())!.x : 0;
       const box = await nav.boundingBox();
