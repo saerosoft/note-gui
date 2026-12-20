@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, openDraft, prepareSave, reorder } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, hydrateCachedDraft, openDraft, prepareSave, reorder } from './paneState';
 import type { Note } from './model';
 
 const note: Note = { id: 'note', spaceId: 'space', title: 'Title', revision: 1, bodyOrigin: 'HUMAN', bodyJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Original' }] }] }, visibility: 'PRIVATE', canEdit: true, parentId: null };
@@ -64,5 +64,37 @@ describe('pane draft ownership', () => {
     const saved = acceptSave(prepareSave(editDraft(opened, { body: paragraph('Saved later') })), { ...note, revision: 2, bodyJson: paragraph('Saved later') }, 1);
     expect(editDraft(saved, { body: paragraph('Original') }).dirty).toBe(true);
     expect(editDraft(saved, { body: paragraph('Saved later') }).dirty).toBe(false);
+  });
+  it('retains stale cached baseRevision over newer server revision across edits and metadata refreshes until explicitly reset or saved', () => {
+    const serverR3: Note = { ...note, revision: 3, title: 'Web R3', bodyJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Web Save' }] }] } };
+    const hydrated = hydrateCachedDraft(serverR3, {
+      title: 'App Draft',
+      body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'App Body' }] }] },
+      baseRevision: 2,
+    });
+    expect(hydrated.note.revision).toBe(2);
+    expect(hydrated.dirty).toBe(true);
+    expect(hydrated.staleBase).toBe(true);
+    expect(hasServerChanges(hydrated, serverR3)).toBe(true);
+    expect(prepareSave(hydrated).pending?.input.expectedRevision).toBe(2);
+
+    // Even editing to match server r3 or refreshing metadata keeps the stale baseRevision 2.
+    const edited = editDraft(hydrated, { title: serverR3.title, body: structuredClone(serverR3.bodyJson) });
+    expect(edited.dirty).toBe(true);
+    expect(edited.staleBase).toBe(true);
+    expect(edited.note.revision).toBe(2);
+    const refreshed = acceptMetadata(edited, { ...serverR3, canEdit: false });
+    expect(refreshed.note.revision).toBe(2);
+    expect(refreshed.note.canEdit).toBe(false);
+    expect(refreshed.staleBase).toBe(true);
+
+    // Same-revision cached draft stays non-stale and opens clean when identical.
+    const sameClean = hydrateCachedDraft(serverR3, { title: serverR3.title, body: structuredClone(serverR3.bodyJson), baseRevision: 3 });
+    expect(sameClean.dirty).toBe(false);
+    expect(sameClean.staleBase).toBeUndefined();
+    const sameDirty = hydrateCachedDraft(serverR3, { title: 'Edited R3', body: structuredClone(serverR3.bodyJson), baseRevision: 3 });
+    expect(sameDirty.dirty).toBe(true);
+    expect(sameDirty.staleBase).toBeUndefined();
+    expect(hasServerChanges(sameDirty, serverR3)).toBe(false);
   });
 });

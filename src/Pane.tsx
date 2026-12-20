@@ -35,7 +35,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
-import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, openDraft, prepareSave, refuseSave, type Draft } from './paneState';
+import { acceptMetadata, acceptSave, canClose, editDraft, hasServerChanges, hydrateCachedDraft, openDraft, prepareSave, refuseSave, type Draft } from './paneState';
 import Page from './vendor/docmost/client/pages/page/page';
 import { DocmostPaneProvider } from './docmost/DocmostPaneProvider';
 import { NotePanels, type CommentDraft, type NotePanel } from './NotePanels';
@@ -113,7 +113,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   const [busy, setBusy] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [contextEpoch, setContextEpoch] = useState(0);
-  const [latest, setLatest] = useState<Draft>();
+  const [latestByNote, setLatestByNote] = useState<Record<string, Draft>>({});
+  const clearLatest = (ids: string[]) => setLatestByNote(values => {
+    if (!ids.some(id => id in values)) return values;
+    const next = { ...values };
+    for (const id of ids) delete next[id];
+    return next;
+  });
   const [titleLimitHit, setTitleLimitHit] = useState(false);
   const [details, setDetails] = useState<'details' | 'knowledge' | 'assistant' | null>(null);
   const [detailPanel, setDetailPanel] = useState<NotePanel>('comments');
@@ -157,7 +163,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
   useEffect(() => onAccessLost(() => {
-    sessionEpoch.current++; tabOwners.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatest(undefined); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); lostRef.current = {}; setLost({}); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
+    sessionEpoch.current++; tabOwners.current = {}; lastEditVersionRef.current = {}; state.current = {}; setDrafts({}); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatestByNote({}); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); lostRef.current = {}; setLost({}); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
   }), [assistant, paneId]);
   const update = (id: string, transform: (draft: Draft) => Draft) => setDrafts(values => values[id] ? { ...values, [id]: transform(values[id]) } : values);
   async function open(id: string) {
@@ -172,10 +178,22 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       tabOwners.current[id] = Symbol(id);
       forgetNoteLost([id]);
       const cached = readCachedDraft(note.spaceId, note.id);
-      const initialDraft: Draft = cached
-        ? { ...openDraft(note), title: cached.title, body: structuredClone(cached.body), dirty: true, version: 1 }
-        : openDraft(note);
+      const initialDraft = cached ? hydrateCachedDraft(note, cached) : openDraft(note);
+      if (cached) {
+        if (initialDraft.dirty) lastEditVersionRef.current[id] = initialDraft.version;
+        else {
+          delete lastEditVersionRef.current[id];
+          clearCachedDraft(note.id);
+        }
+      }
       setDrafts(values => ({ ...values, [id]: values[id] || initialDraft }));
+      setLatestByNote(values => {
+        if (initialDraft.staleBase && hasServerChanges(initialDraft, note)) return { ...values, [id]: openDraft(note) };
+        if (!(id in values)) return values;
+        const next = { ...values };
+        delete next[id];
+        return next;
+      });
       setCommentDrafts(values => values[id] ? values : { ...values, [id]: { body: '', busy: false } });
       setPropertyDrafts(values => values[id] ? values : { ...values, [id]: createPropertyDraft(note.revision) });
       setTabs(values => values.includes(id) ? values : [...values, id]);
@@ -199,12 +217,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
           if (!(failure instanceof ApiError) || failure.code !== 'NOT_FOUND') throw failure;
           if (state.current[id]?.dirty) { markNoteLost(id); return; }
           delete tabOwners.current[id];
+          delete lastEditVersionRef.current[id];
           setDrafts(values => { const next = { ...values }; delete next[id]; state.current = next; return next; });
           setCommentDrafts(values => { const next = { ...values }; delete next[id]; return next; });
           setPropertyDrafts(values => { const next = { ...values }; delete next[id]; return next; });
           setTabs(values => values.filter(value => value !== id));
           if (activeRef.current === id) { setActive(null); onLocation(null); }
-          setLatest(undefined);
+          clearLatest([id]);
         }
       }));
     };
@@ -215,6 +234,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   }, [api, onLocation]);
   useEffect(() => { if (requestedId) void open(requestedId); }, [requestedId, requestSeq]);
   const draft = active ? drafts[active] : undefined;
+  const latest = active ? latestByNote[active] : undefined;
   const knowledgeRevision = draft?.note.revision;
   const [currentKnowledgeCount, setCurrentKnowledgeCount] = useState<{ noteId: string; count: string } | null>(null);
   useEffect(() => {
@@ -345,7 +365,6 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     });
     assistant?.notifyDraftChanged(paneId);
   }, [assistant, paneId]);
-  useEffect(() => { setLatest(undefined); }, [active]);
   useEffect(() => { onDirty(nativeDirty || Object.values(drafts).some(value => value.dirty) || Object.values(commentDrafts).some(value => !!value.body.trim() || value.busy) || Object.values(propertyDrafts).some(value => value.dirty || value.busy)); }, [nativeDirty, drafts, commentDrafts, propertyDrafts, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
@@ -417,6 +436,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
           clearCachedDraft(id);
         }
         update(id, value => acceptSave(value, note, pending.version));
+        clearLatest([id]);
         window.dispatchEvent(new Event('note-changed'));
       }
       return epoch === sessionEpoch.current;
@@ -434,18 +454,22 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   // Idle auto-save: when enabled in settings, automatically commit unsaved edits N minutes after editing stops.
   const activeDraftVersion = draft?.dirty ? draft.version : 0;
   useEffect(() => {
-    if (!autoSavePref.enabled || !active || !draft?.dirty || !canEdit || invalid[active]) return;
+    if (!autoSavePref.enabled || !active || !draft?.dirty || draft.staleBase || !canEdit || invalid[active]) return;
     const delayMs = Math.max(1, autoSavePref.delayMinutes) * 60_000;
     const timer = window.setTimeout(() => {
       void save(active, true);
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [autoSavePref.enabled, autoSavePref.delayMinutes, active, draft?.dirty, activeDraftVersion, canEdit, invalid]);
+  }, [autoSavePref.enabled, autoSavePref.delayMinutes, active, draft?.dirty, draft?.staleBase, activeDraftVersion, canEdit, invalid]);
 
   function acceptRestore(note: Note) {
     const current = state.current[note.id];
     if (!current) return;
-    if (!current.dirty) clearCachedDraft(note.id);
+    if (!current.dirty) {
+      clearCachedDraft(note.id);
+      delete lastEditVersionRef.current[note.id];
+      clearLatest([note.id]);
+    }
     update(note.id, value => value.dirty ? acceptMetadata(value, note) : openDraft(note));
     if (!current.dirty && activeRef.current === note.id) setEditorEpoch(value => value + 1);
   }
@@ -472,7 +496,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     for (const id of closable) {
       clearCachedDraft(id);
       delete tabOwners.current[id];
+      delete lastEditVersionRef.current[id];
     }
+    clearLatest(closable);
     forgetNoteLost(closable);
     const remaining = tabs.filter(value => !closeSet.has(value));
     setTabs(remaining);
@@ -489,6 +515,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   const forceCloseNote = useCallback((id: string) => {
     clearCachedDraft(id);
     delete tabOwners.current[id];
+    delete lastEditVersionRef.current[id];
+    setLatestByNote(values => {
+      if (!(id in values)) return values;
+      const next = { ...values };
+      delete next[id];
+      return next;
+    });
     if (lostRef.current[id]) { const next = { ...lostRef.current }; delete next[id]; lostRef.current = next; setLost(next); }
     const currentTabs = tabsRef.current;
     if (!currentTabs.includes(id) && activeRef.current !== id) return;
@@ -586,7 +619,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       const note = await api.note(id);
       const current = state.current[id];
       if (epoch !== sessionEpoch.current || activeRef.current !== id || !ownsTab() || !current) return;
-      setLatest(hasServerChanges(current, note) ? openDraft(note) : undefined);
+      setLatestByNote(values => {
+        const next = { ...values };
+        if (hasServerChanges(current, note)) next[id] = openDraft(note);
+        else delete next[id];
+        return next;
+      });
     } catch (e) {
       if (epoch === sessionEpoch.current && ownsTab()) setError((e as Error).message);
     }
@@ -661,8 +699,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     {error && <Alert color="red" role="alert">{error}</Alert>}{busy && <p role="status">{t('Processing…')}</p>}
     {!draft || !active ? <div className="empty"><h2>{t('Select a note')}</h2>{narrow ? <><p>{t('Open a note from the note list or create a new note.')}</p>{onOpenTree && <Button variant="light" size="sm" aria-controls="page-navigation" onClick={onOpenTree}>{t('Open note list')}</Button>}</> : <p>{t('Open a note from the tree on the left or create a new note.')}</p>}</div> : <div className="note-gui-page">
       {latest && <Alert color="orange"><p>{t('Server version {{revision}} · {{title}}. Your current edits are kept.', { revision: latest.note.revision, title: latest.title })}</p><details><summary>{t('View server original')}</summary><pre>{JSON.stringify(latest.body, null, 2)}</pre></details><Group>
-        <Button onClick={() => { if (window.confirm(t('Discard your changes and open the server version?'))) { clearCachedDraft(active); update(active, () => latest); setEditorEpoch(value => value + 1); setLatest(undefined); } }}>{t('Open server version')}</Button>
-        <Button variant="subtle" onClick={() => setLatest(undefined)}>{t('Keep my edits')}</Button>
+        <Button onClick={() => { if (window.confirm(t('Discard your changes and open the server version?'))) { clearCachedDraft(active); delete lastEditVersionRef.current[active]; update(active, () => latest); setEditorEpoch(value => value + 1); setError(''); clearLatest([active]); } }}>{t('Open server version')}</Button>
+        <Button variant="subtle" onClick={() => clearLatest([active])}>{t('Keep my edits')}</Button>
       </Group></Alert>}
       {lost[active] && <Alert color="red" role="alert" className="note-access-lost">
         <p>{t('You can no longer access this note.')}{draft.dirty ? ` ${t('Your unsaved changes were not saved. Copy them before you close the tab.')}` : ''}</p>

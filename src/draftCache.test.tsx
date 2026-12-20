@@ -17,7 +17,13 @@ import type { Note, NoteCoreApi } from './model';
 vi.mock('./vendor/docmost/client/pages/page/page', () => ({
   default: ({ header, editor }: {
     header: React.ReactNode;
-    editor: { title: string; onTitleChange: (title: string) => void; byline?: React.ReactNode };
+    editor: {
+      title: string;
+      content: Note['bodyJson'];
+      onTitleChange: (title: string) => void;
+      onChange: (body: Note['bodyJson']) => void;
+      byline?: React.ReactNode;
+    };
   }) => (
     <>
       {header}
@@ -25,6 +31,14 @@ vi.mock('./vendor/docmost/client/pages/page/page', () => ({
         aria-label="Mock title editor"
         value={editor.title}
         onChange={event => editor.onTitleChange(event.currentTarget.value)}
+      />
+      <textarea
+        aria-label="Mock body editor"
+        value={editor.content?.content?.[0]?.content?.[0]?.text ?? ''}
+        onChange={event => editor.onChange({
+          type: 'doc',
+          content: [{ type: 'paragraph', content: event.currentTarget.value ? [{ type: 'text', text: event.currentTarget.value }] : [] }],
+        })}
       />
       <div data-testid="mock-byline">{editor.byline}</div>
     </>
@@ -273,4 +287,322 @@ it.each([
   expect(listCachedDraftNoteIds()).toEqual(remaining);
   session.dispose();
   document.cookie = 'XSRF-TOKEN=;max-age=0';
+});
+
+const docWithText = (text: string): Note['bodyJson'] => ({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }],
+});
+
+function makeRevisionedApi(initialNotes: Record<string, Note>) {
+  const store: Record<string, Note> = Object.fromEntries(
+    Object.entries(initialNotes).map(([id, value]) => [id, structuredClone(value)]),
+  );
+  const saveCalls: { id: string; title: string; bodyJson: Note['bodyJson']; expectedRevision: number; idempotencyKey: string }[] = [];
+  const api: NoteCoreApi = {
+    ...makeApi(),
+    note: async id => {
+      const found = store[id];
+      if (!found) throw new ApiError('Not found', 'NOT_FOUND');
+      return structuredClone(found);
+    },
+    save: async (id, input) => {
+      saveCalls.push({ id, title: input.title, bodyJson: structuredClone(input.bodyJson), expectedRevision: input.expectedRevision, idempotencyKey: input.idempotencyKey });
+      const current = store[id];
+      if (!current) throw new ApiError('Not found', 'NOT_FOUND');
+      if (input.expectedRevision !== current.revision) {
+        throw new ApiError('다른 변경이 먼저 저장되었습니다. 내 내용을 보존하고 최신 버전을 확인해 주세요.', 'CONFLICT');
+      }
+      const next: Note = {
+        ...current,
+        title: input.title,
+        bodyJson: structuredClone(input.bodyJson),
+        revision: current.revision + 1,
+      };
+      store[id] = structuredClone(next);
+      return next;
+    },
+  };
+  return { api, store, saveCalls };
+}
+
+it('retains cached baseRevision r2 over server r3 across repeated remounts, rejects stale save with expectedRevision 2, keeps edits stale, and resets on explicit server load + merge r4', async () => {
+  const noteId = 'note-stale-r2';
+  const serverR3: Note = {
+    ...baseNote,
+    id: noteId,
+    title: 'Server R3 Title',
+    revision: 3,
+    bodyJson: docWithText('웹 저장'),
+  };
+  const { api, store, saveCalls } = makeRevisionedApi({ [noteId]: serverR3 });
+  const initialUpdatedAt = '2026-12-20T01:02:03.000Z';
+  const cachedDraft = {
+    spaceId: 'space-draft',
+    noteId,
+    title: 'App Draft Title',
+    body: docWithText('앱 초안'),
+    baseRevision: 2,
+    updatedAt: initialUpdatedAt,
+  };
+  writeCachedDraft(cachedDraft);
+
+  const access = createNoteAccess();
+  const host = { access, destinations: {} };
+  const mountPane = () => render(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId={noteId} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+
+  // Remount #1: cached r2 retains baseRevision 2 over server r3 and shows latest server changes immediately.
+  const first = mountPane();
+  const title1 = await screen.findByLabelText('Mock title editor') as HTMLInputElement;
+  expect(title1.value).toBe('App Draft Title');
+  expect((screen.getByLabelText('Mock body editor') as HTMLTextAreaElement).value).toBe('앱 초안');
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+  expect(screen.getByText(/서버 버전 3 · Server R3 Title/)).toBeTruthy();
+  expect(document.body.textContent).toContain('웹 저장');
+  expect(readCachedDraft('space-draft', noteId)).toEqual(cachedDraft);
+
+  // Remount #2: stored draft and baseRevision anchor remain unchanged across repeated remounts.
+  first.unmount();
+  const second = mountPane();
+  await screen.findByLabelText('Mock title editor');
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+  expect(screen.getByText(/서버 버전 3 · Server R3 Title/)).toBeTruthy();
+  expect(readCachedDraft('space-draft', noteId)).toEqual(cachedDraft);
+
+  // Even pagehide flush preserves baseRevision 2.
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+  expect(readCachedDraft('space-draft', noteId)?.title).toBe('App Draft Title');
+
+  // Remount #3: still anchored at r2 with visible latest changes.
+  second.unmount();
+  mountPane();
+  await screen.findByLabelText('Mock title editor');
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+  expect(screen.getByText(/서버 버전 3 · Server R3 Title/)).toBeTruthy();
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+
+  // Real stale Save #1 sends expectedRevision 2 and is refused by server CAS without overwriting r3.
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(saveCalls).toHaveLength(1));
+  expect(saveCalls[0].expectedRevision).toBe(2);
+  expect(store[noteId].revision).toBe(3);
+  await screen.findByText(/다른 변경이 먼저 저장되었습니다/);
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+
+  // Keep my edits dismisses the banner but stays stale at r2, survives edits + access refresh, and still sends expectedRevision 2.
+  fireEvent.click(screen.getByRole('button', { name: '내 편집 계속' }));
+  expect(screen.queryByText(/서버 버전 3 · Server R3 Title/)).toBeNull();
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+
+  fireEvent.change(screen.getByLabelText('Mock body editor'), { target: { value: '앱 초안 추가' } });
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+
+  await act(async () => { await access.refresh(); });
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(saveCalls).toHaveLength(2));
+  expect(saveCalls[1].expectedRevision).toBe(2);
+  expect(saveCalls[1].idempotencyKey).not.toBe(saveCalls[0].idempotencyKey);
+  expect(store[noteId].revision).toBe(3);
+
+  // Check latest version reveals server r3 again; explicit Open server version resets cleanly to r3.
+  fireEvent.click(screen.getByRole('button', { name: '최신 버전 확인' }));
+  await screen.findByText(/서버 버전 3 · Server R3 Title/);
+
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(screen.getByRole('button', { name: '서버 버전 열기' }));
+  expect(readCachedDraft('space-draft', noteId)).toBeNull();
+  expect(screen.queryByText(/서버 버전 3 · Server R3 Title/)).toBeNull();
+  expect((screen.getByLabelText('Mock title editor') as HTMLInputElement).value).toBe('Server R3 Title');
+  expect((screen.getByLabelText('Mock body editor') as HTMLTextAreaElement).value).toBe('웹 저장');
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 3');
+  expect(screen.getByRole('tab').getAttribute('data-dirty')).toBeNull();
+  expect(screen.getByRole('button', { name: '저장' })).toHaveProperty('disabled', true);
+
+  // Explicit merge onto r3 commits r4 with expectedRevision 3 and clears the cache.
+  fireEvent.change(screen.getByLabelText('Mock body editor'), { target: { value: '웹 저장 + 앱 초안' } });
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(3);
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(saveCalls).toHaveLength(3));
+  expect(saveCalls[2].expectedRevision).toBe(3);
+  await waitFor(() => expect(screen.getByTestId('mock-byline').textContent).toContain('버전 4'));
+  expect(store[noteId].revision).toBe(4);
+  expect(readCachedDraft('space-draft', noteId)).toBeNull();
+  expect(screen.getByRole('tab').getAttribute('data-dirty')).toBeNull();
+});
+
+it('keeps same-revision cached draft clean of conflict banners, clears cache on clean revert or already-matching hydrate, and saves cleanly', async () => {
+  const noteId = 'note-same-r2';
+  const serverR2: Note = {
+    ...baseNote,
+    id: noteId,
+    title: 'Server R2 Title',
+    revision: 2,
+    bodyJson: docWithText('Server R2 Body'),
+  };
+  const { api, saveCalls } = makeRevisionedApi({ [noteId]: serverR2 });
+  const updatedAt = '2026-12-20T02:00:00.000Z';
+  writeCachedDraft({
+    spaceId: 'space-draft',
+    noteId,
+    title: 'Edited R2 Title',
+    body: docWithText('Server R2 Body'),
+    baseRevision: 2,
+    updatedAt,
+  });
+
+  const host = { access: createNoteAccess(), destinations: {} };
+  const first = render(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId={noteId} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+
+  const input = await screen.findByLabelText('Mock title editor') as HTMLInputElement;
+  expect(input.value).toBe('Edited R2 Title');
+  expect(screen.queryByText(/서버 버전/)).toBeNull();
+  expect(readCachedDraft('space-draft', noteId)?.updatedAt).toBe(updatedAt);
+  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
+
+  // Reverting hydrated same-revision draft back to saved server r2 removes the cached draft.
+  fireEvent.change(input, { target: { value: 'Server R2 Title' } });
+  expect(readCachedDraft('space-draft', noteId)).toBeNull();
+  expect(screen.getByRole('tab').getAttribute('data-dirty')).toBeNull();
+  expect(screen.getByRole('button', { name: '저장' })).toHaveProperty('disabled', true);
+  first.unmount();
+
+  // A redundant same-revision cached entry already matching server r2 opens clean and is removed.
+  writeCachedDraft({
+    spaceId: 'space-draft',
+    noteId,
+    title: 'Server R2 Title',
+    body: docWithText('Server R2 Body'),
+    baseRevision: 2,
+    updatedAt,
+  });
+  const second = render(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId={noteId} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  await screen.findByLabelText('Mock title editor');
+  expect(readCachedDraft('space-draft', noteId)).toBeNull();
+  expect(screen.getByRole('tab').getAttribute('data-dirty')).toBeNull();
+  second.unmount();
+
+  // Normal save of a dirty same-revision cached draft sends expectedRevision 2 and succeeds.
+  writeCachedDraft({
+    spaceId: 'space-draft',
+    noteId,
+    title: 'Committed From Cache',
+    body: docWithText('Server R2 Body'),
+    baseRevision: 2,
+    updatedAt,
+  });
+  render(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId={noteId} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  await screen.findByLabelText('Mock title editor');
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(saveCalls).toHaveLength(1));
+  expect(saveCalls[0].expectedRevision).toBe(2);
+  await waitFor(() => expect(screen.getByTestId('mock-byline').textContent).toContain('버전 3'));
+  expect(readCachedDraft('space-draft', noteId)).toBeNull();
+});
+
+it('isolates stale cached draft state and latest-version banners across notes with no cross-note leakage', async () => {
+  const noteA: Note = { ...baseNote, id: 'note-a', title: 'A Server R3', revision: 3, bodyJson: docWithText('A Web R3') };
+  const noteB: Note = { ...baseNote, id: 'note-b', title: 'B Server R1', revision: 1, bodyJson: docWithText('B Body R1') };
+  const noteC: Note = { ...baseNote, id: 'note-c', title: 'C Server R1', revision: 1, bodyJson: docWithText('C Body R1') };
+  const { api, saveCalls } = makeRevisionedApi({ 'note-a': noteA, 'note-b': noteB, 'note-c': noteC });
+
+  writeCachedDraft({
+    spaceId: 'space-draft',
+    noteId: 'note-a',
+    title: 'A Stale Draft',
+    body: docWithText('A Local R2'),
+    baseRevision: 2,
+    updatedAt: '2026-12-20T03:00:00.000Z',
+  });
+  writeCachedDraft({
+    spaceId: 'space-draft',
+    noteId: 'note-c',
+    title: 'C Local Draft',
+    body: docWithText('C Local R1'),
+    baseRevision: 1,
+    updatedAt: '2026-12-20T03:01:00.000Z',
+  });
+
+  const host = { access: createNoteAccess(), destinations: {} };
+  const view = render(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId="note-a" requestSeq={1} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+
+  await screen.findByText(/서버 버전 3 · A Server R3/);
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
+
+  // Open clean Note B: no stale banner leaks, and Note A's cached anchor stays intact.
+  view.rerender(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId="note-b" requestSeq={2} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  await waitFor(() => expect((screen.getByLabelText('Mock title editor') as HTMLInputElement).value).toBe('B Server R1'));
+  expect(screen.queryByText(/서버 버전/)).toBeNull();
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 1');
+  expect(readCachedDraft('space-draft', 'note-a')?.baseRevision).toBe(2);
+
+  // Open same-revision cached Note C and save it: only Note C's cache clears, Note A remains anchored at r2.
+  view.rerender(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId="note-c" requestSeq={3} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  await waitFor(() => expect((screen.getByLabelText('Mock title editor') as HTMLInputElement).value).toBe('C Local Draft'));
+  expect(screen.queryByText(/서버 버전/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(saveCalls).toHaveLength(1));
+  expect(saveCalls[0].id).toBe('note-c');
+  expect(saveCalls[0].expectedRevision).toBe(1);
+  expect(readCachedDraft('space-draft', 'note-c')).toBeNull();
+  expect(readCachedDraft('space-draft', 'note-a')?.baseRevision).toBe(2);
+
+  // Switch back to Note A: its stale base r2 and server r3 banner are still present and isolated.
+  view.rerender(
+    <MantineProvider env="test">
+      <NoteHostProvider api={api} host={host}>
+        <Pane api={api} paneId="Main" requestedId="note-a" requestSeq={4} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+      </NoteHostProvider>
+    </MantineProvider>,
+  );
+  await waitFor(() => expect((screen.getByLabelText('Mock title editor') as HTMLInputElement).value).toBe('A Stale Draft'));
+  expect(screen.getByText(/서버 버전 3 · A Server R3/)).toBeTruthy();
+  expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
 });

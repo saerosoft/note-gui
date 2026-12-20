@@ -5,10 +5,25 @@ import { documentSchema } from './editor/documentSchema';
 
 export interface Draft {
   note: Note; title: string; body: JSONContent; dirty: boolean;
-  version: number; pending?: { input: SaveNote; version: number };
+  version: number; staleBase?: boolean; pending?: { input: SaveNote; version: number };
 }
 export function openDraft(note: Note): Draft {
   return { note: structuredClone(note), title: note.title, body: structuredClone(note.bodyJson), dirty: false, version: 0 };
+}
+export function hydrateCachedDraft(note: Note, cached: { title: string; body: JSONContent; baseRevision: number }): Draft {
+  const baseRevision = Number.isInteger(cached.baseRevision) && cached.baseRevision > 0 ? cached.baseRevision : note.revision;
+  if (baseRevision === note.revision) {
+    const edited = editDraft(openDraft(note), { title: cached.title, body: structuredClone(cached.body) });
+    return edited.dirty ? edited : openDraft(note);
+  }
+  return {
+    note: { ...structuredClone(note), revision: baseRevision },
+    title: cached.title,
+    body: structuredClone(cached.body),
+    dirty: true,
+    version: 1,
+    staleBase: true,
+  };
 }
 // Stored JSON may omit null attributes that the editor writes out, and key order may differ.
 function canonical(value: unknown): unknown {
@@ -48,6 +63,7 @@ export function sameBody(body: JSONContent, saved: JSONContent) {
   return textLength(body) === form.textLength && JSON.stringify(canonical(body)) === form.json;
 }
 export function hasServerChanges(draft: Draft, server: Note): boolean {
+  if (draft.staleBase) return server.revision !== draft.note.revision;
   const matches = (title: string, body: JSONContent) =>
     title === server.title && savedForm(body).json === savedForm(server.bodyJson).json;
   return !matches(draft.note.title, draft.note.bodyJson) && !matches(draft.title, draft.body);
@@ -55,7 +71,7 @@ export function hasServerChanges(draft: Draft, server: Note): boolean {
 export function editDraft(draft: Draft, patch: { title?: string; body?: JSONContent }): Draft {
   const next = { ...draft, ...patch };
   // An edit that returns the note to its saved title and body leaves nothing to save.
-  const dirty = next.title !== draft.note.title || !sameBody(next.body, draft.note.bodyJson);
+  const dirty = draft.staleBase ? true : (next.title !== draft.note.title || !sameBody(next.body, draft.note.bodyJson));
   return { ...next, dirty, version: draft.version + 1 };
 }
 export function prepareSave(draft: Draft): Draft {
@@ -70,10 +86,10 @@ export function refuseSave(draft: Draft, idempotencyKey: string, failure: unknow
 }
 export function acceptSave(draft: Draft, note: Note, savedVersion: number): Draft {
   if (draft.version === savedVersion) return openDraft(note);
-  return { ...draft, note, pending: undefined, dirty: true };
+  return { ...draft, note, staleBase: undefined, pending: undefined, dirty: true };
 }
 export function acceptMetadata(draft: Draft, note: Note): Draft {
-  if (draft.note.title !== note.title || JSON.stringify(draft.note.bodyJson) !== JSON.stringify(note.bodyJson)) {
+  if (draft.staleBase || draft.note.title !== note.title || JSON.stringify(draft.note.bodyJson) !== JSON.stringify(note.bodyJson)) {
     // Keep the content revision for conflict checks while accepting current access and location metadata.
     return { ...draft, note: { ...draft.note, spaceId: note.spaceId, parentId: note.parentId, visibility: note.visibility, canEdit: note.canEdit } };
   }
