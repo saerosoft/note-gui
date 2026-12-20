@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react';
 import { docmostI18n } from './i18n';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 export function approvedDrawioOrigin(value: string | undefined): string | null {
   if (!value) return null;
   try {
@@ -16,8 +20,9 @@ export function diagramPayload(kind: string, source: string) {
     return new File([source], 'diagram.drawio', { type: 'application/octet-stream' });
   }
   if (kind === 'excalidraw') {
-    const scene = JSON.parse(source);
-    if (scene.type !== 'excalidraw' || !Array.isArray(scene.elements) || !scene.appState || typeof scene.appState !== 'object' || !scene.files || typeof scene.files !== 'object') throw new Error(docmostI18n.t('Enter a valid Excalidraw scene.'));
+    let scene: unknown;
+    try { scene = JSON.parse(source); } catch { throw new Error(docmostI18n.t('Enter a valid Excalidraw scene.')); }
+    if (!isRecord(scene) || scene.type !== 'excalidraw' || !Array.isArray(scene.elements) || !isRecord(scene.appState) || !isRecord(scene.files)) throw new Error(docmostI18n.t('Enter a valid Excalidraw scene.'));
     return new File([source], 'diagram.excalidraw', { type: 'application/json' });
   }
   return new File([source], 'diagram.mmd', { type: 'text/plain' });

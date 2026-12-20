@@ -11,6 +11,8 @@ import { clearAccess } from '../transport';
 import { createNoteAccess } from '../access';
 import { NoteHostProvider } from '../hostRuntime';
 import { DocmostPaneProvider } from './DocmostPaneProvider';
+import { diagramPayload } from './diagramFiles';
+import { docmostI18n } from './i18n';
 import { FullEditor } from '../vendor/docmost/client/features/editor/full-editor';
 import { pageEditorAtom } from '../vendor/docmost/client/features/editor/atoms/editor-atoms';
 
@@ -237,4 +239,57 @@ it('renders pane content such as diagram views in the colour scheme the GUI reso
   expect(screen.getByRole('status').textContent).toBe('dark');
   view.rerender(<MantineProvider env="test" forceColorScheme="light"><DocmostPaneProvider><Scheme/></DocmostPaneProvider></MantineProvider>);
   expect(screen.getByRole('status').textContent).toBe('light');
+});
+
+it.each([
+  ['en-US', 'Enter a valid Excalidraw scene.'],
+  ['ko-KR', '올바른 Excalidraw 장면을 입력해 주세요.'],
+] as const)('rejects malformed, null, and array-field Excalidraw scenes in %s while preserving valid scenes', async (locale, expected) => {
+  const invalid = [
+    '{corrupt-secret-token',
+    '',
+    'null',
+    '[]',
+    '{"type":"excalidraw","elements":null,"appState":{},"files":{}}',
+    '{"type":"excalidraw","elements":[],"appState":null,"files":{}}',
+    '{"type":"excalidraw","elements":[],"appState":{},"files":null}',
+    '{"type":"excalidraw","elements":[],"appState":[],"files":{}}',
+    '{"type":"excalidraw","elements":[],"appState":{},"files":[]}',
+  ];
+  const valid = '{"type":"excalidraw","version":2,"elements":[{"id":"r1","type":"rectangle"}],"appState":{},"files":{}}';
+  try {
+    await docmostI18n.changeLanguage(locale);
+    for (const bad of invalid) {
+      let thrown: unknown;
+      try { diagramPayload('excalidraw', bad); } catch (failure) { thrown = failure; }
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toBe(expected);
+      expect((thrown as Error).message).not.toContain('corrupt-secret-token');
+    }
+    const file = diagramPayload('excalidraw', valid);
+    expect(file.name).toBe('diagram.excalidraw');
+    expect(file.type).toBe('application/json');
+    expect(await text(file)).toBe(valid);
+  } finally {
+    await docmostI18n.changeLanguage('ko-KR');
+  }
+});
+
+it.each([
+  ['en-US', 'Enter a valid Excalidraw scene.', 'View drawing'],
+  ['ko-KR', '올바른 Excalidraw 장면을 입력해 주세요.', '드로잉 보기'],
+] as const)('shows the localized %s error for a corrupt Excalidraw attachment without echoing raw input or opening the editor', async (locale, expected, buttonName) => {
+  try {
+    await act(async () => { await docmostI18n.changeLanguage(locale); });
+    const value = client('{corrupt-secret-token');
+    render(show('excalidraw', value));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(expected);
+    expect(alert.textContent).not.toContain('corrupt-secret-token');
+    expect(screen.getByRole('button', { name: buttonName }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(value.upload).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
+  }
 });
