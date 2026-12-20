@@ -271,6 +271,8 @@ export interface MountedNoteGui {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
   /** Closes an open note tab across panes without confirmation and clears its cached local draft (e.g. after archival/deletion). */
   closeNote: (noteId: string) => void;
+  /** Synchronously closes only the active pane's visible Note Details aside, returning true only when consumed. Preserves pending edits, focus, peer tabs, and dirty state, and yields to open dialogs or non-details asides. */
+  dismissNoteDetails?: () => boolean;
   /** Returns the currently active pane's draft snapshot, or null when no note is open. */
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */

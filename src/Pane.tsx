@@ -70,6 +70,26 @@ import { readGlobalToolbarVisibility, subscribeGlobalToolbarVisibility, writeGlo
 // A note-level refusal: this note is gone or hidden from this user, while the workspace stays reachable.
 const noteLossCodes = ['NOT_FOUND'];
 
+function hasVisibleDialog(): boolean {
+  if (typeof document === 'undefined') return false;
+  for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]')) {
+    if (el.closest('[hidden], [aria-hidden="true"]')) continue;
+    let node: HTMLElement | null = el;
+    let hidden = false;
+    while (node) {
+      if (node.style.display === 'none' || node.style.visibility === 'hidden') { hidden = true; break; }
+      node = node.parentElement;
+    }
+    if (hidden) continue;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const computed = window.getComputedStyle(el);
+      if (computed.display === 'none' || computed.visibility === 'hidden') continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 interface Props { api: NoteCoreApi; paneId: string; requestedId: string | null; requestSeq?: number; onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void; leadingTabControls?: ReactNode; trailingTabControls?: ReactNode }
 export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls }: Props) {
   const { t } = useTranslation();
@@ -122,6 +142,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
   });
   const [titleLimitHit, setTitleLimitHit] = useState(false);
   const [details, setDetails] = useState<'details' | 'knowledge' | 'assistant' | null>(null);
+  const detailsRef = useRef(details); detailsRef.current = details;
   const [detailPanel, setDetailPanel] = useState<NotePanel>('comments');
   const [openedDetails, setOpenedDetails] = useState(false);
   const [openedKnowledge, setOpenedKnowledge] = useState(false);
@@ -554,6 +575,20 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
       onLocation(next);
     }
   }, [onLocation]);
+  const dismissNoteDetails = useCallback((): boolean => {
+    if (detailsRef.current !== 'details') return false;
+    const id = activeRef.current;
+    if (!id || !state.current[id]) return false;
+    if (paneRef.current?.closest('[hidden]')) return false;
+    if (hasVisibleDialog()) return false;
+    detailsRef.current = null;
+    setDetails(null);
+    return true;
+  }, []);
+  useEffect(() => {
+    if (!navigation) return;
+    return navigation.registerDismissDetails(paneId, dismissNoteDetails);
+  }, [navigation, paneId, dismissNoteDetails]);
   useEffect(() => {
     if (!navigation) return;
     return navigation.registerClose(forceCloseNote);

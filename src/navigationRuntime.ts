@@ -3,20 +3,26 @@ import type { NoteOpenOptions } from './host';
 
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
 export type WorkspaceCloseNoteHandler = (noteId: string) => void;
+export type PaneDismissDetailsHandler = () => boolean;
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
   closeNote: (noteId: string) => void;
+  dismissNoteDetails: () => boolean;
+  setActivePane: (paneId: string) => void;
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
   registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
+  registerDismissDetails: (paneId: string, handler: PaneDismissDetailsHandler) => () => void;
   dispose: () => void;
 }
 
 export function createNavigationController(): NoteNavigationController {
   let disposed = false;
+  let activePane = 'Left';
   let handler: WorkspaceOpenNoteHandler | null = null;
   let pending: { noteId: string; options?: NoteOpenOptions } | null = null;
   const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
+  const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
 
   return {
     openNote(noteId, options) {
@@ -38,6 +44,13 @@ export function createNavigationController(): NoteNavigationController {
         listener(trimmed);
       }
     },
+    dismissNoteDetails() {
+      if (disposed) return false;
+      return dismissDetailsHandlers.get(activePane)?.() ?? false;
+    },
+    setActivePane(paneId) {
+      if (!disposed) activePane = paneId;
+    },
     register(nextHandler) {
       if (disposed) return () => {};
       handler = nextHandler;
@@ -57,11 +70,19 @@ export function createNavigationController(): NoteNavigationController {
         closeHandlers.delete(nextHandler);
       };
     },
+    registerDismissDetails(paneId, nextHandler) {
+      if (disposed) return () => {};
+      dismissDetailsHandlers.set(paneId, nextHandler);
+      return () => {
+        if (dismissDetailsHandlers.get(paneId) === nextHandler) dismissDetailsHandlers.delete(paneId);
+      };
+    },
     dispose() {
       disposed = true;
       handler = null;
       pending = null;
       closeHandlers.clear();
+      dismissDetailsHandlers.clear();
     },
   };
 }

@@ -92,13 +92,15 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
     if (value === spaceId) return;
     if ((dirty.current.left || dirty.current.right) && !window.confirm(t('Switch spaces and discard unsaved changes?'))) return;
     setSpaceId(value); setLeft(null); setRight(null); setSearchOpened(false); setTarget('left');
+    assistant?.setActivePane('Left');
+    navigation?.setActivePane('Left');
     dirty.current = { left: false, right: false };
     reportDirty(false);
   }
   function toggleSplit() {
     if (split && dirty.current.right && !window.confirm(t('Discard unsaved changes in the right pane?'))) return;
     if (split) { dirty.current.right = false; reportDirty(dirty.current.left); }
-    setSplit(value => !value); setTarget('left'); assistant?.setActivePane('Left');
+    setSplit(value => !value); setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left');
   }
   function open(id: string, paneOverride?: 'left' | 'right') {
     const useRight = splitRef.current && (paneOverride ? paneOverride === 'right' : targetRef.current === 'right');
@@ -111,6 +113,9 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
     }
   }
   useEffect(() => {
+    navigation?.setActivePane(split && target === 'right' ? 'Right' : 'Left');
+  }, [navigation, split, target]);
+  useEffect(() => {
     if (!navigation) return;
     return navigation.register((noteId, options) => {
       if (accessLost.current) return;
@@ -120,6 +125,8 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
         setRight(null);
         setSearchOpened(false);
         setTarget('left');
+        assistant?.setActivePane('Left');
+        navigation.setActivePane('Left');
         dirty.current = { left: false, right: false };
         reportDirty(false);
         setLeft(noteId);
@@ -128,7 +135,7 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
       }
       open(noteId, options?.pane);
     });
-  }, [navigation, reportDirty, t]);
+  }, [navigation, assistant, reportDirty, t]);
   const currentSpace = spaces.find(value => value.id === spaceId);
   const askHref = spaceId ? destination({ kind: 'ask', spaceId }) : undefined;
   return <NotePolicyContext.Provider value={access.policies}><div className="note-gui-root" data-chrome={chrome}>
@@ -168,10 +175,10 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
           {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
             <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} requestSeq={leftSeq} onLocation={setLeft}
-              onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
+              onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
               leadingTabControls={navControls} trailingTabControls={!split ? splitControl : undefined}/>
             {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} requestSeq={rightSeq} onLocation={setRight}
-              onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
+              onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;

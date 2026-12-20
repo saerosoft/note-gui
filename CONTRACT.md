@@ -56,6 +56,8 @@ interface MountedNoteGui {
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
   openNote(noteId: string, options?: NoteOpenOptions): void;
+  closeNote(noteId: string): void;
+  dismissNoteDetails?(): boolean;
   getActiveDraft(): NoteActiveDraftSnapshot | null;
   subscribeActiveDraft(listener: (snapshot: NoteActiveDraftSnapshot | null) => void): () => void;
   applyDraftPatch(patch: NoteApplyDraftPatch): Promise<boolean>;
@@ -96,6 +98,14 @@ on every keystroke or an initial clean mount. It is also accepted by the legacy
 `NoteGuiOptions` overload. Revocation and disposal clear the state; after unmount
 the handle always returns false. The host owns router confirmation. Neither the
 query nor unmount saves content, confirms departure or cancels committed writes.
+
+`dismissNoteDetails?()` is an optional synchronous hook for host Back/dismiss
+handling. It closes only the active pane's visible Note Details aside (comments,
+history, properties, relations, files, or note links) and returns `true` only
+when it consumed that aside. It returns `false` when unmounted, when no Note
+Details aside is visible on the active pane, or while a higher-priority dialog,
+assistant aside, or knowledge aside is open. Dismissing the aside preserves open
+tabs, dirty state, focus, and pending document/comment/property edits.
 
 `mountNoteCoreGui` requires the core API, lifecycle and destinations. The
 `mountNoteGui` overload with these same options selects the same reusable path.
