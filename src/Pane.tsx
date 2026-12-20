@@ -50,7 +50,7 @@ import { DocumentAssistantSlot, NotePaneMetaContext, publicApplyResult, throwUpl
 import { useNoteNavigation } from './navigationRuntime';
 import { diagramPayload } from './docmost/diagramFiles';
 import { exportNoteHtml, exportNoteMarkdown } from './docmost/exportNote';
-import { bindDiagramsIntoDocument, checkPatch, type UploadedDiagram } from './docmost/assistantPatch';
+import { bindDiagramsIntoDocument, checkPatch, resolveDiagramPredecessors, type UploadedDiagram } from './docmost/assistantPatch';
 import { documentSchema } from './editor/documentSchema';
 import { NoteTitleStep, titleOfTransaction } from './editor/titleStep';
 import { dropUnboundFiles } from './editor/unboundFiles';
@@ -294,13 +294,16 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
     const epoch = sessionEpoch.current;
     const owner = tabOwners.current[id];
     const liveEditor = () => { const editor = editorRef.current; return editor && !editor.isDestroyed ? editor : null; };
-    const checked = checkPatch(patch, liveEditor()?.schema ?? documentSchema(), liveEditor()?.getJSON() ?? current.body);
+    const liveBody = liveEditor()?.getJSON() ?? current.body;
+    const checked = checkPatch(patch, liveEditor()?.schema ?? documentSchema(), liveBody);
     if ('refusal' in checked) return refuse(checked.refusal);
 
+    const diagramItems = patch.diagrams ?? [];
+    const predecessors = diagramItems.length > 0 ? resolveDiagramPredecessors(checked.body ?? liveBody, diagramItems) : [];
     const uploadedDiagrams: UploadedDiagram[] = [];
-    for (const [diagramIndex, item] of (patch.diagrams ?? []).entries()) {
+    for (const [diagramIndex, item] of diagramItems.entries()) {
       let attachment;
-      try { attachment = await api.upload(id, diagramPayload(item.kind, item.source)); }
+      try { attachment = await api.upload(id, diagramPayload(item.kind, item.source), predecessors[diagramIndex]); }
       catch (failure) { return refuse({ code: 'UPLOAD_FAILED', message: (failure as Error)?.message || 'Upload failed.', diagramIndex }, failure); }
       uploadedFileIds.push(attachment.attachmentId);
       if (epoch !== sessionEpoch.current || activeRef.current !== id || tabOwners.current[id] !== owner || !canEditRef.current || lostRef.current[id]) {

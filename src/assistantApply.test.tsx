@@ -220,4 +220,155 @@ describe('assistant patch application', () => {
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.save).mock.calls[0][1]).toMatchObject({ title: 'Saved from the panel' });
   });
+
+  it('passes public AttachmentRevision of the resolved original node on replaceIndex and preserves unrelated nodes', async () => {
+    const stored: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Keep intro' }] },
+        { type: 'mermaid', attrs: { fileId: 'old-mmd-1', source: 'graph TD\n  A-->B' } },
+        { type: 'excalidraw', attrs: { fileId: 'old-exc-1', source: null } },
+        { type: 'image', attrs: { fileId: 'img-1', alt: 'keep' } },
+        { type: 'attachment', attrs: { fileId: 'att-1', title: 'spec.pdf' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Keep outro' }] },
+      ],
+    };
+    const api = makeApi(stored);
+    const { context, editor } = await mount(api);
+
+    const nextSource = 'graph TD\n  A-->C';
+    const result = await act(() => context.applyPatchWithResult({
+      diagrams: [{ kind: 'mermaid', source: nextSource, replaceIndex: 0 }],
+    }));
+
+    expect(result).toEqual({ applied: true, uploadedFileIds: ['upload-1'] });
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.upload).mock.calls[0][2]).toEqual({
+      attachmentId: 'old-mmd-1',
+      revision: 1,
+      name: '',
+      mimeType: '',
+    });
+    expect(editor.getJSON().content!.map(node => [node.type, node.attrs?.fileId ?? null])).toEqual([
+      ['paragraph', null],
+      ['mermaid', 'upload-1'],
+      ['excalidraw', 'old-exc-1'],
+      ['image', 'img-1'],
+      ['attachment', 'att-1'],
+      ['paragraph', null],
+    ]);
+    expect(editor.getJSON().content![1].attrs?.source).toBe(nextSource);
+  });
+
+  it('preserves exact per-kind replaceIndex scope across interleaved mermaid, excalidraw, and drawio nodes', async () => {
+    const stored: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'excalidraw', attrs: { fileId: 'exc-0', source: null } },
+        { type: 'mermaid', attrs: { fileId: 'mmd-0', source: 'graph TD; M0' } },
+        { type: 'drawio', attrs: { fileId: 'dio-0', source: null } },
+        { type: 'mermaid', attrs: { fileId: 'mmd-1', source: 'graph TD; M1' } },
+        { type: 'excalidraw', attrs: { fileId: 'exc-1', source: null } },
+        { type: 'paragraph' },
+      ],
+    };
+    const api = makeApi(stored);
+    const { context, editor } = await mount(api);
+    const excalidrawNext = '{"type":"excalidraw","version":2,"elements":[],"appState":{},"files":{}}';
+    const drawioNext = '<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/></root></mxGraphModel></diagram></mxfile>';
+
+    const result = await act(() => context.applyPatchWithResult({
+      diagrams: [
+        { kind: 'mermaid', source: 'graph TD; M1-v2', replaceIndex: 1 },
+        { kind: 'excalidraw', source: excalidrawNext, replaceIndex: 0 },
+        { kind: 'drawio', source: drawioNext, replaceIndex: 0 },
+      ],
+    }));
+
+    expect(result).toEqual({ applied: true, uploadedFileIds: ['upload-1', 'upload-2', 'upload-3'] });
+    expect(vi.mocked(api.upload).mock.calls.map(call => call[2])).toEqual([
+      { attachmentId: 'mmd-1', revision: 1, name: '', mimeType: '' },
+      { attachmentId: 'exc-0', revision: 1, name: '', mimeType: '' },
+      { attachmentId: 'dio-0', revision: 1, name: '', mimeType: '' },
+    ]);
+    expect(editor.getJSON().content!.map(node => [node.type, node.attrs?.fileId ?? null])).toEqual([
+      ['excalidraw', 'upload-2'],
+      ['mermaid', 'mmd-0'],
+      ['drawio', 'upload-3'],
+      ['mermaid', 'upload-1'],
+      ['excalidraw', 'exc-1'],
+      ['paragraph', null],
+    ]);
+  });
+
+  it('uses the actually replaced node as predecessor when exact-source matching takes precedence over replaceIndex', async () => {
+    const stored: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'mermaid', attrs: { fileId: 'mmd-0', source: 'graph TD; Shared' } },
+        { type: 'mermaid', attrs: { fileId: 'mmd-1', source: 'graph TD; Second' } },
+        { type: 'paragraph' },
+      ],
+    };
+    const api = makeApi(stored);
+    const { context, editor } = await mount(api);
+
+    const result = await act(() => context.applyPatchWithResult({
+      diagrams: [{ kind: 'mermaid', source: 'graph TD; Shared', replaceIndex: 1 }],
+    }));
+
+    expect(result).toEqual({ applied: true, uploadedFileIds: ['upload-1'] });
+    expect(vi.mocked(api.upload).mock.calls[0][2]).toEqual({
+      attachmentId: 'mmd-0',
+      revision: 1,
+      name: '',
+      mimeType: '',
+    });
+    expect(editor.getJSON().content!.map(node => [node.type, node.attrs?.fileId ?? null])).toEqual([
+      ['mermaid', 'upload-1'],
+      ['mermaid', 'mmd-1'],
+      ['paragraph', null],
+    ]);
+  });
+
+  it('leaves previous undefined for first attachments, appends, out-of-range replaceIndex, and detached suggestedRichBody nodes without guessing from text', async () => {
+    const stored: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'mermaid', attrs: { fileId: 'existing-mmd', source: 'graph TD; Original' } },
+        { type: 'mermaid', attrs: { fileId: null, source: null } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] },
+      ],
+    };
+    const api = makeApi(stored);
+    const { context, editor } = await mount(api);
+
+    // First attachment onto an unbound placeholder + append for out-of-range replaceIndex + new insert: all previous === undefined.
+    const first = await act(() => context.applyPatchWithResult({
+      diagrams: [
+        { kind: 'mermaid', source: 'graph TD; PlaceholderFill' },
+        { kind: 'mermaid', source: 'graph TD; OutOfRange', replaceIndex: 9 },
+        { kind: 'mermaid', source: 'graph TD; Appended' },
+      ],
+    }));
+    expect(first).toEqual({ applied: true, uploadedFileIds: ['upload-1', 'upload-2', 'upload-3'] });
+    expect(vi.mocked(api.upload).mock.calls.map(call => call[2])).toEqual([undefined, undefined, undefined]);
+    expect(editor.getJSON().content![0].attrs?.fileId).toBe('existing-mmd');
+
+    // Detached suggestedRichBody node (fileId omitted by backend, no replaceIndex): must NOT guess lineage from live note text.
+    vi.mocked(api.upload).mockClear();
+    const detachedBody: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'mermaid', attrs: { source: 'graph TD; Original edited' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] },
+      ],
+    };
+    const second = await act(() => context.applyPatchWithResult({
+      body: detachedBody,
+      diagrams: [{ kind: 'mermaid', source: 'graph TD; Original edited' }],
+    }));
+    expect(second).toEqual({ applied: true, uploadedFileIds: ['upload-4'] });
+    expect(vi.mocked(api.upload).mock.calls[0][2]).toBeUndefined();
+  });
 });

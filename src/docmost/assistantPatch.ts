@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
-import type { NoteApplyDraftPatch, NoteApplyRefusal, NoteDiagramKind } from '../host';
+import type { NoteApplyDraftPatch, NoteApplyRefusal, NoteDiagramKind, NoteDiagramPatchItem } from '../host';
+import type { AttachmentRevision } from '../model';
 import { diagramPayload } from './diagramFiles';
 import { linkHref } from './safeLinkUrl';
 
@@ -19,6 +20,40 @@ function diagramNodes(doc: JSONContent) {
   return found;
 }
 
+function selectDiagramTarget(
+  nodes: readonly JSONContent[],
+  bound: ReadonlySet<JSONContent>,
+  item: Pick<NoteDiagramPatchItem, 'kind' | 'source' | 'replaceIndex'>,
+): JSONContent | undefined {
+  const ofKind = nodes.filter(node => node.type === item.kind);
+  const free = ofKind.filter(node => !bound.has(node));
+  const indexed = item.replaceIndex === undefined ? undefined : ofKind[item.replaceIndex];
+  return free.find(node => !node.attrs?.fileId && node.attrs?.source === item.source)
+    ?? free.find(node => node.attrs?.source === item.source)
+    ?? (indexed && !bound.has(indexed) ? indexed : undefined)
+    ?? (item.replaceIndex === undefined ? free.find(node => !node.attrs?.fileId && !node.attrs?.source) : undefined);
+}
+
+/**
+ * Resolves the predecessor attachment revision for each diagram patch item using the same target selection as
+ * `bindDiagramsIntoDocument`. Only an existing file-backed target node yields a predecessor; inserts, placeholders,
+ * and detached nodes without `fileId` return `undefined`.
+ */
+export function resolveDiagramPredecessors(
+  doc: JSONContent,
+  items: readonly NoteDiagramPatchItem[],
+): (AttachmentRevision | undefined)[] {
+  const nodes = diagramNodes(doc);
+  const bound = new Set<JSONContent>();
+  return items.map(item => {
+    const target = selectDiagramTarget(nodes, bound, item);
+    if (!target) return undefined;
+    bound.add(target);
+    const fileId = typeof target.attrs?.fileId === 'string' && target.attrs.fileId.trim() ? target.attrs.fileId : undefined;
+    return fileId ? { attachmentId: fileId, revision: 1, name: '', mimeType: '' } : undefined;
+  });
+}
+
 /**
  * Binds each uploaded diagram to a node of the applied body: first the node of that kind with the same source
  * (a new or changed diagram the body already contains), then the `replaceIndex`-th node of that kind, then an empty
@@ -30,12 +65,7 @@ export function bindDiagramsIntoDocument(doc: JSONContent, uploaded: readonly Up
   const rootContent = Array.isArray(doc.content) ? doc.content : (doc.content = []);
   for (const item of uploaded) {
     const attrs = { fileId: item.fileId, source: item.kind === 'mermaid' ? item.source : null };
-    const free = nodes.filter(node => node.type === item.kind && !bound.has(node));
-    const indexed = item.replaceIndex === undefined ? undefined : nodes.filter(node => node.type === item.kind)[item.replaceIndex];
-    const target = free.find(node => !node.attrs?.fileId && node.attrs?.source === item.source)
-      ?? free.find(node => node.attrs?.source === item.source)
-      ?? (indexed && !bound.has(indexed) ? indexed : undefined)
-      ?? (item.replaceIndex === undefined ? free.find(node => !node.attrs?.fileId && !node.attrs?.source) : undefined);
+    const target = selectDiagramTarget(nodes, bound, item);
     if (target) { target.attrs = attrs; bound.add(target); }
     else rootContent.push({ type: item.kind, attrs });
   }
