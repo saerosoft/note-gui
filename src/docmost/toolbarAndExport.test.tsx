@@ -9,6 +9,10 @@ import { readGlobalToolbarVisibility, writeGlobalToolbarVisibility } from '../to
 import { noteToHtmlDocument, noteToMarkdown } from './exportNote';
 import type { Note, NoteCoreApi } from '../model';
 import type { JSONContent } from '@tiptap/core';
+import { within } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { NoteAppearanceContext } from '../appearance';
+import { docmostI18n } from './i18n';
 
 vi.mock('../vendor/docmost/client/pages/page/page', () => ({
   default: ({ header, editor }: { header: React.ReactNode; editor: { showToolbar?: boolean; showMobileToolbar?: boolean; title: string } }) => (
@@ -168,4 +172,167 @@ it('invokes window.print and converts TipTap notes to safe Markdown and HTML exp
   expect(html).toContain('<h2>Section &lt;1&gt;</h2>');
   expect(html).toContain('<strong>world</strong>');
   expect(html).toContain('passport.pdf');
+});
+
+it('exports blank titles as untitled-note with localized headings while keeping nonempty sanitization and safe links', async () => {
+  const exportNote: Note = {
+    ...sampleNote,
+    title: 'Initial Title',
+    bodyJson: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Safe', marks: [{ type: 'link', attrs: { href: 'https://example.com/doc' } }] },
+            { type: 'text', text: ' and ' },
+            { type: 'text', text: 'Unsafe', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+          ],
+        },
+      ],
+    },
+  };
+  const api: NoteCoreApi = { ...makeApi(), note: async () => exportNote };
+
+  const blobUrls = new Map<string, Blob>();
+  const downloads: Array<{ filename: string; type: string; content: string }> = [];
+  let seq = 0;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+    const url = `blob:export-${++seq}`;
+    if (blob instanceof Blob) blobUrls.set(url, blob);
+    return url;
+  });
+  URL.revokeObjectURL = vi.fn();
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    const blob = blobUrls.get(this.href);
+    if (!blob) return;
+    downloads.push({ filename: this.download, type: blob.type, content: '' });
+  });
+
+  async function flushDownloads(): Promise<Array<{ filename: string; type: string; content: string }>> {
+    const out: Array<{ filename: string; type: string; content: string }> = [];
+    for (let i = 0; i < downloads.length; i++) {
+      const url = `blob:export-${i + 1}`;
+      const blob = blobUrls.get(url);
+      out.push({ filename: downloads[i].filename, type: downloads[i].type, content: blob ? await blob.text() : '' });
+    }
+    return out;
+  }
+
+  try {
+    await act(async () => { await docmostI18n.changeLanguage('en-US'); });
+    render(
+      <I18nextProvider i18n={docmostI18n}>
+        <MantineProvider env="test">
+          <NoteAppearanceContext.Provider value={{ chrome: 'embedded', toolbarMode: 'manual', hideTabs: false, titlePlacement: 'header' }}>
+            <NoteHostProvider api={api} host={{ access: createNoteAccess(), destinations: {} }}>
+              <Pane api={api} paneId="Left" requestedId="note-1" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+            </NoteHostProvider>
+          </NoteAppearanceContext.Provider>
+        </MantineProvider>
+      </I18nextProvider>,
+    );
+
+    await screen.findByTestId('toolbar-state');
+    const titleInput = screen.getByLabelText('Page title');
+
+    // 1. Blank title in en-US via Page menu and Tab context menu -> untitled-note.{md,html} with heading Untitled.
+    fireEvent.change(titleInput, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as Markdown (.md)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as HTML (.html)' }));
+
+    fireEvent.contextMenu(screen.getByRole('tab'));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Tab actions' })).getByRole('menuitem', { name: 'Export as Markdown (.md)' }));
+    fireEvent.contextMenu(screen.getByRole('tab'));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Tab actions' })).getByRole('menuitem', { name: 'Export as HTML (.html)' }));
+
+    // 2. Literal nonempty "Untitled" title -> normal sanitization Untitled.{md,html}.
+    fireEvent.change(titleInput, { target: { value: 'Untitled' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as Markdown (.md)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as HTML (.html)' }));
+
+    // 3. Blank and whitespace-only titles in ko-KR -> untitled-note.{md,html} with localized KO heading "제목 없음".
+    await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
+    fireEvent.change(titleInput, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Markdown 내보내기 (.md)' }));
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HTML 내보내기 (.html)' }));
+
+    fireEvent.change(titleInput, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Markdown 내보내기 (.md)' }));
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HTML 내보내기 (.html)' }));
+
+    // 4. Nonempty Korean title with forbidden filename chars and >80 chars -> sanitized max-80 basename and full heading.
+    const longKoTitle = `한글:계획/안 ${'가'.repeat(80)}`;
+    const expectedKoBase = `한글-계획-안 ${'가'.repeat(72)}`;
+    expect(expectedKoBase).toHaveLength(80);
+    fireEvent.change(titleInput, { target: { value: longKoTitle } });
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Markdown 내보내기 (.md)' }));
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'HTML 내보내기 (.html)' }));
+
+    expect(clickSpy).toHaveBeenCalledTimes(12);
+    const captured = await flushDownloads();
+
+    // EN blank (Page menu)
+    expect(captured[0].filename).toBe('untitled-note.md');
+    expect(captured[0].type).toBe('text/markdown;charset=utf-8');
+    expect(captured[0].content).toBe('# Untitled\n\n[Safe](https://example.com/doc) and Unsafe\n');
+    expect(captured[0].content).not.toContain('javascript:');
+
+    expect(captured[1].filename).toBe('untitled-note.html');
+    expect(captured[1].type).toBe('text/html;charset=utf-8');
+    expect(captured[1].content).toContain('<title>Untitled</title>');
+    expect(captured[1].content).toContain('<h1>Untitled</h1>');
+    expect(captured[1].content).toContain('<a href="https://example.com/doc" rel="noopener noreferrer">Safe</a> and Unsafe');
+    expect(captured[1].content).not.toContain('javascript:');
+
+    // EN blank (Tab context menu)
+    expect(captured[2].filename).toBe('untitled-note.md');
+    expect(captured[2].content.startsWith('# Untitled\n\n')).toBe(true);
+    expect(captured[3].filename).toBe('untitled-note.html');
+    expect(captured[3].content).toContain('<h1>Untitled</h1>');
+
+    // Literal "Untitled"
+    expect(captured[4].filename).toBe('Untitled.md');
+    expect(captured[4].content.startsWith('# Untitled\n\n')).toBe(true);
+    expect(captured[5].filename).toBe('Untitled.html');
+    expect(captured[5].content).toContain('<title>Untitled</title>');
+
+    // KO blank ""
+    expect(captured[6].filename).toBe('untitled-note.md');
+    expect(captured[6].content.startsWith('# 제목 없음\n\n')).toBe(true);
+    expect(captured[7].filename).toBe('untitled-note.html');
+    expect(captured[7].content).toContain('<title>제목 없음</title>');
+    expect(captured[7].content).toContain('<h1>제목 없음</h1>');
+
+    // KO whitespace-only "   "
+    expect(captured[8].filename).toBe('untitled-note.md');
+    expect(captured[8].content.startsWith('# 제목 없음\n\n')).toBe(true);
+    expect(captured[9].filename).toBe('untitled-note.html');
+    expect(captured[9].content).toContain('<title>제목 없음</title>');
+    expect(captured[9].content).toContain('<h1>제목 없음</h1>');
+
+    // Nonempty Korean >80 chars + unsafe link stripped
+    expect(captured[10].filename).toBe(`${expectedKoBase}.md`);
+    expect(captured[10].content).toBe(`# ${longKoTitle}\n\n[Safe](https://example.com/doc) and Unsafe\n`);
+    expect(captured[11].filename).toBe(`${expectedKoBase}.html`);
+    expect(captured[11].content).toContain(`<title>${longKoTitle}</title>`);
+    expect(captured[11].content).toContain(`<h1>${longKoTitle}</h1>`);
+    expect(captured[11].content).not.toContain('javascript:');
+  } finally {
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+    await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
+  }
 });

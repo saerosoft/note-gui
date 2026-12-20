@@ -829,8 +829,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
             <Menu.Item leftSection={showToolbar ? <IconEyeOff size={16}/> : <IconEye size={16}/>} onClick={toggleToolbarVisibility}>{showToolbar ? t('Hide formatting toolbar') : t('Show formatting toolbar')}</Menu.Item>
             <Menu.Divider/>
             <Menu.Item leftSection={<IconPrinter size={16}/>} onClick={() => { if (typeof window !== 'undefined') window.print(); }}>{t('Print')}</Menu.Item>
-            <Menu.Item leftSection={<IconMarkdown size={16}/>} onClick={() => exportNoteMarkdown(draft.title || t('Untitled'), editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body)}>{t('Export as Markdown (.md)')}</Menu.Item>
-            <Menu.Item leftSection={<IconFileExport size={16}/>} onClick={() => exportNoteHtml(draft.title || t('Untitled'), editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body)}>{t('Export as HTML (.html)')}</Menu.Item>
+            <Menu.Item leftSection={<IconMarkdown size={16}/>} onClick={() => exportNoteMarkdown(draft.title, editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body, t('Untitled'))}>{t('Export as Markdown (.md)')}</Menu.Item>
+            <Menu.Item leftSection={<IconFileExport size={16}/>} onClick={() => exportNoteHtml(draft.title, editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body, t('Untitled'))}>{t('Export as HTML (.html)')}</Menu.Item>
             {(() => {
               const extra = hostActions?.getExtraMenuItems?.(active) ?? [];
               const hasExtraTrash = extra.some(item => item.icon === 'trash' || item.tone === 'danger');
@@ -944,10 +944,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, requestSeq = 0, on
           {targetDraft && (
             <>
               <div className="note-context-menu-divider" />
-              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteMarkdown(targetDraft.title || t('Untitled'), targetDraft.body); }}>
+              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteMarkdown(targetDraft.title, targetDraft.body, t('Untitled')); }}>
                 <IconMarkdown size={15} /><span>{t('Export as Markdown (.md)')}</span>
               </button>
-              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteHtml(targetDraft.title || t('Untitled'), targetDraft.body); }}>
+              <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setTabContextMenu(null); exportNoteHtml(targetDraft.title, targetDraft.body, t('Untitled')); }}>
                 <IconFileExport size={15} /><span>{t('Export as HTML (.html)')}</span>
               </button>
             </>

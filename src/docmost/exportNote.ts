@@ -126,8 +126,12 @@ function blockToMarkdown(node: JSONContent, indent = ''): string {
   }
 }
 
-export function noteToMarkdown(title: string, doc: JSONContent): string {
-  const heading = `# ${title.trim() || 'Untitled'}\n\n`;
+function resolveExportHeading(title: string, fallbackTitle = 'Untitled'): string {
+  return title.trim() || fallbackTitle.trim() || 'Untitled';
+}
+
+export function noteToMarkdown(title: string, doc: JSONContent, fallbackTitle = 'Untitled'): string {
+  const heading = `# ${resolveExportHeading(title, fallbackTitle)}\n\n`;
   const body = (doc.content ?? []).map(node => blockToMarkdown(node)).join('\n\n').trim();
   return `${heading}${body}\n`;
 }
@@ -200,8 +204,8 @@ function blockToHtml(node: JSONContent): string {
   }
 }
 
-export function noteToHtmlDocument(title: string, doc: JSONContent): string {
-  const safeTitle = escapeHtml(title.trim() || 'Untitled');
+export function noteToHtmlDocument(title: string, doc: JSONContent, fallbackTitle = 'Untitled'): string {
+  const safeTitle = escapeHtml(resolveExportHeading(title, fallbackTitle));
   const body = (doc.content ?? []).map(blockToHtml).join('\n');
   return `<!doctype html>
 <html lang="en">
@@ -233,12 +237,12 @@ ${body}
 </html>`;
 }
 
-export function exportNoteMarkdown(title: string, doc: JSONContent): void {
-  downloadNoteFile(`${sanitizeFileBaseName(title)}.md`, noteToMarkdown(title, doc), 'text/markdown;charset=utf-8');
+export function exportNoteMarkdown(title: string, doc: JSONContent, fallbackTitle?: string): void {
+  downloadNoteFile(`${sanitizeFileBaseName(title)}.md`, noteToMarkdown(title, doc, fallbackTitle), 'text/markdown;charset=utf-8');
 }
 
-export function exportNoteHtml(title: string, doc: JSONContent): void {
-  downloadNoteFile(`${sanitizeFileBaseName(title)}.html`, noteToHtmlDocument(title, doc), 'text/html;charset=utf-8');
+export function exportNoteHtml(title: string, doc: JSONContent, fallbackTitle?: string): void {
+  downloadNoteFile(`${sanitizeFileBaseName(title)}.html`, noteToHtmlDocument(title, doc, fallbackTitle), 'text/html;charset=utf-8');
 }
 
 function downloadNoteFile(fileName: string, content: string, mimeType: string): void {
