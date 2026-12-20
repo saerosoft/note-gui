@@ -104,7 +104,7 @@ describe('editor link rule', () => {
     ['#section-2', '#section-2'],
   ])('stores %s as %s', (input, stored) => expect(linkHref(input)).toBe(stored));
 
-  it.each(['ftp://files.example.com', 'ftps://files.example.com', 'sms:+8210', 'callto:alice', 'cid:part1', 'xmpp:alice@example.com', '//evil.example/x', 'javascript:alert(1)', 'https://user:pw@example.com'])('refuses %s', input => expect(linkHref(input)).toBeNull());
+  it.each(['ftp://files.example.com', 'ftps://files.example.com', 'sms:+8210', 'callto:alice', 'cid:part1', 'xmpp:alice@example.com', '//evil.example/x', 'javascript:alert(1)', 'https://user:pw@example.com', './relative', '../relative', 'https://./relative', 'http://../relative', 'http://.', 'https://..'])('refuses %s', input => expect(linkHref(input)).toBeNull());
 
   it('keeps pasted web, email and phone links and drops refused link schemes from pasted HTML', async () => {
     const editor = await renderEditor();
@@ -117,6 +117,8 @@ describe('editor link rule', () => {
     const editor = await renderEditor();
     act(() => { editor.commands.setTextSelection({ from: 1, to: 9 }); });
     expect(editor.commands.setLink({ href: 'ftp://files.example.com' })).toBe(false);
+    expect(editor.commands.setLink({ href: './relative' })).toBe(false);
+    expect(editor.commands.setLink({ href: '../relative' })).toBe(false);
     expect(editor.commands.setLink({ href: '/docs/start' })).toBe(true);
   });
 });

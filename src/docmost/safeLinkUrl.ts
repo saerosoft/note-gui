@@ -17,7 +17,7 @@ export function linkHref(value: string): string | null {
   try {
     const url = new URL(allowedScheme.test(input) ? input : `https://${input}`);
     if (!['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol) || url.username || url.password) return null;
-    if ((url.protocol === 'http:' || url.protocol === 'https:') && !url.hostname) return null;
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && (!url.hostname || /^\.+$/.test(url.hostname))) return null;
     const safe = sanitizeUrl(url.href);
     return safe === 'about:blank' ? null : safe;
   } catch { return null; }
