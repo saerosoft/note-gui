@@ -335,3 +335,48 @@ it('renders Korean labels for mounted FullEditor toolbar, code block placeholder
     await docmostI18n.changeLanguage('ko-KR');
   }
 });
+
+it('uses Code block translation for slash /code and /codeblock while keeping inline Code unchanged', () => {
+  for (const query of ['code', 'codeblock']) {
+    const items = Object.values(getSuggestionItems({ query })).flat();
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toBe('Code block');
+    expect(docmostI18n.t(items[0].title, { lng: 'ko-KR' })).toBe('코드 블록');
+    expect(docmostI18n.t(items[0].title, { lng: 'en-US' })).toBe('Code block');
+    expect(docmostI18n.t(items[0].description, { lng: 'ko-KR' })).toBe('코드 블록 삽입.');
+  }
+
+  // Executing the slash item toggles codeBlock, and true inline Code translation stays intact.
+  const toggleCodeBlock = vi.fn(() => ({ run: vi.fn() }));
+  const deleteRange = vi.fn(() => ({ toggleCodeBlock }));
+  const focus = vi.fn(() => ({ deleteRange }));
+  const mockEditor = {
+    chain: vi.fn(() => ({ focus })),
+    view: { hasFocus: () => false, dom: document.createElement('div') },
+  } as unknown as Editor;
+
+  const groups = getSuggestionItems({ query: 'code' });
+  const codeBlockItem = Object.values(groups).flat()[0];
+  codeBlockItem.command({ editor: mockEditor, range: { from: 0, to: 5 } });
+  expect(toggleCodeBlock).toHaveBeenCalledTimes(1);
+  expect(docmostI18n.t('Code', { lng: 'ko-KR' })).toBe('인라인 코드');
+
+  render(
+    <I18nextProvider i18n={docmostI18n}>
+      <MantineProvider env="test">
+        <CommandList
+          items={groups}
+          command={vi.fn()}
+          editor={mockEditor}
+          listId="test-slash-codeblock"
+          range={{ from: 0, to: 5 }}
+        />
+      </MantineProvider>
+    </I18nextProvider>,
+  );
+
+  const option = screen.getByRole('option');
+  expect(option.textContent).toContain('코드 블록');
+  expect(option.textContent).toContain('코드 블록 삽입.');
+  expect(option.textContent).not.toContain('인라인 코드');
+});

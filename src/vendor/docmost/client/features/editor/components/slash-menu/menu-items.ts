@@ -96,9 +96,9 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
         editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
     },
     {
-      title: "Code",
+      title: "Code block",
       description: "Insert code snippet.",
-      searchTerms: ["codeblock"],
+      searchTerms: ["code", "codeblock"],
       icon: IconCode,
       command: ({ editor, range }: CommandProps) =>
         editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
