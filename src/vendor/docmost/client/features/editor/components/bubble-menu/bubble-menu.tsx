@@ -27,12 +27,15 @@ export interface BubbleMenuItem {
 type EditorBubbleMenuProps = Omit<BubbleMenuProps, "children" | "editor"> & {
   editor: Editor;
   appendTo: HTMLElement;
+  suppressOnTouch?: () => boolean;
 };
 
-export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
+export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, ...props }) => {
   const { t } = useTranslation();
   const showLinkMenu = useAtomValue(showLinkMenuAtom);
   const showLinkMenuRef = useRef(showLinkMenu);
+  const suppressOnTouchRef = useRef(suppressOnTouch);
+  suppressOnTouchRef.current = suppressOnTouch;
   useEffect(() => { showLinkMenuRef.current = showLinkMenu; }, [showLinkMenu]);
 
   const editorState = useEditorState({
@@ -93,6 +96,7 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
 
       if (
         !editor.isEditable ||
+        suppressOnTouchRef.current?.() ||
         editor.isActive("image") ||
         empty ||
         isNodeSelection(selection) ||

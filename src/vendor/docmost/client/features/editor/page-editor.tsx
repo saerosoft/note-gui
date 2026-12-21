@@ -11,7 +11,7 @@ import SlashCommand from "./extensions/slash-command";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
-import { syncNativeSelection } from "@knowledge/editor/nativeSelection";
+import { hasActiveEditorSelection, isTouchContextMenuEvent, syncNativeSelection } from "@knowledge/editor/nativeSelection";
 import { Alert } from "@mantine/core";
 import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
@@ -58,6 +58,7 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const [bodyMenu, setBodyMenu] = useState<{ x: number; y: number } | null>(null);
   const bodyMenuRef = useRef<HTMLDivElement>(null);
+  const touchInputRef = useRef(false);
   useEffect(() => {
     if (!bodyMenu) return;
     const dismiss = () => setBodyMenu(null);
@@ -194,9 +195,18 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
   return <div
     className="editor-container"
     style={{ position: "relative" }}
+    onPointerDownCapture={event => { touchInputRef.current = event.pointerType === "touch"; }}
+    onTouchStartCapture={() => { touchInputRef.current = true; }}
+    onKeyDownCapture={() => { touchInputRef.current = false; }}
     onContextMenu={event => {
       if (!editor || editor.isDestroyed) return;
+      const touch = isTouchContextMenuEvent(event.nativeEvent, touchInputRef.current, hasActiveEditorSelection(editor));
+      touchInputRef.current = touch;
       syncNativeSelection(editor);
+      if (touch) {
+        setBodyMenu(null);
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       setBodyMenu({ x: event.clientX, y: event.clientY });
@@ -208,7 +218,7 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
       <EditorContent editor={editor} />
       {editor && editable && menuContainer && <>
         <EditorLinkMenu editor={editor} appendTo={menuContainer}/>
-        <EditorBubbleMenu editor={editor} appendTo={menuContainer}/>
+        <EditorBubbleMenu editor={editor} appendTo={menuContainer} suppressOnTouch={() => touchInputRef.current}/>
         <TableMenu editor={editor} appendTo={menuContainer}/>
         <CalloutMenu editor={editor} appendTo={menuContainer}/>
       </>}
