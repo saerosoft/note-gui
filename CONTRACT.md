@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.13` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.13.0`). It extends `NoteDiagramCaptureResult` with binary `pngBlob?: Blob` output (avoiding browser-side Base64 PNG encoding so hosts can upload previews via binary multipart `/api/files/**` and render local previews with `URL.createObjectURL`) on top of the `0.12` host-neutral assistant bridge hooks (`assistant.mountDocumentAssistant`, `assistant.mountDiagramAssistant`, `MountedNoteGui.getActiveDraft`, `subscribeActiveDraft`, `applyDraftPatch`, `captureDiagram`), the `0.11` locale/runtime `drawioOrigin`, and the `0.10` appearance contracts while preserving full backward compatibility with `0.12.x`, `0.11.x`, `0.10.x`, and `0.9.x` hosts. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.19` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.19.0`). It adds optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -55,6 +55,7 @@ interface MountedNoteGui {
   hasUnsavedChanges(): boolean;
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
+  setDrawioOrigin?(origin: string | undefined, options?: { disabled?: boolean }): void;
   openNote(noteId: string, options?: NoteOpenOptions): void;
   closeNote(noteId: string): void;
   dismissNoteDetails?(): boolean;
@@ -75,6 +76,7 @@ interface NoteCoreGuiOptions {
   appearance?: NoteAppearance;
   locale?: NoteLocale;
   drawioOrigin?: string;
+  disableDrawio?: boolean;
   assistant?: NoteHostAssistantBridge;
 }
 ```
@@ -129,10 +131,23 @@ same page, so the last applied locale wins.
 the Draw.io embed server that the diagram editor and preview frame. It overrides
 the build-time `VITE_DRAWIO_ORIGIN`; an invalid value throws `RangeError` before
 React root creation. When neither is set, Draw.io diagrams open as XML source
-only. With an origin, each visible Draw.io node also renders an off-screen preview
-frame that receives the stored diagram source and returns an SVG image, so the
-source reaches that origin without opening the editor. The host must also allow this origin in its `frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection query
-parameters on the current host pathname; these are GUI locations, not KMS routes.
+only. `disableDrawio` (`boolean`, accepted on `NoteCoreGuiOptions` and
+`NoteGuiOptions`) explicitly disables Draw.io embedding, preview frames, and
+capture without falling back to `VITE_DRAWIO_ORIGIN` (an invalid supplied
+`drawioOrigin` still throws `RangeError` before React root creation).
+`setDrawioOrigin?(origin, options?)` updates the Draw.io origin or disabled
+state in place without remounting or losing drafts: passing `{ disabled: true }`
+disables Draw.io without build-time fallback, passing a valid HTTPS origin with
+`disabled` omitted or `false` activates that origin, passing `undefined` without
+`disabled: true` restores the `VITE_DRAWIO_ORIGIN` fallback, an invalid
+non-`undefined` origin throws `RangeError` without changing the active origin,
+and calls after `unmount()` are safe no-ops. With an active origin, each visible
+Draw.io node also renders an off-screen preview frame that receives the stored
+diagram source and returns an SVG image, so the source reaches that origin
+without opening the editor. The host must also allow this origin in its
+`frame-src` policy. The GUI keeps `space`, `note` and optional `right` selection
+query parameters on the current host pathname; these are GUI locations, not KMS
+routes.
 
 ## Document assistant bridge
 
