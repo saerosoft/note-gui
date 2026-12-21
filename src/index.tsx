@@ -3,7 +3,7 @@ import { lazy, Suspense, useLayoutEffect, useMemo, useSyncExternalStore, type Re
 import { DEFAULT_THEME, localStorageColorSchemeManager, MantineProvider, type MantineColorSchemeManager } from '@mantine/core';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { activeNoteLocale, docmostI18n, normalizeNoteLocale } from './docmost/i18n';
-import { approvedDrawioOrigin, NoteDrawioOriginContext } from './docmost/diagramFiles';
+import { createNoteDrawioOriginStore, NoteDrawioOriginContext, type NoteDrawioOriginStore } from './docmost/diagramFiles';
 import '@mantine/core/styles.layer.css';
 import '@excalidraw/excalidraw/index.css';
 import '@fontsource-variable/noto-sans-kr/wght.css';
@@ -96,12 +96,14 @@ function LocalizedDateTime({ timeZone, children }: { timeZone?: string; children
 }
 
 /** The extracted Docmost workspace, including its original theme and editor styles. */
-function NoteGui({ appearanceStore, colorSchemeManager, session, ...options }: (NoteGuiOptions | NoteCoreGuiOptions) & {
+function NoteGui({ appearanceStore, drawioOriginStore, colorSchemeManager, session, ...options }: (NoteGuiOptions | NoteCoreGuiOptions) & {
   appearanceStore: NoteAppearanceStore;
+  drawioOriginStore: NoteDrawioOriginStore;
   colorSchemeManager: MantineColorSchemeManager;
   session?: NoteSession;
 }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
+  const drawioOrigin = useSyncExternalStore(drawioOriginStore.subscribe, drawioOriginStore.get);
   useLayoutEffect(() => {
     if (appearance.colorScheme && typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-mantine-color-scheme', appearance.colorScheme);
@@ -109,7 +111,9 @@ function NoteGui({ appearanceStore, colorSchemeManager, session, ...options }: (
   }, [appearance.colorScheme]);
   return <I18nextProvider i18n={docmostI18n}><MantineProvider theme={noteTheme} cssVariablesResolver={mantineCssResolver} defaultColorScheme="light" colorSchemeManager={colorSchemeManager} forceColorScheme={appearance.colorScheme}>
     <NoteAppearanceContext.Provider value={appearance}>
-      {'host' in options ? <NoteHostProvider {...options} session={session}><Workspace api={options.api}/></NoteHostProvider> : <Suspense fallback={<p role="status">Loading notes…</p>}><LegacyApp {...options}/></Suspense>}
+      <NoteDrawioOriginContext.Provider value={drawioOrigin}>
+        {'host' in options ? <NoteHostProvider {...options} session={session}><Workspace api={options.api}/></NoteHostProvider> : <Suspense fallback={<p role="status">Loading notes…</p>}><LegacyApp {...options}/></Suspense>}
+      </NoteDrawioOriginContext.Provider>
     </NoteAppearanceContext.Provider>
   </MantineProvider></I18nextProvider>;
 }
@@ -118,8 +122,7 @@ function NoteGui({ appearanceStore, colorSchemeManager, session, ...options }: (
 export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | NoteCoreGuiOptions = {}): MountedNoteGui {
   createNoteDateTimeFormatter(options.timeZone);
   const locale = normalizeNoteLocale(options.locale);
-  const drawioOrigin = options.drawioOrigin === undefined ? undefined : approvedDrawioOrigin(options.drawioOrigin);
-  if (drawioOrigin === null) throw new RangeError('drawioOrigin must be an HTTPS origin without a path, query or credentials.');
+  const drawioOriginStore = createNoteDrawioOriginStore(options.drawioOrigin, options.disableDrawio === true);
   const appearanceStore = createNoteAppearanceStore(options.appearance);
   const colorSchemeManager = createHostAwareColorSchemeManager(() => appearanceStore.get().colorScheme);
   const root = createRoot(container);
@@ -127,7 +130,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   const assistantController = createAssistantController(options.assistant, (kind, source, captureOptions) =>
     captureDiagram(kind, source, {
       theme: captureOptions?.theme ?? appearanceStore.get().colorScheme ?? 'light',
-      drawioOrigin: drawioOrigin ?? import.meta.env.VITE_DRAWIO_ORIGIN,
+      drawioOrigin: drawioOriginStore.resolve(),
     }));
   const navigationController = createNavigationController();
   let disposed = false;
@@ -140,15 +143,13 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   session?.connect();
   root.render(
     <NoteDirtyContext.Provider value={reportDirty}>
-      <NoteDrawioOriginContext.Provider value={drawioOrigin}>
-        <NoteAssistantContext.Provider value={assistantController}>
-          <NoteNavigationContext.Provider value={navigationController}>
-            <LocalizedDateTime timeZone={options.timeZone}>
-              <NoteGui {...options} appearanceStore={appearanceStore} colorSchemeManager={colorSchemeManager} session={session}/>
-            </LocalizedDateTime>
-          </NoteNavigationContext.Provider>
-        </NoteAssistantContext.Provider>
-      </NoteDrawioOriginContext.Provider>
+      <NoteAssistantContext.Provider value={assistantController}>
+        <NoteNavigationContext.Provider value={navigationController}>
+          <LocalizedDateTime timeZone={options.timeZone}>
+            <NoteGui {...options} appearanceStore={appearanceStore} drawioOriginStore={drawioOriginStore} colorSchemeManager={colorSchemeManager} session={session}/>
+          </LocalizedDateTime>
+        </NoteNavigationContext.Provider>
+      </NoteAssistantContext.Provider>
     </NoteDirtyContext.Provider>,
   );
   return {
@@ -160,6 +161,10 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     setLocale: (next: NoteLocale) => {
       const value = normalizeNoteLocale(next);
       if (!disposed) void docmostI18n.changeLanguage(value);
+    },
+    setDrawioOrigin: (origin: string | undefined, nextOptions?: { disabled?: boolean }) => {
+      if (disposed) return;
+      drawioOriginStore.set(origin, nextOptions);
     },
     openNote: (noteId: string, openOptions?: NoteOpenOptions) => {
       if (!disposed) navigationController.openNote(noteId, openOptions);
@@ -180,6 +185,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
       assistantController.dispose();
       navigationController.dispose();
       appearanceStore.dispose();
+      drawioOriginStore.dispose();
       session?.dispose(); root.unmount();
       if (wasDirty) options.onDirtyChange?.(false);
     },

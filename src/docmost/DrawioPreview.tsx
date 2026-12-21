@@ -45,7 +45,7 @@ export function DrawioPreview({ source, origin }: { source?: string; origin: str
   return <div className="drawio-preview">
     <p role="status">{t('Loading drawing preview…')}</p>
     {/* Draw.io measures text while exporting, so the frame stays laid out but off-screen instead of display:none. */}
-    <iframe ref={frame} title="Draw.io preview" aria-hidden tabIndex={-1} className="drawio-preview-frame" sandbox="allow-scripts allow-same-origin"
+    <iframe key={origin} ref={frame} title="Draw.io preview" aria-hidden tabIndex={-1} className="drawio-preview-frame" sandbox="allow-scripts allow-same-origin"
       src={`${origin}/?embed=1&proto=json&spin=0&stealth=1&pwa=0&plugins=0&drafts=0`}/>
   </div>;
 }

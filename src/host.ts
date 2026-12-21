@@ -232,6 +232,8 @@ export interface NoteCoreGuiOptions {
   locale?: NoteLocale;
   /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
   drawioOrigin?: string;
+  /** Explicitly disables Draw.io embedding and capture without falling back to build-time VITE_DRAWIO_ORIGIN. */
+  disableDrawio?: boolean;
   /** Optional host-managed assistant portal callbacks and draft bridge hooks. */
   assistant?: NoteHostAssistantBridge;
 }
@@ -250,6 +252,8 @@ export interface NoteGuiOptions {
   locale?: NoteLocale;
   /** HTTPS origin of a Draw.io embed server (path '/'); overrides the build-time VITE_DRAWIO_ORIGIN. */
   drawioOrigin?: string;
+  /** Explicitly disables Draw.io embedding and capture without falling back to build-time VITE_DRAWIO_ORIGIN. */
+  disableDrawio?: boolean;
   /** Optional host-managed assistant portal callbacks and draft bridge hooks. */
   assistant?: NoteHostAssistantBridge;
 }
@@ -267,6 +271,8 @@ export interface MountedNoteGui {
   setAppearance: (appearance: NoteAppearance) => void;
   /** Switches the editor display language in place without remounting. */
   setLocale: (locale: NoteLocale) => void;
+  /** Updates the Draw.io embed origin or disabled state in place without remounting; pass { disabled: true } to disable without build-time fallback. */
+  setDrawioOrigin?: (origin: string | undefined, options?: { disabled?: boolean }) => void;
   /** Opens a note in a tab (or focuses its existing tab) in place without remounting the workspace. */
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
   /** Closes an open note tab across panes without confirmation and clears its cached local draft (e.g. after archival/deletion). */

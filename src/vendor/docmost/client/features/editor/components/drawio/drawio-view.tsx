@@ -25,20 +25,34 @@ export default function DrawioView(props: NodeViewProps) {
   const canEdit = editable && props.editor.isEditable;
   const authorized = useRef(true);
   const frameWindow = useRef<Window | null>(null);
-  const setFrame = useCallback((element: HTMLIFrameElement | null) => {
-    // React detaches refs in a hidden retained modal; retire this window only on close or revocation.
-    if (element) frameWindow.current = element.contentWindow;
-  }, []);
+  const frameOrigin = useRef<string | null>(null);
   const [initialXML, setInitialXML] = useState("");
   const xml = useRef("");
   const [opened, { open, close }] = useDisclosure(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const computedColorScheme = useComputedColorScheme();
+  const computedColorSchemeRef = useRef(computedColorScheme);
+  computedColorSchemeRef.current = computedColorScheme;
   const [dirty, setDirty] = useState(false);
   const [messageError, setMessageError] = useState("");
   const origin = useDrawioOrigin();
+  const originRef = useRef(origin);
+  originRef.current = origin;
+  const setFrame = useCallback((element: HTMLIFrameElement | null) => {
+    // React detaches refs in a hidden retained modal; retire this window only on close, origin change, or revocation.
+    if (element && origin) {
+      frameWindow.current = element.contentWindow;
+      frameOrigin.current = origin;
+    }
+  }, [origin]);
+  useEffect(() => {
+    if (!origin || frameOrigin.current !== origin) {
+      frameWindow.current = null;
+      frameOrigin.current = null;
+    }
+  }, [origin]);
   useDiagramUnload(opened && dirty);
-  useEffect(() => access.onAccessLost(() => { authorized.current = false; frameWindow.current = null; xml.current = ""; setInitialXML(""); setAssistantOpen(false); setDirty(false); setMessageError(""); close(); }), [access, close]);
+  useEffect(() => access.onAccessLost(() => { authorized.current = false; frameWindow.current = null; frameOrigin.current = null; xml.current = ""; setInitialXML(""); setAssistantOpen(false); setDirty(false); setMessageError(""); close(); }), [access, close]);
 
   const handleOpen = () => {
       if (!stored.loaded || !authorized.current) return;
@@ -50,10 +64,10 @@ export default function DrawioView(props: NodeViewProps) {
   }, [stored.loaded]);
   const handleClose = useCallback(() => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); if (autoOpened) removeEmptyDiagram(props); }
+    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; frameOrigin.current = null; setAssistantOpen(false); setDirty(false); close(); if (autoOpened) removeEmptyDiagram(props); }
   }, [stored.busy, dirty, close, t, autoOpened, props]);
   const apply = useCallback(async (source: string) => {
-    if (await stored.saveData(source)) { frameWindow.current = null; setAssistantOpen(false); setDirty(false); close(); return true; }
+    if (await stored.saveData(source)) { frameWindow.current = null; frameOrigin.current = null; setAssistantOpen(false); setDirty(false); close(); return true; }
     return false;
   }, [stored.saveData, close]);
 
@@ -64,13 +78,14 @@ export default function DrawioView(props: NodeViewProps) {
       setInitialXML(nextXml);
       setDirty(true);
       setMessageError("");
-      if (origin && frameWindow.current) {
-        frameWindow.current.postMessage(JSON.stringify({ action: "load", xml: nextXml, autosave: 1 }), origin);
+      const liveOrigin = originRef.current;
+      if (liveOrigin && frameWindow.current && frameOrigin.current === liveOrigin) {
+        frameWindow.current.postMessage(JSON.stringify({ action: "load", xml: nextXml, autosave: 1 }), liveOrigin);
       }
     } catch (failure) {
       setMessageError((failure as Error).message);
     }
-  }, [origin]);
+  }, []);
 
   useEffect(() => {
     if (!opened || !origin) return;
@@ -94,7 +109,7 @@ export default function DrawioView(props: NodeViewProps) {
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
-    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={!stored.busy} withinPortal={false} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
+    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={!stored.busy} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label={t("Close Draw.io")} disabled={stored.busy}/></Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
           {hasDiagramAssistant && (
@@ -116,12 +131,12 @@ export default function DrawioView(props: NodeViewProps) {
                   applyDraftXml(nextXml);
                   return apply(nextXml);
                 },
-                captureCandidate: candidateSource => captureDiagram("drawio", candidateSource, { theme: computedColorScheme, drawioOrigin: origin }),
+                captureCandidate: candidateSource => captureDiagram("drawio", candidateSource, { theme: computedColorSchemeRef.current, drawioOrigin: originRef.current }),
               }}/>
             </div>
           )}
           {origin ? <><Text size="xs">{t("Opening this editor sends the diagram source to the approved {{origin}} address.", { origin })}</Text>
-            <iframe ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
+            <iframe key={origin} ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
               sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas"/></>
             : <Text>{t("The Draw.io editor address is not configured. You can edit the XML source.")}</Text>}
           <details className="drawio-source" open={!origin || undefined}><summary>{t("View XML source")}</summary>

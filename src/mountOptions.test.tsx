@@ -55,15 +55,69 @@ it('rejects an unsupported locale or a non-origin Draw.io address before mountin
   expect(container.childElementCount).toBe(0);
 });
 
-it('prefers the host Draw.io origin over the build-time setting', () => {
+it('prefers the host Draw.io origin over the build-time setting and respects explicit null disable', () => {
   vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://build.example.test');
   function Probe() { return <output>{useDrawioOrigin() ?? 'none'}</output>; }
   render(<>
     <section aria-label="host"><NoteDrawioOriginContext.Provider value="https://drawio.example.test"><Probe/></NoteDrawioOriginContext.Provider></section>
+    <section aria-label="disabled"><NoteDrawioOriginContext.Provider value={null}><Probe/></NoteDrawioOriginContext.Provider></section>
     <section aria-label="build"><Probe/></section>
   </>);
   expect(within(screen.getByRole('region', { name: 'host' })).getByText('https://drawio.example.test')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'disabled' })).getByText('none')).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'build' })).getByText('https://build.example.test')).toBeTruthy();
+});
+
+it('disables Draw.io capture on initial disableDrawio and updates mounted sessions via setDrawioOrigin without build-time fallback', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio-knowledge-engine.saerosoft.com');
+  const validXml = '<mxfile><diagram name="P1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n1" value="API" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+
+  // Legacy contract preserved: passing null as drawioOrigin still throws RangeError.
+  expect(() => mount({ drawioOrigin: null })).toThrow(RangeError);
+
+  // 1. Cold offline mount with additive disableDrawio: true never throws and never falls back to VITE_DRAWIO_ORIGIN.
+  await act(async () => { mounted = mount({ drawioOrigin: undefined, disableDrawio: true }); });
+  const coldResult = await mounted!.captureDiagram('drawio', validXml);
+  expect(coldResult.ok).toBe(true);
+  expect(coldResult.visualCaptureAvailable).toBe(false);
+  expect(coldResult.visualCaptureReason).toBe('DRAWIO_ORIGIN_UNCONFIGURED');
+  expect(document.querySelector('iframe[title="Draw.io capture frame"]')).toBeNull();
+
+  // 2. Switching origin online -> offline -> invalid -> legacy undefined updates capture in place.
+  const startCaptureAndCheckIframe = async (expectedOrigin: string) => {
+    const pending = mounted!.captureDiagram('drawio', validXml);
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title="Draw.io capture frame"]');
+    expect(frame).not.toBeNull();
+    expect(new URL(frame!.src).origin).toBe(expectedOrigin);
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: expectedOrigin,
+        source: frame!.contentWindow,
+        data: JSON.stringify({ event: 'export', data: 'data:image/svg+xml;base64,PHN2Zy8+' }),
+      }));
+    });
+    const res = await pending;
+    expect(res.svg).toBe('data:image/svg+xml;base64,PHN2Zy8+');
+  };
+
+  act(() => { mounted!.setDrawioOrigin?.('https://online.example.test', { disabled: false }); });
+  await startCaptureAndCheckIframe('https://online.example.test');
+
+  // Invalid non-undefined origin throws RangeError and preserves previous origin.
+  expect(() => mounted!.setDrawioOrigin?.('http://insecure.example.test')).toThrow(RangeError);
+  expect(() => mounted!.setDrawioOrigin?.('https://online.example.test/path')).toThrow(RangeError);
+  await startCaptureAndCheckIframe('https://online.example.test');
+
+  // Explicit disabled: true disables capture without falling back to VITE_DRAWIO_ORIGIN.
+  act(() => { mounted!.setDrawioOrigin?.(undefined, { disabled: true }); });
+  const offlineResult = await mounted!.captureDiagram('drawio', validXml);
+  expect(offlineResult.visualCaptureAvailable).toBe(false);
+  expect(offlineResult.visualCaptureReason).toBe('DRAWIO_ORIGIN_UNCONFIGURED');
+  expect(document.querySelector('iframe[title="Draw.io capture frame"]')).toBeNull();
+
+  // Passing undefined without disabled restores legacy build-time VITE_DRAWIO_ORIGIN fallback.
+  act(() => { mounted!.setDrawioOrigin?.(undefined, { disabled: false }); });
+  await startCaptureAndCheckIframe('https://drawio-knowledge-engine.saerosoft.com');
 });
 
 it('formats dates in the requested locale', () => {

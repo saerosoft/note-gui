@@ -576,7 +576,7 @@ async function exportDrawioFromOrigin(source: string, origin: string): Promise<{
     iframe.setAttribute('aria-hidden', 'true');
     iframe.tabIndex = -1;
     iframe.className = 'drawio-preview-frame';
-    iframe.sandbox.add('allow-scripts', 'allow-same-origin');
+    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     iframe.src = `${origin}/?embed=1&proto=json&spin=0&stealth=1&pwa=0&plugins=0&drafts=0`;
     let settled = false;
     let svgData: string | undefined;

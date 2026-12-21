@@ -34,9 +34,56 @@ export function defaultDiagramSource(kind: string) {
   return 'graph TD\n  A --> B';
 }
 
-/** The host-supplied Draw.io origin for this mount; undefined falls back to the build-time setting. */
-export const NoteDrawioOriginContext = createContext<string | undefined>(undefined);
+export function normalizeHostDrawioOrigin(value: string | undefined, disabled = false): string | null | undefined {
+  if (value !== undefined) {
+    const approved = approvedDrawioOrigin(value);
+    if (approved === null) {
+      throw new RangeError('drawioOrigin must be an HTTPS origin without a path, query or credentials.');
+    }
+    return disabled ? null : approved;
+  }
+  return disabled ? null : undefined;
+}
+
+export interface NoteDrawioOriginStore {
+  get: () => string | null | undefined;
+  resolve: () => string | null;
+  set: (origin: string | undefined, options?: { disabled?: boolean }) => void;
+  subscribe: (listener: () => void) => () => void;
+  dispose: () => void;
+}
+
+export function createNoteDrawioOriginStore(initial: string | undefined, disabled = false): NoteDrawioOriginStore {
+  let current = normalizeHostDrawioOrigin(initial, disabled);
+  let disposed = false;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    resolve: () => (current === null ? null : approvedDrawioOrigin(current ?? import.meta.env.VITE_DRAWIO_ORIGIN)),
+    set: (next, options) => {
+      if (disposed) return;
+      const normalized = normalizeHostDrawioOrigin(next, options?.disabled === true);
+      if (normalized === current) return;
+      current = normalized;
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe: listener => {
+      if (disposed) return () => {};
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    dispose: () => {
+      disposed = true;
+      listeners.clear();
+    },
+  };
+}
+
+/** The host-supplied Draw.io origin for this mount; null explicitly disables Draw.io without build-time fallback; undefined falls back to VITE_DRAWIO_ORIGIN. */
+export const NoteDrawioOriginContext = createContext<string | null | undefined>(undefined);
 
 export function useDrawioOrigin(): string | null {
-  return approvedDrawioOrigin(useContext(NoteDrawioOriginContext) ?? import.meta.env.VITE_DRAWIO_ORIGIN);
+  const hostOrigin = useContext(NoteDrawioOriginContext);
+  if (hostOrigin === null) return null;
+  return approvedDrawioOrigin(hostOrigin ?? import.meta.env.VITE_DRAWIO_ORIGIN);
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MantineProvider, useComputedColorScheme } from '@mantine/core';
 import { useAtomValue } from 'jotai';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -10,8 +11,10 @@ import type { NoteApi } from '../model';
 import { clearAccess } from '../transport';
 import { createNoteAccess } from '../access';
 import { NoteHostProvider } from '../hostRuntime';
+import { createAssistantController, NoteAssistantContext, NotePaneMetaContext } from '../assistantRuntime';
+import type { NoteDiagramModalContext } from '../host';
 import { DocmostPaneProvider } from './DocmostPaneProvider';
-import { diagramPayload } from './diagramFiles';
+import { diagramPayload, NoteDrawioOriginContext } from './diagramFiles';
 import { docmostI18n } from './i18n';
 import { FullEditor } from '../vendor/docmost/client/features/editor/full-editor';
 import { pageEditorAtom } from '../vendor/docmost/client/features/editor/atoms/editor-atoms';
@@ -292,4 +295,358 @@ it.each([
   } finally {
     await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
   }
+});
+
+it('updates Mermaid assistant getSource synchronously on applyDraftSource before React re-renders', async () => {
+  const initialMermaid = 'graph TD\n A[Original] --> B';
+  const appliedMermaid = 'graph TD\n A[Original] --> B\n B --> C[Retry]';
+  const value = client(initialMermaid);
+  let captured: NoteDiagramModalContext | undefined;
+  const controller = createAssistantController(
+    {
+      mountDiagramAssistant: (_container, context) => {
+        captured = context;
+        return () => {};
+      },
+    },
+    vi.fn(),
+  );
+  render(
+    <NoteAssistantContext.Provider value={controller}>
+      <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'diagram-note' }}>
+        {show('mermaid', value)}
+      </NotePaneMetaContext.Provider>
+    </NoteAssistantContext.Provider>,
+  );
+
+  const open = await screen.findByRole('button', { name: '원본 편집' });
+  await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(open);
+  await screen.findByRole('textbox', { name: 'Mermaid 원본' });
+  fireEvent.click(screen.getByRole('button', { name: 'AI 다이어그램 보조' }));
+  await waitFor(() => expect(captured).toBeDefined());
+  expect(captured!.getSource()).toBe(initialMermaid);
+
+  // Immediately after applyDraftSource (without waiting for a React render flush),
+  // getSource() must already return the applied source so undo snapshots match.
+  let syncedAfterApply = '';
+  let syncedAfterRestore = '';
+  act(() => {
+    captured!.applyDraftSource(appliedMermaid);
+    syncedAfterApply = captured!.getSource();
+  });
+  expect(syncedAfterApply).toBe(appliedMermaid);
+
+  act(() => {
+    captured!.applyDraftSource(initialMermaid);
+    syncedAfterRestore = captured!.getSource();
+  });
+  expect(syncedAfterRestore).toBe(initialMermaid);
+});
+
+it('keeps Draw.io offline without build-time fallback on initial null origin and transitions mounted origin while preserving dirty XML and retiring stale frames', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio-knowledge-engine.saerosoft.com');
+  const validXml = '<mxfile><diagram name="P1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n1" value="API" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+  const offlineEditedXml = '<mxfile><diagram name="Offline"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n2" value="OfflineEdit" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+
+  // 1. Cold offline (explicit null): no preview iframe and no editor iframe even when VITE_DRAWIO_ORIGIN is set.
+  const coldClient = client();
+  const coldView = render(
+    <NoteDrawioOriginContext.Provider value={null}>
+      {show('drawio', coldClient)}
+    </NoteDrawioOriginContext.Provider>,
+  );
+  const coldTextarea = await openDrawio();
+  expect(screen.queryByTitle('Draw.io preview')).toBeNull();
+  expect(screen.queryByTitle('Draw.io editor')).toBeNull();
+  expect(coldTextarea.readOnly).toBe(false);
+  expect(coldTextarea.value).toBe(xml);
+  coldView.unmount();
+
+  // 2. Live mounted transition: online -> offline (null) -> reconnect (new origin) preserves dirty XML,
+  //    updates already-mounted DiagramAssistant captureCandidate, and never reuses stale frames.
+  const liveClient = client();
+  let captured: NoteDiagramModalContext | undefined;
+  const controller = createAssistantController(
+    {
+      mountDiagramAssistant: (_container, context) => {
+        captured = context;
+        return () => {};
+      },
+    },
+    vi.fn(),
+  );
+  const tree = (originValue: string | null | undefined) => (
+    <NoteDrawioOriginContext.Provider value={originValue}>
+      <NoteAssistantContext.Provider value={controller}>
+        <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'diagram-note' }}>
+          {show('drawio', liveClient)}
+        </NotePaneMetaContext.Provider>
+      </NoteAssistantContext.Provider>
+    </NoteDrawioOriginContext.Provider>
+  );
+
+  const liveView = render(tree('https://first.example.test'));
+  await openDrawio();
+  const firstFrame = await screen.findByTitle<HTMLIFrameElement>('Draw.io editor');
+  expect(new URL(firstFrame.src).origin).toBe('https://first.example.test');
+  const firstWindow = firstFrame.contentWindow;
+
+  fireEvent.click(screen.getByRole('button', { name: 'AI 다이어그램 보조' }));
+  await waitFor(() => expect(captured).toBeDefined());
+
+  // Receive dirty autosave from first frame.
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://first.example.test',
+      source: firstWindow,
+      data: JSON.stringify({ event: 'autosave', xml: changedXml }),
+    }));
+  });
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' }).value).toBe(changedXml);
+
+  // Transition to offline (null) in place without remounting.
+  liveView.rerender(tree(null));
+  expect(screen.queryByTitle('Draw.io editor')).toBeNull();
+  const offlineTextarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' });
+  expect(offlineTextarea.readOnly).toBe(false);
+  expect(offlineTextarea.value).toBe(changedXml);
+
+  // Already-mounted assistant captureCandidate must see the live null origin (no capture iframe, no build-time fallback).
+  const offlineCapture = await captured!.captureCandidate(validXml);
+  expect(offlineCapture.visualCaptureAvailable).toBe(false);
+  expect(offlineCapture.visualCaptureReason).toBe('DRAWIO_ORIGIN_UNCONFIGURED');
+  expect(document.querySelector('iframe[title="Draw.io capture frame"]')).toBeNull();
+
+  // Edit dirty XML offline.
+  fireEvent.change(offlineTextarea, { target: { value: offlineEditedXml } });
+  expect(offlineTextarea.value).toBe(offlineEditedXml);
+
+  // Stale message from previous online window is ignored while offline.
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://first.example.test',
+      source: firstWindow,
+      data: JSON.stringify({ event: 'save', xml }),
+    }));
+  });
+  expect(liveClient.upload).not.toHaveBeenCalled();
+
+  // Reconnect to a new origin in place: mounts a fresh iframe (not reusing stale frame) and loads offlineEditedXml on init.
+  liveView.rerender(tree('https://second.example.test'));
+  const secondFrame = await screen.findByTitle<HTMLIFrameElement>('Draw.io editor');
+  expect(secondFrame).not.toBe(firstFrame);
+  expect(new URL(secondFrame.src).origin).toBe('https://second.example.test');
+  const post = vi.spyOn(secondFrame.contentWindow!, 'postMessage').mockImplementation(() => {});
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://second.example.test',
+      source: secondFrame.contentWindow,
+      data: JSON.stringify({ event: 'init' }),
+    }));
+  });
+  expect(post).toHaveBeenCalledWith(JSON.stringify({ action: 'load', xml: offlineEditedXml, autosave: 1 }), 'https://second.example.test');
+});
+
+it('keeps Draw.io modal, node view, draft, and Save/Undo intact when a portaled combobox opens via pointer or keyboard inside the diagram assistant', async () => {
+  const value = client();
+  const initialXml = xml;
+  const assistantXml = changedXml;
+  let captured: NoteDiagramModalContext | undefined;
+
+  // Mirrors Radix Select's aria-hidden hideOthers(popper) behavior: preserves ancestors of popper and [aria-live] nodes
+  // while marking every other sibling subtree aria-hidden="true".
+  function applyAriaHiddenOthers(popper: HTMLElement): () => void {
+    const keep = new Set<Node>();
+    const markAncestors = (el: Node | null) => {
+      for (let cur = el; cur && !keep.has(cur); cur = cur.parentNode) keep.add(cur);
+    };
+    markAncestors(popper);
+    document.body.querySelectorAll('[aria-live], script').forEach(node => markAncestors(node));
+    const hidden: Element[] = [];
+    const walk = (parent: Element) => {
+      if (parent === popper) return;
+      for (const child of Array.from(parent.children)) {
+        if (keep.has(child)) walk(child);
+        else {
+          child.setAttribute('aria-hidden', 'true');
+          child.setAttribute('data-aria-hidden', 'true');
+          hidden.push(child);
+        }
+      }
+    };
+    walk(document.body);
+    return () => {
+      for (const node of hidden) {
+        node.removeAttribute('aria-hidden');
+        node.removeAttribute('data-aria-hidden');
+      }
+    };
+  }
+
+  function PortaledModelCombobox({ onSelected }: { onSelected: (model: string) => void }) {
+    const [open, setOpen] = useState(false);
+    const [selected, setSelected] = useState('chatgpt/gpt-6-luna (기본값)');
+    const [popper, setPopper] = useState<HTMLDivElement | null>(null);
+    useEffect(() => {
+      if (!open || !popper) return;
+      const undo = applyAriaHiddenOthers(popper);
+      popper.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+      return undo;
+    }, [open, popper]);
+    const pick = (next: string) => {
+      setSelected(next);
+      onSelected(next);
+      setOpen(false);
+    };
+    return (
+      <div data-testid="mock-diagram-assistant">
+        <div role="status" aria-live="polite">준비됨</div>
+        <button
+          type="button"
+          role="combobox"
+          aria-label="모델"
+          aria-expanded={open}
+          onPointerDown={() => setOpen(true)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }}
+        >
+          <span className="truncate">{selected}</span>
+        </button>
+        {open && createPortal(
+          <div ref={setPopper} data-radix-popper-content-wrapper="">
+            <div role="listbox" tabIndex={-1}>
+              <button type="button" role="option" onClick={() => pick('chatgpt/gpt-6-luna (기본값)')}>chatgpt/gpt-6-luna (기본값)</button>
+              <button type="button" role="option" onClick={() => pick('anthropic/claude-sonnet-5-5')}>anthropic/claude-sonnet-5-5</button>
+            </div>
+          </div>,
+          document.body,
+        )}
+      </div>
+    );
+  }
+
+  const pickedModels: string[] = [];
+  const portalListeners = new Set<() => void>();
+  let portalMount: { container: HTMLElement; context: NoteDiagramModalContext } | null = null;
+  const notifyPortal = () => { for (const fn of portalListeners) fn(); };
+  const controller = createAssistantController(
+    {
+      mountDiagramAssistant: (container, context) => {
+        captured = context;
+        portalMount = { container, context };
+        notifyPortal();
+        return () => {
+          if (portalMount?.container === container) {
+            portalMount = null;
+            notifyPortal();
+          }
+        };
+      },
+    },
+    vi.fn(),
+  );
+
+  const initialDoc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Before diagram' }] },
+      { type: 'drawio', attrs: { fileId: 'original-file' } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'After diagram' }] },
+    ],
+  };
+
+  function HostHarness() {
+    const [, setTick] = useState(0);
+    useEffect(() => {
+      const bump = () => setTick(n => n + 1);
+      portalListeners.add(bump);
+      return () => { portalListeners.delete(bump); };
+    }, []);
+    return (
+      <NoteAssistantContext.Provider value={controller}>
+        <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'diagram-note' }}>
+          <DocmostPaneProvider>
+            <section className="pane">
+              <FullEditor
+                api={value}
+                pageId="diagram-note"
+                title="Diagram"
+                content={initialDoc}
+                editable
+                onTitleChange={vi.fn()}
+                onChange={vi.fn()}
+                onInvalid={vi.fn()}
+              />
+              <Capture />
+            </section>
+          </DocmostPaneProvider>
+          {portalMount && createPortal(
+            <PortaledModelCombobox onSelected={model => pickedModels.push(model)} />,
+            portalMount.container,
+          )}
+        </NotePaneMetaContext.Provider>
+      </NoteAssistantContext.Provider>
+    );
+  }
+
+  render(<HostHarness />);
+  const source = await openDrawio();
+  expect(source.value).toBe(initialXml);
+  const nodeDrawio = document.querySelector('.ProseMirror .node-drawio');
+  expect(nodeDrawio).not.toBeNull();
+
+  // Open AI diagram assistant and observe node-drawio removals.
+  let drawioNodeRemoved = false;
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      for (const removed of Array.from(record.removedNodes)) {
+        if (removed === nodeDrawio || (removed instanceof Element && removed.matches('.node-drawio'))) {
+          drawioNodeRemoved = true;
+        }
+      }
+    }
+  });
+  observer.observe(document.querySelector('.ProseMirror')!, { childList: true, subtree: true });
+
+  fireEvent.click(screen.getByRole('button', { name: 'AI 다이어그램 보조' }));
+  const combo = await screen.findByRole('combobox', { name: '모델' });
+  await waitFor(() => expect(captured).toBeDefined());
+
+  // 1. Pointer open on inner <span> + select model keeps node-drawio and modal open.
+  fireEvent.pointerDown(combo.querySelector('span')!);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(drawioNodeRemoved).toBe(false);
+  expect(nodeDrawio!.isConnected).toBe(true);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByTestId('mock-diagram-assistant')).toBeTruthy();
+  fireEvent.click(screen.getByRole('option', { name: 'anthropic/claude-sonnet-5-5' }));
+  expect(pickedModels).toEqual(['anthropic/claude-sonnet-5-5']);
+
+  // 2. Keyboard Enter open on combobox keeps node-drawio and modal open.
+  combo.focus();
+  fireEvent.keyDown(combo, { key: 'Enter' });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(drawioNodeRemoved).toBe(false);
+  expect(nodeDrawio!.isConnected).toBe(true);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.click(screen.getByRole('option', { name: 'chatgpt/gpt-6-luna (기본값)' }));
+  expect(pickedModels).toEqual(['anthropic/claude-sonnet-5-5', 'chatgpt/gpt-6-luna (기본값)']);
+
+  // 3. Apply assistant draft -> Undo back to initial -> Apply again -> Save persists immutable attachment cleanly.
+  act(() => { captured!.applyDraftSource(assistantXml); });
+  expect(captured!.getSource()).toBe(assistantXml);
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' }).value).toBe(assistantXml);
+  act(() => { captured!.applyDraftSource(initialXml); });
+  expect(captured!.getSource()).toBe(initialXml);
+  act(() => { captured!.applyDraftSource(assistantXml); });
+  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
+  expect(await text(value.upload.mock.calls[0][1])).toBe(assistantXml);
+  await waitFor(() => expect(editor?.getJSON().content?.[1].attrs?.fileId).toBe('new-immutable-file'));
+  observer.disconnect();
 });
