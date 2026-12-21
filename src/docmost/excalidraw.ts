@@ -17,6 +17,24 @@ export async function loadExcalidraw() {
   return sdk;
 }
 
+function ensureFontDisplaySwap(css: string) {
+  return css.replace(/@font-face\s*\{([^}]*)\}/gi, (rule, body: string) => {
+    if (/(?:^|[\s;])font-display\s*:/i.test(body)) return rule;
+    const trimmed = body.trim();
+    if (!trimmed) return rule;
+    const suffix = trimmed.endsWith(';') ? '' : ';';
+    return `@font-face { ${trimmed}${suffix} font-display: swap; }`;
+  });
+}
+
+function applyPreviewFontDisplay(svg: Element) {
+  for (const style of svg.querySelectorAll('style')) {
+    if (style.textContent) {
+      style.textContent = ensureFontDisplaySwap(style.textContent);
+    }
+  }
+}
+
 export async function renderExcalidrawPreview(source: string, theme: 'light' | 'dark') {
   const { loadFromBlob, exportToSvg } = await loadExcalidraw();
   const scene = await loadFromBlob(new Blob([source], { type: 'application/json' }), null, null);
@@ -28,6 +46,7 @@ export async function renderExcalidrawPreview(source: string, theme: 'light' | '
     elements, files, appState: { ...scene.appState, exportBackground: true, exportWithDarkMode: theme === 'dark', exportEmbedScene: false },
     renderEmbeddables: false,
   });
+  applyPreviewFontDisplay(svg);
   return {
     svg: DOMPurify.sanitize(svg.outerHTML, {
       USE_PROFILES: { svg: true, svgFilters: true },
