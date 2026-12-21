@@ -29,8 +29,12 @@ export default function MermaidView(props: NodeViewProps) {
   const [dirty, setDirty] = useState(false);
   const sourceRef = useRef(source);
   sourceRef.current = source;
+  const updateSource = (next: string) => {
+    sourceRef.current = next;
+    setSource(next);
+  };
   useDiagramUnload(opened && dirty);
-  useEffect(() => access.onAccessLost(() => { setSource(""); setPreview(""); setError(""); setModalPreview(""); setModalPreviewError(""); setAssistantOpen(false); setDirty(false); setOpened(false); }), [access]);
+  useEffect(() => access.onAccessLost(() => { updateSource(""); setPreview(""); setError(""); setModalPreview(""); setModalPreviewError(""); setAssistantOpen(false); setDirty(false); setOpened(false); }), [access]);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +65,7 @@ export default function MermaidView(props: NodeViewProps) {
 
   const [autoOpened, setAutoOpened] = useState(false);
   useEffect(() => {
-    if (stored.loaded && takeOpenRequest(props)) { setSource(stored.source); setDirty(false); setAutoOpened(true); setOpened(true); }
+    if (stored.loaded && takeOpenRequest(props)) { updateSource(stored.source); setDirty(false); setAutoOpened(true); setOpened(true); }
   }, [stored.loaded]);
   function close() {
     if (stored.busy) return;
@@ -69,7 +73,7 @@ export default function MermaidView(props: NodeViewProps) {
   }
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} contentEditable={false}>
-    <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { setSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? t("Edit source") : t("View source")}</Button></Group>
+    <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { updateSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? t("Edit source") : t("View source")}</Button></Group>
     <div className={classes.mermaid} contentEditable={false} dangerouslySetInnerHTML={{ __html: preview }}/>
     {(stored.error || error) && <p className={classes.error} role="alert">{t("{{error}} · The source is preserved.", { error: stored.error || error })}</p>}
     <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={close} zIndex={1400} title="Mermaid" size={hasDiagramAssistant ? "xl" : "md"} closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': t('Close Mermaid') }}>
@@ -87,9 +91,9 @@ export default function MermaidView(props: NodeViewProps) {
             kind: "mermaid",
             editable: stored.editable,
             getSource: () => sourceRef.current,
-            applyDraftSource: nextSource => { setSource(nextSource); setDirty(true); },
+            applyDraftSource: nextSource => { updateSource(nextSource); setDirty(true); },
             saveAndApplySource: async nextSource => {
-              setSource(nextSource);
+              updateSource(nextSource);
               const saved = await stored.saveData(nextSource);
               if (saved) { setDirty(false); setAssistantOpen(false); setOpened(false); }
               return saved;
@@ -98,7 +102,7 @@ export default function MermaidView(props: NodeViewProps) {
           }}/>
         </div>
       )}
-      <Textarea label={t("Mermaid source")} value={source} onChange={event => { setSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
+      <Textarea label={t("Mermaid source")} value={source} onChange={event => { updateSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
       {modalPreview && <div className={classes.mermaid} aria-label={t("Preview")} dangerouslySetInnerHTML={{ __html: modalPreview }}/>}
       {modalPreviewError && <p className={classes.error} role="alert">{modalPreviewError}</p>}
       {stored.error && <p role="alert">{stored.error}</p>}

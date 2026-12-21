@@ -118,7 +118,7 @@ export interface NoteDiagramModalContext {
   kind: NoteDiagramKind;
   editable: boolean;
   getSource: () => string;
-  applyDraftSource: (nextSource: string) => void;
+  applyDraftSource: (nextSource: string) => void | Promise<boolean | void>;
   saveAndApplySource: (nextSource: string) => Promise<boolean>;
   captureCandidate: (candidateSource: string) => Promise<NoteDiagramCaptureResult>;
 }

@@ -9,6 +9,8 @@ import ExcalidrawView from '../vendor/docmost/client/features/editor/components/
 import { loadExcalidraw, renderExcalidrawPreview } from './excalidraw';
 import { useDiagramSource } from './useDiagramSource';
 import { clearAccess } from '../transport';
+import { createAssistantController, NoteAssistantContext, NotePaneMetaContext } from '../assistantRuntime';
+import type { NoteDiagramModalContext } from '../host';
 
 vi.mock('./excalidraw', async importOriginal => ({
   ...await importOriginal<typeof import('./excalidraw')>(),
@@ -24,7 +26,21 @@ const createUrl = vi.fn();
 const revokeUrl = vi.fn();
 const saveData = vi.fn();
 const parseScene = vi.fn();
-const canvasApi = { getSceneElements: () => [{ id: 'rectangle', version: 2 }], getAppState: () => ({}), getFiles: () => ({}) };
+let liveElements: Array<Record<string, unknown>> = [{ id: 'rectangle', version: 2 }];
+let liveAppState: Record<string, unknown> = {};
+let liveFiles: Record<string, unknown> = {};
+const updateScene = vi.fn(({ elements, appState }: { elements?: Array<Record<string, unknown>>; appState?: Record<string, unknown> }) => {
+  if (elements) liveElements = elements;
+  if (appState) liveAppState = { ...liveAppState, ...appState };
+});
+const scrollToContent = vi.fn();
+const canvasApi = {
+  getSceneElements: () => liveElements,
+  getAppState: () => liveAppState,
+  getFiles: () => liveFiles,
+  updateScene,
+  scrollToContent,
+};
 interface CanvasProps {
   langCode?: string; viewModeEnabled?: boolean;
   excalidrawAPI: (api: typeof canvasApi) => void;
@@ -38,6 +54,8 @@ function Canvas({ langCode, viewModeEnabled, excalidrawAPI, onChange }: CanvasPr
   </section>;
 }
 beforeEach(() => {
+  liveElements = [{ id: 'rectangle', version: 2 }]; liveAppState = {}; liveFiles = {};
+  updateScene.mockClear(); scrollToContent.mockReset();
   createUrl.mockReset().mockReturnValue('blob:authorized-preview'); revokeUrl.mockReset();
   saveData.mockReset().mockResolvedValue(true); parseScene.mockReset().mockResolvedValue({ elements: [], appState: {}, files: {} });
   vi.mocked(loadExcalidraw).mockReset().mockResolvedValue({
@@ -142,4 +160,129 @@ it('does not reopen an editor from a parse result completed after revocation', a
   await act(async () => finish({ elements: [], appState: {}, files: {} }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('img')).toBeNull();
+});
+
+it('awaits async Excalidraw assistant apply, serializes only persisted state, and guards failure or revocation', async () => {
+  const initialScene = '{"type":"excalidraw","version":2,"elements":[{"id":"b1","type":"rectangle"}],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}}';
+  const appliedScene = '{"type":"excalidraw","version":2,"elements":[{"id":"b1","type":"rectangle"},{"id":"b2","type":"rectangle"}],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}}';
+  liveElements = [{ id: 'b1', type: 'rectangle' }];
+  liveAppState = { viewBackgroundColor: '#ffffff', scrollX: 0, offsetTop: 100 };
+  scrollToContent.mockImplementation(() => { liveAppState = { ...liveAppState, scrollX: -42, offsetTop: 184 }; });
+  const serializeAsJSON = vi.fn((elements: unknown[], appState: Record<string, unknown>, files: Record<string, unknown>) =>
+    JSON.stringify({
+      type: 'excalidraw',
+      version: 2,
+      elements,
+      appState: { viewBackgroundColor: appState.viewBackgroundColor ?? '#ffffff' },
+      files,
+    }));
+  parseScene.mockImplementation(async (blob: Blob) => {
+    const raw = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(blob);
+    });
+    return JSON.parse(raw);
+  });
+  vi.mocked(loadExcalidraw).mockResolvedValue({
+    Excalidraw: Canvas,
+    loadFromBlob: parseScene,
+    serializeAsJSON,
+  } as unknown as Awaited<ReturnType<typeof loadExcalidraw>>);
+  vi.mocked(useDiagramSource).mockReturnValue({
+    container: { current: null }, source: initialScene, loaded: true, error: '', busy: false, saveData, editable: true,
+  });
+
+  let captured: NoteDiagramModalContext | undefined;
+  const controller = createAssistantController(
+    {
+      mountDiagramAssistant: (_container, context) => {
+        captured = context;
+        return () => {};
+      },
+    },
+    vi.fn(),
+  );
+  render(
+    <NoteAssistantContext.Provider value={controller}>
+      <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'note-1' }}>
+        <DocmostPaneProvider><ExcalidrawView {...props}/></DocmostPaneProvider>
+      </NotePaneMetaContext.Provider>
+    </NoteAssistantContext.Provider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: '드로잉 편집' }));
+  await screen.findByRole('region', { name: 'Canvas' });
+  fireEvent.click(screen.getByRole('button', { name: 'AI 다이어그램 보조' }));
+  await waitFor(() => expect(captured).toBeDefined());
+
+  // Before apply, getSource uses serializeAsJSON (ignoring volatile scrollX/offsetTop).
+  const beforeSource = captured!.getSource();
+  expect(beforeSource).toBe(initialScene);
+  expect(beforeSource).not.toContain('scrollX');
+  expect(beforeSource).not.toContain('offsetTop');
+
+  // Deferred apply resolves only after loadFromBlob + updateScene + scrollToContent complete.
+  let finishApply!: (value: unknown) => void;
+  parseScene.mockImplementationOnce(() => new Promise(resolve => { finishApply = resolve; }));
+  let applyOutcome: unknown;
+  let pending!: Promise<unknown>;
+  act(() => {
+    pending = Promise.resolve(captured!.applyDraftSource(appliedScene)).then(value => { applyOutcome = value; return value; });
+  });
+  await waitFor(() => expect(finishApply).toBeTypeOf('function'));
+  expect(applyOutcome).toBeUndefined();
+  expect(captured!.getSource()).toBe(beforeSource);
+
+  await act(async () => {
+    finishApply(JSON.parse(appliedScene));
+    await pending;
+  });
+  expect(applyOutcome).toBe(true);
+  expect(updateScene).toHaveBeenCalledTimes(1);
+  expect(scrollToContent).toHaveBeenCalledTimes(1);
+  const afterApply = captured!.getSource();
+  expect(afterApply).toBe(appliedScene);
+
+  // Subsequent volatile viewport mutation does not alter serialized getSource().
+  liveAppState = { ...liveAppState, scrollX: 250, offsetTop: 320, hoveredElementIds: { b2: true } };
+  expect(captured!.getSource()).toBe(afterApply);
+
+  // Invalid scene or loadFromBlob rejection returns false and preserves the current source.
+  let badOutcome: unknown;
+  await act(async () => { badOutcome = await Promise.resolve(captured!.applyDraftSource('{invalid')); });
+  expect(badOutcome).toBe(false);
+  expect(captured!.getSource()).toBe(afterApply);
+
+  parseScene.mockRejectedValueOnce(new Error('parse failed'));
+  let failOutcome: unknown;
+  await act(async () => { failOutcome = await Promise.resolve(captured!.applyDraftSource(initialScene)); });
+  expect(failOutcome).toBe(false);
+  expect(captured!.getSource()).toBe(afterApply);
+
+  // Direct restore back to beforeSource succeeds cleanly.
+  let restoreOutcome: unknown;
+  await act(async () => { restoreOutcome = await Promise.resolve(captured!.applyDraftSource(beforeSource)); });
+  expect(restoreOutcome).toBe(true);
+  expect(captured!.getSource()).toBe(beforeSource);
+
+  // Revocation while an async apply is in flight fails closed without updating the scene.
+  let finishRevoked!: (value: unknown) => void;
+  parseScene.mockImplementationOnce(() => new Promise(resolve => { finishRevoked = resolve; }));
+  const callsBeforeRevoke = updateScene.mock.calls.length;
+  let revokedOutcome: unknown;
+  let revokedPending!: Promise<unknown>;
+  act(() => {
+    revokedPending = Promise.resolve(captured!.applyDraftSource(appliedScene)).then(value => { revokedOutcome = value; return value; });
+  });
+  await waitFor(() => expect(finishRevoked).toBeTypeOf('function'));
+  act(() => clearAccess());
+  await act(async () => {
+    finishRevoked(JSON.parse(appliedScene));
+    await revokedPending;
+  });
+  expect(revokedOutcome).toBe(false);
+  expect(updateScene).toHaveBeenCalledTimes(callsBeforeRevoke);
+  expect(captured!.getSource()).toBe(beforeSource);
 });
