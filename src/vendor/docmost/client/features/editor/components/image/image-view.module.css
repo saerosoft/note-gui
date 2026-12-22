@@ -1,10 +1,140 @@
+.imageBlock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.imageBlockActive {
+  z-index: 20;
+}
+
 .imageWrapper {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
   max-width: 100%;
   border-radius: 8px;
   overflow: hidden;
+}
+
+.imageWrapperActive {
+  outline: 2px solid light-dark(var(--mantine-color-blue-5), var(--mantine-color-blue-4));
+  outline-offset: 2px;
+}
+
+.imageButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+  border-radius: 8px;
+  touch-action: manipulation;
+}
+
+.imageButton:focus-visible {
+  outline: 2px solid light-dark(var(--mantine-color-blue-6), var(--mantine-color-blue-4));
+  outline-offset: -2px;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sizeToolbar {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--mantine-color-body);
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
+  user-select: none;
+
+  @media print {
+    display: none;
+  }
+}
+
+.sizeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mantine-color-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sizeButton:hover {
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+}
+
+.sizeButton:focus-visible {
+  outline: 2px solid light-dark(var(--mantine-color-blue-6), var(--mantine-color-blue-4));
+  outline-offset: 1px;
+}
+
+.sizeButtonActive {
+  background: light-dark(var(--mantine-color-blue-0), var(--mantine-color-dark-5));
+  color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-3));
+  border-color: light-dark(var(--mantine-color-blue-3), var(--mantine-color-blue-7));
+}
+
+.toolbarDivider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  flex-shrink: 0;
+  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+}
+
+.removeButton {
+  padding: 0 8px;
+  color: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-4));
+}
+
+.removeButton:hover {
+  background: light-dark(var(--mantine-color-red-0), rgba(250, 82, 82, 0.16));
+}
+
+@media (pointer: coarse) {
+  .sizeButton {
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .removeButton {
+    min-width: 40px;
+  }
 }
 
 .skeleton {

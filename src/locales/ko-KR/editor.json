@@ -90,5 +90,12 @@
   "Open link": "링크 열기",
   "File deleted": "삭제된 파일",
   "This attachment has been deleted.": "이 첨부파일은 삭제되었습니다.",
-  "Upload failed.": "업로드하지 못했습니다."
+  "Upload failed.": "업로드하지 못했습니다.",
+  "Large": "크게",
+  "Medium": "중간",
+  "Small": "작게",
+  "Full width": "전체 너비",
+  "Image size": "이미지 크기",
+  "Image size: {{name}}": "이미지 크기: {{name}}",
+  "Open attachment: {{name}}": "첨부파일 열기: {{name}}"
 }

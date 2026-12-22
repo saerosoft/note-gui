@@ -34,12 +34,39 @@ describe('independent ProseMirror editor contexts', () => {
       { type: 'paragraph', content: [{ type: 'text', text: 'Reference', marks: [{ type: 'link', attrs: { href: 'https://example.com', title: null } }] }] },
       { type: 'attachment', attrs: { fileId: 'file-1', title: 'Document', alt: '' } },
       { type: 'image', attrs: { fileId: 'file-2', title: 'Image', alt: 'Description' } },
+      { type: 'image', attrs: { fileId: 'file-3', title: 'Sized', alt: 'Sized', size: 'medium' } },
       ...['mermaid', 'drawio', 'excalidraw'].map(type => ({ type, attrs: { fileId: `${type}-revision-2` } })),
     ] };
     const one = create(body); const two = create(one.getJSON());
     expect(two.getJSON()).toEqual(one.getJSON());
+    const images = two.getJSON().content!.filter(node => node.type === 'image');
+    expect(images.map(node => [node.attrs?.fileId, node.attrs?.size])).toEqual([
+      ['file-2', null],
+      ['file-3', 'medium'],
+    ]);
     const diagrams = two.getJSON().content!.filter(node => ['drawio', 'mermaid', 'excalidraw'].includes(node.type!));
     expect(diagrams.map(node => node.attrs?.fileId)).toEqual(['mermaid-revision-2', 'drawio-revision-2', 'excalidraw-revision-2']);
+  });
+  it('supports image.attrs.size presets large, medium, small, full and legacy null/missing in schema and JSON', () => {
+    const body: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'image', attrs: { fileId: 'legacy-missing', title: 'a.png', alt: 'a.png' } },
+        { type: 'image', attrs: { fileId: 'legacy-null', title: 'b.png', alt: 'b.png', size: null } },
+        { type: 'image', attrs: { fileId: 's-large', title: 'c.png', alt: 'c.png', size: 'large' } },
+        { type: 'image', attrs: { fileId: 's-medium', title: 'd.png', alt: 'd.png', size: 'medium' } },
+        { type: 'image', attrs: { fileId: 's-small', title: 'e.png', alt: 'e.png', size: 'small' } },
+        { type: 'image', attrs: { fileId: 's-full', title: 'f.png', alt: 'f.png', size: 'full' } },
+      ],
+    };
+    const editor = create(body);
+    const images = editor.getJSON().content!.filter(node => node.type === 'image');
+    expect(images.map(node => node.attrs?.size)).toEqual([null, null, 'large', 'medium', 'small', 'full']);
+    const html = editor.getHTML();
+    expect(html).toContain('data-size="large"');
+    expect(html).toContain('data-size="medium"');
+    expect(html).toContain('data-size="small"');
+    expect(html).toContain('data-size="full"');
   });
   it('initializes newly inserted blank diagram nodes with a string source for host richBody validation', () => {
     for (const type of ['mermaid', 'drawio', 'excalidraw']) {

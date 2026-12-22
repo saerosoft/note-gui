@@ -10,6 +10,7 @@ import { codeLowlight } from '../docmost/codeLanguages';
 import { docmostI18n } from '../docmost/i18n';
 import { linkHref } from '../docmost/safeLinkUrl';
 import { isWhiteBackgroundNoise, normalizeCssColor, normalizeTextAlign } from './htmlPaste';
+import { normalizeImageSize, stopMediaNodeEvent } from './mediaNode';
 import CodeBlockView from '../vendor/docmost/client/features/editor/components/code-block/code-block-view';
 import { Attachment } from '../vendor/attachment/attachment';
 import { Callout } from '../vendor/callout/callout';
@@ -205,10 +206,30 @@ export function editorExtensions() {
     Table.configure({ resizable: true }), TableRow,
     TableCell.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
     TableHeader.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
-    Attachment.extend({ addAttributes() { return { fileId: { default: null }, title: { default: '' }, alt: { default: '' } }; } }).configure({ view: AttachmentView }),
-    Image.extend({
+    Attachment.extend({
       addAttributes() { return { fileId: { default: null }, title: { default: '' }, alt: { default: '' } }; },
-      addNodeView() { return ReactNodeViewRenderer(ImageView); },
+      addNodeView() {
+        this.editor.isInitialized = true;
+        return ReactNodeViewRenderer(this.options.view, { stopEvent: stopMediaNodeEvent });
+      },
+    }).configure({ view: AttachmentView }),
+    Image.extend({
+      addAttributes() {
+        return {
+          fileId: { default: null },
+          title: { default: '' },
+          alt: { default: '' },
+          size: {
+            default: null,
+            parseHTML: element => normalizeImageSize(element.getAttribute('data-size')),
+            renderHTML: attributes => {
+              const size = normalizeImageSize(attributes.size);
+              return size ? { 'data-size': size } : {};
+            },
+          },
+        };
+      },
+      addNodeView() { return ReactNodeViewRenderer(ImageView, { stopEvent: stopMediaNodeEvent }); },
     }).configure({ allowBase64: false }),
     Callout.configure({ view: CalloutView }), PageBreak,
     diagram('drawio', DrawioView), diagram('excalidraw', ExcalidrawView), diagram('mermaid', MermaidView), NoteLink,

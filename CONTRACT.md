@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.19` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.19.0`). It adds optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.20` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.20.1`). It adds optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -20,6 +20,16 @@ integration and owns backend semantics, deployment and product acceptance.
 The optional `/kms` adapter documents an existing integration; it does not give
 KMS authority over this project's goals, architecture or completion. This scope
 clarification changes no exported type, runtime operation or compatibility rule.
+
+## Image width in rich notes
+
+Each image can store a display width in `attrs.size`. The values `large`,
+`medium`, `small` and `full` use 75%, 50%, 25% and 100% of the available
+content width, respectively. Missing or null values keep the previous layout.
+Changing one image leaves the original file, its aspect ratio, and other
+occurrences of the same file intact. Hosts must preserve this attribute when
+saving and syncing the rich document. Tapping an image or attachment on a
+touch screen should leave the software keyboard closed.
 
 ## Imports and mount lifetime
 
