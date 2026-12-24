@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.20` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.20.1`). It adds optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.21` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.21.0`). It adds the note-only layout `chrome: 'document'` with its host-owned address, automatic saving for everybody, and the joining of parallel changes. The 0.20 release added optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -56,13 +56,15 @@ type NoteColorScheme = 'light' | 'dark';
 type NoteLocale = 'ko-KR' | 'en-US';
 interface NoteAppearance {
   colorScheme?: NoteColorScheme;
-  chrome?: 'full' | 'embedded';
+  chrome?: 'full' | 'embedded' | 'document';
 }
 function mountNoteCoreGui(container: HTMLElement, options: NoteCoreGuiOptions): MountedNoteGui;
 function mountNoteGui(container: HTMLElement, options?: NoteGuiOptions | NoteCoreGuiOptions): MountedNoteGui;
 interface MountedNoteGui {
   unmount(): void;
   hasUnsavedChanges(): boolean;
+  blocksLeaving(): boolean;
+  saveAll(): Promise<boolean>;
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
   setDrawioOrigin?(origin: string | undefined, options?: { disabled?: boolean }): void;
@@ -87,6 +89,9 @@ interface NoteCoreGuiOptions {
   locale?: NoteLocale;
   drawioOrigin?: string;
   disableDrawio?: boolean;
+  location?: Partial<NoteLocation>;
+  onLocationChange?: (location: NoteLocation) => void;
+  userName?: string;
   assistant?: NoteHostAssistantBridge;
 }
 ```
@@ -243,11 +248,49 @@ untouched note opens clean, and an exact restore of the saved content is clean.
 - On touch devices a native text selection (for example an Android long-press)
   becomes the editor selection, so `getDraft()` and the editor menus see it.
 
+## The note as a page
+
+`chrome: 'document'` leaves out the header of the application, the space switcher and
+the note tree. It shows one line with the folder path, the title, the state in words,
+"Share", the assistant, the panel and one menu; the row of tabs appears with the second
+tab and never on a narrow screen. The panel has the tabs comments, history and info.
+
+- **Address**: with `onLocationChange` the GUI neither reads nor writes the address of the
+  page. `location` names the first note, `openNote(id, options)` opens another one and
+  `onLocationChange` reports what is shown, including a closed tab (`noteId: null`) and
+  the real id of a note that was opened under a temporary one.
+- **`openNote` options**: `tab: 'current'` replaces the note in the tab, `'new'` (default)
+  adds one; `pane` chooses the side; `focus: 'title'` puts the cursor into the title;
+  `text` scrolls to a cited passage and marks it.
+- **New notes**: a host may answer `note(id)` for an id of its own with `revision: 0` and
+  return the note with its final id from `save(id, …)`. The editor, its cursor and letters
+  typed in the meantime go on under the new id.
+- **Leaving**: `saveAll()` sends everything that is unsaved and resolves to `true` when it
+  has arrived. `blocksLeaving()` is `true` only while text would be lost by leaving now.
+- **Host parts**: `noteActions` adds `onBack`, `getFacts`, `mountInfo` and `mountBelow`;
+  menu items accept `first`, `header` and `phone`. The host announces changes with the
+  window events `note-moved`, `note-changed`, `note-host-controls-changed` and
+  `note-host-files-changed`.
+
+## Saving
+
+A note saves itself 20 seconds after the last letter, when another note or page is
+opened, and when the window is hidden or closed. People can switch this off; the choice
+is stored under `note-gui:autosave:v2`. Ctrl+S always saves. A request without an answer
+is repeated with the same `idempotencyKey`, so `save` must return the stored result for a
+known key. After `CONFLICT` the GUI reads the note again and joins both texts block by
+block; when both sides changed the same block, both versions stay and a sentence says so.
+Unsaved text stays in the local draft cache until the service has confirmed it. After a
+refused write the text stays on the screen, read only, and can be copied. Only the
+loss of the right to read (`NOT_FOUND` on a read, or access that the host revokes) takes an
+open note away; a failed connection does not. Text that was not saved yet stays to be
+copied after `NOT_FOUND`.
+
 ## Appearance and embedded chrome
 
 Both `NoteCoreGuiOptions` and `NoteGuiOptions` accept optional `appearance?: NoteAppearance`.
 Invalid `colorScheme` (anything other than `'light' | 'dark' | undefined`) or
-invalid `chrome` (anything other than `'full' | 'embedded' | undefined`) throws
+invalid `chrome` (anything other than `'full' | 'embedded' | 'document' | undefined`) throws
 `RangeError` synchronously before React root creation during mount, or without
 altering the active appearance when passed to `setAppearance`.
 
@@ -275,6 +318,9 @@ altering the active appearance when passed to `setAppearance`.
   drawer and backdrop stay contained inside the host mount slot rather than
   overlapping host chrome. The page tree, space switcher, tabs, document toolbar,
   and all editing/detail/context features remain intact.
+
+- **`chrome: 'document'`**: Shows only the note. The host owns the navigation, the
+  note tree and the address; see [The note as a page](#the-note-as-a-page).
 
 When `chrome: 'embedded'` removes `AppHeader`, its previous controls are accounted
 for as follows:

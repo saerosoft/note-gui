@@ -113,7 +113,7 @@ Use `mountNoteCoreGui(container, { api, host })` for an injected host, or
 capabilities, time zone, `locale` (`ko-KR` or `en-US`), runtime `drawioOrigin`,
 host-controlled `appearance` (`colorScheme` and `chrome`),
 navigation callbacks and returned mount handle, including `unmount()`,
-`hasUnsavedChanges()`, `setAppearance(appearance)` and `setLocale(locale)`. Its public types include
+`hasUnsavedChanges()`, `saveAll()`, `setAppearance(appearance)` and `setLocale(locale)`. Its public types include
 `NoteApi`, `NoteGuiOptions`, `NoteColorScheme`, `NoteAppearance`, `NoteLocale`,
 `MountedNoteGui` and `NoteGuiHostModule`.
 
