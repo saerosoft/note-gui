@@ -624,6 +624,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     key: id => editorKeys.current[id] ?? id,
     onLeftOut: count => setError(leftOutRef.current(count)),
   });
+  /** Notes whose request on its way lacks a block of their text. */
+  const incomplete = useRef(new Set<string>());
   const leftOutRef = useRef<(count: number) => string>(() => '');
   leftOutRef.current = count => t('{{count}} pasted pictures or files were left out, because they could not be copied from the other note.', { count });
   const saver = saverRef.current ??= new NoteSaver({
@@ -636,7 +638,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       if (dropped) setError(t('{{count}} image or file blocks without an uploaded file were removed before saving.', { count: dropped }));
       update(id, value => {
         const next = prepareSave(value, untitledRef.current);
-        return next === value ? value : { ...next, pending: { ...next.pending!, input: { ...next.pending!.input, bodyJson: foreign.without(id, next.pending!.input.bodyJson) } } };
+        if (next === value) return value;
+        if (foreign.in(id).length) incomplete.current.add(id); else incomplete.current.delete(id);
+        return { ...next, pending: { ...next.pending!, input: { ...next.pending!.input, bodyJson: foreign.without(id, next.pending!.input.bodyJson) } } };
       });
       void foreign.adopt(id);
       return state.current[id];
@@ -661,8 +665,11 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       if (note.id !== id) rename(id, note.id);
       const by = userNameRef.current;
       if (by && !note.editorName) update(note.id, value => ({ ...value, note: { ...value.note, editorName: by } }));
-      // What is still on its way from another note is not saved yet.
-      if (foreign.in(note.id).length) update(note.id, value => ({ ...value, dirty: true }));
+      // What this request had to leave out is not saved yet. It goes with the next one as soon as its file belongs to this note.
+      if (incomplete.current.delete(id)) {
+        update(note.id, value => ({ ...value, dirty: true }));
+        void foreign.adopt(note.id).then(() => { if (state.current[note.id]?.dirty && !foreign.in(note.id).length) saverRef.current?.edited(note.id, true); });
+      }
       if (!state.current[note.id]?.dirty) clearCachedDraft(note.id);
       clearLatest([note.id]);
       window.dispatchEvent(new Event('note-changed'));

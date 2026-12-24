@@ -139,6 +139,39 @@ describe('nothing hides, blocks or loses the rest of a note', () => {
     expect(state()).toBe('saved');
   });
 
+  it('sends a new drawing of this note with the first request after it is stored', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    withBody(server, [plain('One'), { type: 'mermaid', attrs: { source: 'graph TD\n  A --> B' } }]);
+    await open(server);
+    fireEvent.click(await screen.findByRole('button', { name: '원본 편집' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Mermaid 원본' }), { target: { value: 'graph TD\n  A --> C' } });
+    await pass(1_000);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await pass(100);
+    if (!server.files.length) fireEvent.click(within(question()!).getByRole('button', { name: '그래도 저장' }));
+    await pass(3_000);
+    expect(server.files).toEqual([['a', 'diagram.mmd']]);
+    expect(server.requests.map(request => request.bodyJson.content![1]?.attrs?.fileId)).toEqual(['file-1']);
+  }, 20_000);
+
+  it('saves a block again that a request had to leave out, also when its file turns out to be of this note', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    let list = () => {};
+    const files = vi.fn(async () => { await new Promise<void>(done => { list = done; }); return { items: [{ id: 'mine' }], nextCursor: null }; });
+    await open(server, 'a', { api: { ...server.api(), files } as unknown as NoteCoreApi });
+    let release = () => {};
+    server.gate = new Promise(done => { release = done; });
+    act(() => { editor().commands.insertContentAt(0, { type: 'attachment', attrs: { fileId: 'mine', title: 'plan.pdf' } }); });
+    await pass(20_100);
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.stringify(server.requests[0])).not.toContain('mine');
+    await act(async () => { list(); }); await pass(10);
+    release(); server.gate = undefined;
+    await pass(3_000);
+    expect(server.notes.get('a')!.bodyJson.content![0].attrs).toMatchObject({ fileId: 'mine' });
+    expect(state()).toBe('saved');
+  });
+
   it('leaves out a pasted file that may not be read there, says so and saves the rest', async () => {
     const server = new Server(['a', 'Plan', 'One']), api = server.api();
     const read = vi.fn(async () => { throw new ApiError('찾을 수 없습니다.', 'NOT_FOUND'); });

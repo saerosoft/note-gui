@@ -14,7 +14,9 @@ export interface AttachmentContextValue {
 export const AttachmentContext = createContext<AttachmentContextValue | null>(null);
 export function useAttachments() {
   const value = useContext(AttachmentContext);
-  const api = useNoteCore(value?.api);
-  if (!value || !api) throw new Error('Missing pane attachment context');
+  const guarded = useNoteCore(value?.api);
+  if (!value || !guarded) throw new Error('Missing pane attachment context');
+  // The pane adds its limits and its own files to the guarded client; anything else is replaced by the guarded client.
+  const api = Object.prototype.isPrototypeOf.call(guarded, value.api) ? value.api : guarded;
   return { ...value, api };
 }
