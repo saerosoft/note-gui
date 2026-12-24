@@ -376,6 +376,28 @@ describe('no word is lost', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('takes the text of somebody else also when it comes under a version that is known already', async () => {
+    const server = new Server(['a', 'Plan', 'One']); const access = createNoteAccess();
+    await open(server, 'a', {}, { access });
+    server.notes.set('a', { ...server.notes.get('a')!, bodyJson: doc('One, and two from the web') });
+    await act(async () => { access.refresh(); await vi.advanceTimersByTimeAsync(50); });
+    await waitFor(() => expect(screenText()).toBe('One, and two from the web'));
+  });
+
+  it('says that it saves only while it saves, and saves at once when a panel is opened', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    type(' and more');
+    await pass(100);
+    expect(document.querySelector('.note-save-status')!.textContent).toBe('변경됨');
+    let done = () => {}; server.gate = new Promise(resolve => { done = resolve; });
+    await act(async () => { expect(mounted!.showNoteHistory!()).toBe(true); await vi.advanceTimersByTimeAsync(20); });
+    expect(server.requests).toHaveLength(1);
+    expect(document.querySelector('.note-save-status')!.textContent).toBe('저장 중…');
+    await act(async () => { done(); await vi.advanceTimersByTimeAsync(50); });
+    await waitFor(() => expect(document.querySelector('.note-save-status')!.textContent).toBe('저장됨'));
+  });
+
   it('with the same paragraph changed twice: both versions stay and a sentence says so', async () => {
     const server = new Server(['a', 'Plan', 'We meet on Monday']);
     await open(server);

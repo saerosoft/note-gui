@@ -10,6 +10,7 @@ export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
   closeNote: (noteId: string) => void;
   dismissNoteDetails: () => boolean;
+  showNoteHistory: () => boolean;
   setActivePane: (paneId: string) => void;
   registerLeaving: (paneId: string, pane: PaneLeaving) => () => void;
   blocksLeaving: () => boolean;
@@ -20,6 +21,7 @@ export interface NoteNavigationController {
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
   registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
   registerDismissDetails: (paneId: string, handler: PaneDismissDetailsHandler) => () => void;
+  registerShowHistory: (paneId: string, handler: () => boolean) => () => void;
   dispose: () => void;
 }
 
@@ -32,6 +34,7 @@ export function createNavigationController(): NoteNavigationController {
   const isRight = (options?: NoteOpenOptions) => options?.pane === 'right';
   const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
   const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
+  const showHistoryHandlers = new Map<string, () => boolean>();
   const leaving = new Map<string, PaneLeaving>();
 
   return {
@@ -58,6 +61,7 @@ export function createNavigationController(): NoteNavigationController {
       if (disposed) return false;
       return dismissDetailsHandlers.get(activePane)?.() ?? false;
     },
+    showNoteHistory: () => !disposed && (showHistoryHandlers.get(activePane)?.() ?? false),
     registerLeaving(paneId, pane) {
       leaving.set(paneId, pane);
       return () => { if (leaving.get(paneId) === pane) leaving.delete(paneId); };
@@ -96,12 +100,20 @@ export function createNavigationController(): NoteNavigationController {
         if (dismissDetailsHandlers.get(paneId) === nextHandler) dismissDetailsHandlers.delete(paneId);
       };
     },
+    registerShowHistory(paneId, nextHandler) {
+      if (disposed) return () => {};
+      showHistoryHandlers.set(paneId, nextHandler);
+      return () => {
+        if (showHistoryHandlers.get(paneId) === nextHandler) showHistoryHandlers.delete(paneId);
+      };
+    },
     dispose() {
       disposed = true;
       handler = null;
       pending = [];
       closeHandlers.clear();
       dismissDetailsHandlers.clear();
+      showHistoryHandlers.clear();
     },
   };
 }

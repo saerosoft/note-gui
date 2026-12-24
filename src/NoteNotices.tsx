@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from './access';
 import { readAutoSavePreference } from './draftCache';
 
-interface Props { refused: boolean; joined?: boolean; copied: string; onCopy: () => void; onJoinedRead: () => void }
+interface Props { refused: boolean; joined?: boolean; copied: string; onCopy: () => void; /** Shows the versions of the note. */ onCompare: () => void; onJoinedRead: () => void }
 
 /** What the writer has to know about the text on the screen. */
-export function NoteNotices({ refused, joined, copied, onCopy, onJoinedRead }: Props) {
+export function NoteNotices({ refused, joined, copied, onCopy, onCompare, onJoinedRead }: Props) {
   const { t } = useTranslation();
   // Nothing to do here, so it goes away by itself.
   useEffect(() => {
@@ -21,7 +21,10 @@ export function NoteNotices({ refused, joined, copied, onCopy, onJoinedRead }: P
   </Alert>;
   if (joined === undefined) return null;
   return <Alert color={joined ? 'yellow' : 'gray'} role="status" radius={0} className="note-notice" withCloseButton closeButtonLabel={t('Close')} onClose={onJoinedRead}>
-    <Text size="sm">{joined ? t('Somebody changed the same paragraph. Both texts are kept, one below the other; delete what you do not need.') : t('What somebody else changed is now part of this text.')}</Text>
+    <Group gap="xs">
+      <Text size="sm">{joined ? t('Somebody changed the same paragraph. Both texts are kept, one below the other; delete what you do not need.') : t('What somebody else changed is now part of this text.')}</Text>
+      <Button size="compact-sm" variant="default" onClick={onCompare}>{t('Compare versions')}</Button>
+    </Group>
   </Alert>;
 }
 

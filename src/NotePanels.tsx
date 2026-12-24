@@ -19,10 +19,10 @@ import type { RevisionPair } from './RevisionView';
 
 export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations' | 'sources';
 export interface CommentDraft { body: string; busy: boolean; error?: string; pending?: { noteId: string; input: AddComment } }
-interface Props { api: NoteCoreApi; removedFile?: string; onRemoveFile?: (file: RemovedFile) => void; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
+interface Props { api: NoteCoreApi; removedFile?: string; onRemoveFile?: (file: RemovedFile) => void; note: Note; dirty: boolean; /** Saves the text of now; null when that failed. */ stored?: () => Promise<number | null>; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
   /** Three tabs: comments, history, info. The versions of one sitting are one entry and open in the place of the text. */
   quiet?: { selected?: string; onSelect: (revision: RevisionPair) => void; knowledge?: ReactNode } }
-export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
+export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
   const { t } = useTranslation();
   const relations = useRelations();
   const associations = useNoteAssociations();
@@ -159,7 +159,10 @@ export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, panel:
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
       {dirty && <p>{t('Save your current changes before restoring.')}</p>}
       <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
-        onRestore={async revision => { if (await ask({ title: t('Restore version {{revision}} as a new version?', { revision: revision.revision }), confirm: t('Restore') }) !== null) void perform(async () => onRestore(await api.restore(note.id, revision.revision, note.revision))); }}
+        onRestore={async revision => { if (await ask({ title: t('Restore version {{revision}} as a new version?', { revision: revision.revision }), confirm: t('Restore') }) !== null) void perform(async () => {
+          const current = stored ? await stored() : note.revision;
+          if (current !== null) onRestore(await api.restore(note.id, revision.revision, current));
+        }); }}
         onLoadMore={() => void perform(async () => { const page = await api.history(note.id, history.nextCursor); setHistory({ items: [...history.items, ...page.items].slice(-100), nextCursor: page.nextCursor }); })}/>
     </div>}
     {visited.includes('properties') && <div hidden={panel !== 'properties'} className="note-panel-content"><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></div>}

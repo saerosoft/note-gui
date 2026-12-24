@@ -149,6 +149,8 @@ export interface NoteAttachmentOpenRequest {
   revision?: number;
   /** Takes the file out of the note and out of its text, with a chance to undo it. Missing when the person may not. */
   onDelete?: () => void;
+  /** Told by the host while it loads the file, in percent. A rejected answer is shown in the row, with another try. */
+  onProgress?: (percent: number) => void;
 }
 
 /** What the server of the host takes. A file beyond it is refused before it is sent. */
@@ -326,6 +328,8 @@ export interface MountedNoteGui {
   closeNote: (noteId: string) => void;
   /** Synchronously closes only the active pane's visible Note Details aside, returning true only when consumed. Preserves pending edits, focus, peer tabs, and dirty state, and yields to open dialogs or non-details asides. */
   dismissNoteDetails?: () => boolean;
+  /** Opens the versions of the active note; false when no note is open. */
+  showNoteHistory?: () => boolean;
   /** Returns the currently active pane's draft snapshot, or null when no note is open. */
   getActiveDraft: () => NoteActiveDraftSnapshot | null;
   /** Subscribes to active pane/draft/selection updates; returns an unsubscribe callback. */

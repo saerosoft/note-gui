@@ -11,6 +11,6 @@ export function SaveStatus({ fresh, dirty, state, offline = false, kept = true, 
   if (!automatic && state !== 'saving' && state !== 'refused') return <Button size="compact-sm" variant="default" className="note-save-button" disabled={disabled || !dirty} onClick={onSave}>{t('Save')}</Button>;
   if (fresh && !dirty && !state) return null;
   return <Text component="span" size="xs" c="dimmed" className="note-save-status" data-state={state ?? (dirty ? 'waiting' : 'saved')} data-unkept={state === 'failed' && !kept || undefined}>
-    {state === 'refused' || state === 'failed' ? t('Not saved') : dirty || state === 'saving' ? t('Saving…') : t('Saved')}
+    {state === 'refused' || state === 'failed' ? t('Not saved') : state === 'saving' ? t('Saving…') : dirty ? t('Edited') : t('Saved')}
   </Text>;
 }

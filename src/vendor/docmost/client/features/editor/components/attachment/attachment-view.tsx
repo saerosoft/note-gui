@@ -40,14 +40,24 @@ export default function AttachmentView(props: NodeViewProps) {
   );
   const canOpen = Boolean(fileId && host.onOpenAttachment && !isDeleted);
 
+  const [opening, setOpening] = useState<{ percent?: number; failure?: string } | null>(null);
+  const loading = Boolean(opening && !opening.failure);
+
   async function openAttachment() {
-    if (!canOpen || !fileId || !host.onOpenAttachment) return;
-    await host.onOpenAttachment({
-      id: fileId,
-      fileName: name,
-      byteSize: file.size,
-      ...(removeFile && isEditable ? { onDelete: () => removeFile({ id: fileId, name }) } : {}),
-    });
+    if (!canOpen || !fileId || !host.onOpenAttachment || loading) return;
+    setOpening({});
+    try {
+      await host.onOpenAttachment({
+        id: fileId,
+        fileName: name,
+        byteSize: file.size,
+        onProgress: percent => setOpening({ percent }),
+        ...(removeFile && isEditable ? { onDelete: () => removeFile({ id: fileId, name }) } : {}),
+      });
+      setOpening(null);
+    } catch (failure) {
+      setOpening({ failure: (failure as Error).message || t("The file could not be opened.") });
+    }
   }
 
   function handleRowClick(event: ReactMouseEvent<HTMLElement>) {
@@ -88,7 +98,7 @@ export default function AttachmentView(props: NodeViewProps) {
           >
             {isDeleted ? (
               <IconFileOff size={18} style={{ flexShrink: 0 }} />
-            ) : !url && file.visible && !file.error && !host.onOpenAttachment ? (
+            ) : loading || (!url && file.visible && !file.error && !host.onOpenAttachment) ? (
               <Loader size={18} style={{ flexShrink: 0 }} />
             ) : (
               <IconPaperclip size={18} style={{ flexShrink: 0 }} />
@@ -110,6 +120,12 @@ export default function AttachmentView(props: NodeViewProps) {
               <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
                 {t("File deleted")}
               </Badge>
+            )}
+
+            {loading && opening?.percent !== undefined && (
+              <Text component="span" size="xs" c="dimmed" style={{ flexShrink: 0 }} role="status">
+                {`${opening.percent} %`}
+              </Text>
             )}
 
             {!isDeleted && file.size !== undefined && (
@@ -155,6 +171,12 @@ export default function AttachmentView(props: NodeViewProps) {
           )}
         </Group>
       </Paper>
+      {!isDeleted && opening?.failure && (
+        <Group gap="xs" mt={4} wrap="nowrap" role="alert">
+          <Text size="sm" c="red">{opening.failure}</Text>
+          <Button size="compact-sm" variant="default" style={{ flexShrink: 0 }} onClick={() => void openAttachment()}>{t("Try again")}</Button>
+        </Group>
+      )}
       {!isDeleted && !file.visible && !host.onOpenAttachment && (
         <Button
           size="xs"

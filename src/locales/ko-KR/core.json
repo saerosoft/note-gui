@@ -45,5 +45,7 @@
   "Deleted: {{name}}": "삭제함: {{name}}",
   "{{count}} pasted pictures or files were left out, because they could not be copied from the other note.": "붙여넣은 그림이나 파일 {{count}}개는 다른 노트에서 복사할 수 없어 뺐습니다.",
   "Bullet list": "글머리 기호",
-  "Numbered list": "번호 목록"
+  "Numbered list": "번호 목록",
+  "Edited": "변경됨",
+  "The file could not be opened.": "파일을 열지 못했습니다."
 }

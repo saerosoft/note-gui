@@ -173,6 +173,34 @@ describe('editor links, attachments, and comments', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('shows in the row of a file how far it is loaded, and why it could not be opened', async () => {
+    const api = makeApi({ files: vi.fn().mockResolvedValue({ items: [{ id: 'far-file', fileName: 'far.pdf', mediaType: 'application/pdf', byteSize: 1234, checksum: 'a'.repeat(64), revision: 1, previousId: null, createdAt: '2026-12-24T00:00:00Z' }], nextCursor: null }) });
+    const content = { type: 'doc', content: [{ type: 'attachment', attrs: { fileId: 'far-file', title: 'far.pdf', alt: '' } }, { type: 'paragraph' }] };
+    let request: { onProgress?: (percent: number) => void } = {}, fail: (reason: Error) => void = () => {};
+    const onOpenAttachment = vi.fn((value: typeof request) => { request = value; return new Promise<boolean>((_resolve, reject) => { fail = reject; }); });
+    render(
+      <MantineProvider env="test">
+        <NoteHostProvider api={api} host={{ access: createNoteAccess(), destinations: {}, onOpenAttachment }}>
+          <DocmostPaneProvider>
+            <section className="pane">
+              <FullEditor api={api} pageId="note-1" title="Media" content={content} editable
+                onTitleChange={vi.fn()} onChange={vi.fn()} onInvalid={vi.fn()} />
+            </section>
+          </DocmostPaneProvider>
+        </NoteHostProvider>
+      </MantineProvider>,
+    );
+    fireEvent.click(await screen.findByText('far.pdf'));
+    await waitFor(() => expect(onOpenAttachment).toHaveBeenCalledTimes(1));
+    act(() => request.onProgress!(40));
+    expect(screen.getByText('40 %')).toBeTruthy();
+    await act(async () => { fail(new Error('No network')); });
+    expect(screen.getByText('No network')).toBeTruthy();
+    expect(screen.queryByText('40 %')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(onOpenAttachment).toHaveBeenCalledTimes(2));
+  });
+
   it('surfaces inline error alerts on failed slash /file and mobile toolbar uploads without unhandled rejections', async () => {
     const upload = vi.fn().mockRejectedValue(new ApiError('입력한 값을 확인해 주세요.', 'INVALID_INPUT'));
     const api = makeApi({ upload });

@@ -186,7 +186,7 @@ describe('embedded image and attachment tap focus and sizing', () => {
     expect(attTap.mouseDown.defaultPrevented).toBe(true);
     expect(focusInSpy).not.toHaveBeenCalled();
     expect(document.activeElement).not.toBe(proseMirror);
-    expect(onOpenAttachment).toHaveBeenCalledWith({ id: 'att-1', fileName: 'sample-doc.txt', byteSize: undefined });
+    expect(onOpenAttachment).toHaveBeenCalledWith({ id: 'att-1', fileName: 'sample-doc.txt', byteSize: undefined, onProgress: expect.any(Function) });
     expect(screen.queryByRole('toolbar', { name: '이미지 크기' })).toBeNull();
 
     // 3. Positive control: tapping normal editable text still allows normal editor focus
@@ -209,7 +209,8 @@ describe('embedded image and attachment tap focus and sizing', () => {
     expect(document.activeElement).not.toBe(proseMirror);
     expect(screen.getByRole('toolbar', { name: '이미지 크기' })).toBeTruthy();
 
-    // 6. Warm tap on attachment blurs editor focus and opens preview
+    // 6. Warm tap on attachment blurs editor focus and opens preview, once the first request is answered
+    await act(async () => {});
     proseMirror.focus();
     expect(document.activeElement).toBe(proseMirror);
     onOpenAttachment.mockClear();
@@ -516,6 +517,8 @@ describe('embedded image and attachment tap focus and sizing', () => {
     opener.focus();
     fireEvent.keyDown(opener, { key: 'Enter' });
     expect(onOpenAttachment).toHaveBeenCalledTimes(1);
+    // The row opens again once the first request is answered.
+    await act(async () => {});
     fireEvent.keyDown(opener, { key: ' ' });
     expect(onOpenAttachment).toHaveBeenCalledTimes(2);
   });
@@ -618,7 +621,7 @@ describe('embedded image and attachment tap focus and sizing', () => {
     const attTap = simulatePhoneTap(screen.getByText('sample-doc.txt'), proseMirror);
     expect(attTap.mouseDown.defaultPrevented).toBe(true);
     expect(document.activeElement).not.toBe(proseMirror);
-    expect(onOpenAttachment).toHaveBeenCalledWith({ id: 'att-1', fileName: 'sample-doc.txt', byteSize: undefined });
+    expect(onOpenAttachment).toHaveBeenCalledWith({ id: 'att-1', fileName: 'sample-doc.txt', byteSize: undefined, onProgress: expect.any(Function) });
     expect(screen.queryByRole('toolbar', { name: '이미지 크기' })).toBeNull();
   });
 });

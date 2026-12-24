@@ -359,10 +359,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       setContextEpoch(value => value + 1);
       const epoch = ++sessionEpoch.current;
       await Promise.all(Object.keys(state.current).map(async id => {
-        const owner = tabOwners.current[id];
+        const owner = tabOwners.current[id], seen = state.current[id].note;
         try {
           const note = await api.note(id);
-          if (epoch === sessionEpoch.current && owner === tabOwners.current[id]) await takeOver(id, note);
+          if (epoch === sessionEpoch.current && owner === tabOwners.current[id]) await takeOver(id, note, false, seen);
         } catch (failure) {
           if (epoch !== sessionEpoch.current || owner !== tabOwners.current[id]) return;
           if (!(failure instanceof ApiError) || failure.code !== 'NOT_FOUND') throw failure;
@@ -720,8 +720,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     return () => onOutage?.(undefined);
   }, [offline, kept, saver, onOutage]);
 
-  /** Brings a newer version of the note under the text on the screen. Nothing that stands there is replaced by an older text. */
-  async function takeOver(id: string, note: Note, conflict = false) {
+  /**
+   * Brings a newer version of the note under the text on the screen. Nothing that stands there is replaced by an older text: the
+   * version counts, or that the note was read after the state `seen` and nothing was saved since. A host that writes on the device
+   * first counts its own versions, so the text of somebody else can come under a number that is already known.
+   */
+  async function takeOver(id: string, note: Note, conflict = false, seen?: Note) {
     const known = state.current[id];
     if (!known) return;
     if (known.staleBase || (note.title === known.note.title && sameBody(note.bodyJson, known.note.bodyJson)) || (saver.busy(id) && !conflict)) {
@@ -737,7 +741,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     });
     const current = state.current[id];
     if (!current) return;
-    if (!conflict && (saver.busy(id) || note.revision <= current.note.revision)) { update(id, value => acceptMetadata(value, note)); return; }
+    if (!conflict && (saver.busy(id) || (note.revision <= current.note.revision && current.note !== seen))) { update(id, value => acceptMetadata(value, note)); return; }
     const mine = current.dirty, before = current.body, result = rebaseDraft(current, note), editor = live();
     commit(values => ({ ...values, [id]: result.draft }));
     if (editor) replaceContent(editor, result.draft.body);
@@ -766,10 +770,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       return;
     }
     checked.current[id] = Date.now();
-    const epoch = sessionEpoch.current;
+    const epoch = sessionEpoch.current, seen = state.current[id].note;
     try {
       const note = await apiRef.current.note(id);
-      if (epoch === sessionEpoch.current) await takeOver(id, note);
+      if (epoch === sessionEpoch.current) await takeOver(id, note, false, seen);
     } catch { /* The next save or read reports it. */ }
   }
   /** A new note gets its id from the server with its first save; the open text goes on under that id. */
@@ -887,6 +891,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (!navigation) return;
     return navigation.registerDismissDetails(paneId, dismissNoteDetails);
   }, [navigation, paneId, dismissNoteDetails]);
+  const showHistory = useRef<() => boolean>(() => false);
+  showHistory.current = () => {
+    if (!activeRef.current || !state.current[activeRef.current]) return false;
+    openDetails('history');
+    return true;
+  };
+  useEffect(() => navigation?.registerShowHistory(paneId, () => showHistory.current()), [navigation, paneId]);
   useEffect(() => navigation?.registerLeaving(paneId, {
     blocks: () => {
       const saver = saverRef.current;
@@ -932,6 +943,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     withKnownNote(() => showDetails(panel));
   }
   function showDetails(panel: NotePanel) {
+    const id = activeRef.current;
+    // Properties, comments and versions belong to the stored text.
+    if (id && state.current[id]?.dirty && autoSavePref.enabled) void saver.save(id);
     setOpenedDetails(true); setDetailPanel(panel); setDetails('details');
   }
   function toggleKnowledge() {
@@ -1138,7 +1152,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         </Group>
         {copyNotice && <Text size="sm" role="status">{copyNotice}</Text>}
       </Alert>}
-      {quiet && !lost[active] && <NoteNotices refused={draft.dirty && !canEdit} joined={joined[active]} onCopy={() => void copyUnsavedText(active)} copied={copyNotice} onJoinedRead={() => setJoined(({ [active]: _, ...values }) => values)}/>}
+      {!lost[active] && <NoteNotices refused={draft.dirty && !canEdit} joined={joined[active]} onCopy={() => void copyUnsavedText(active)} copied={copyNotice} onCompare={() => openDetails('history')} onJoinedRead={() => setJoined(({ [active]: _, ...values }) => values)}/>}
       <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={editorKey} cover={revision?.current && revision.noteId === active ? <RevisionView api={api} noteId={active} revision={revision} onRestore={canEdit && revision.current.revision !== draft.note.revision ? () => void restoreRevision() : undefined} onClose={() => { setRevision(undefined); if (narrow) openDetails('history'); }}/> : undefined} header={quiet ? <DocumentHeader api={api} note={draft.note} narrow={!!narrow} actions={hostActions}
         title={headingGone ? draft.title || t('Untitled') : undefined} dirty={draft.dirty} saveState={saveState} offline={unreached.has(active)} kept={kept} automatic={autoSavePref.enabled} canSave={canEdit && !invalid[active]} onSave={() => void save()}
@@ -1260,7 +1274,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
          {openedKnowledge && knowledgeContext && <div key={contextEpoch} hidden={details !== 'knowledge'} className="note-knowledge-panels">
            {knowledge}
         </div>}
-         {openedDetails && <div hidden={details !== 'details'} className="note-detail-panels"><NotePanels key={active} api={api} removedFile={removal.removed?.id} onRemoveFile={file => removal.remove(active, file)} note={{ ...draft.note, canEdit }} dirty={draft.dirty && !(quiet && autoSavePref.enabled)} panel={detailPanel} onPanelChange={setDetailPanel}
+         {openedDetails && <div hidden={details !== 'details'} className="note-detail-panels"><NotePanels key={active} api={api} removedFile={removal.removed?.id} onRemoveFile={file => removal.remove(active, file)} note={{ ...draft.note, canEdit }} dirty={draft.dirty && !autoSavePref.enabled} stored={async () => { if (state.current[active]?.dirty && !await saver.save(active)) return null; return state.current[active]?.note.revision ?? null; }} panel={detailPanel} onPanelChange={setDetailPanel}
            quiet={quiet ? { selected: revision?.noteId === active ? revision.current.id : undefined, onSelect: value => { setRevision({ ...value, noteId: active }); if (narrow) setDetails(null); }, knowledge } : undefined} isCurrent={ownsTab} commentDraft={commentDrafts[active]} onCommentDraftChange={transform => setCommentDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} propertyDraft={propertyDrafts[active]} onPropertyDraftChange={transform => setPropertyDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} onOpen={id => void open(id)} onRevision={note => { if (ownsTab()) update(active, value => acceptMetadata(value, note)); }} onRestore={note => { if (ownsTab()) acceptRestore(note); }}/></div>}
       </Aside>}/>
       </NotePaneMetaContext.Provider>
