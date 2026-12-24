@@ -66,3 +66,9 @@ export function readCursorBeforeKey(view: EditorView): void {
   if (view.composing) return;
   (view as unknown as { domObserver: { flush: () => void } }).domObserver.flush();
 }
+
+/** The focus command of the editor waits for the next frame; letters typed before it would go nowhere. */
+export function writeAtEnd(editor: Editor): void {
+  editor.view.focus();
+  editor.commands.focus('end');
+}

@@ -1,3 +1,4 @@
+import { writeAtEnd } from "@knowledge/editor/nativeSelection";
 import classes from "./styles/editor.module.css";
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Container } from "@mantine/core";
@@ -153,7 +154,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
     const editor = editorRef.current;
     const content = event.currentTarget.querySelector(".editor-container");
     if (event.target !== event.currentTarget || !editor || editor.isDestroyed || !content) return;
-    if (event.clientY > content.getBoundingClientRect().bottom) editor.commands.focus("end");
+    if (event.clientY > content.getBoundingClientRect().bottom) writeAtEnd(editor);
   }
 
   const uploadNotice = uploadError ? (

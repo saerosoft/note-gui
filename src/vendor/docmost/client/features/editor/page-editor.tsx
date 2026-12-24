@@ -13,7 +13,7 @@ import { docmostI18n } from "@knowledge/docmost/i18n";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
-import { hasActiveEditorSelection, isTouchContextMenuEvent, readCursorBeforeKey, syncNativeSelection } from "@knowledge/editor/nativeSelection";
+import { hasActiveEditorSelection, isTouchContextMenuEvent, readCursorBeforeKey, syncNativeSelection, writeAtEnd } from "@knowledge/editor/nativeSelection";
 import { Alert } from "@mantine/core";
 import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
@@ -258,7 +258,7 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
         <CalloutMenu editor={editor} appendTo={menuContainer}/>
       </>}
     </div>
-    <div onClick={() => { if (editor && !editor.isDestroyed) editor.commands.focus("end"); }} style={{ minHeight: 32 }} />
+    <div onClick={() => { if (editor && !editor.isDestroyed) writeAtEnd(editor); }} style={{ minHeight: 32 }} />
     {bodyMenu && editor && !editor.isDestroyed && (
       <div
         ref={bodyMenuRef}

@@ -386,6 +386,16 @@ describe('the page of a note', () => {
     expect(editor().getJSON().content!.map(node => words(node))).toEqual(['One', 'Two', '', 'Three']);
   });
 
+  it('takes the cursor at once after a click below the text, so the first letters are not lost', async () => {
+    const server = new Server(['a', 'Plan', 'One', 'Two']);
+    await open(server);
+    const { dom } = editor().view;
+    expect(document.activeElement).not.toBe(dom);
+    fireEvent.click(dom.closest('.mantine-Container-root')!, { clientY: 500 });
+    expect(document.activeElement).toBe(dom);
+    expect(editor().state.selection.$from.parent.textContent).toBe('Two');
+  });
+
   it('does not call a pasted picture left out when it was inserted', async () => {
     const server = new Server();
     await open(server, 'new:1');
