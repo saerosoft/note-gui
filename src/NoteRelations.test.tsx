@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Note, NoteApi, Page, Relation, RelationEvidence } from './model';
 import { NoteRelations } from './NoteRelations';
 import { ApiError, clearAccess } from './transport';
+import { QuestionDialog } from './ask';
+import { answer, question } from './test/answer';
 
 beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
@@ -29,7 +31,7 @@ function fixture(canEdit = true) {
   return { note, api, relations, decideRelation, relate, findNotes, findRelationNotes, onRevision };
 }
 function show(value: ReturnType<typeof fixture>) {
-  return render(<MantineProvider><NoteRelations api={value.api} note={value.note} onOpen={vi.fn()} onRevision={value.onRevision}/></MantineProvider>);
+  return render(<MantineProvider><NoteRelations api={value.api} note={value.note} onOpen={vi.fn()} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
 }
 it('passes an empty continuation through the relation list load-more control', async () => {
   const value = fixture(); const rows = (await value.relations()).items;
@@ -60,7 +62,8 @@ it('shows the recorded provenance and author of the relation', async () => {
   const value = fixture();
   Object.assign(value.api, { relations: vi.fn().mockResolvedValue({ items: [{ ...((await value.relations()).items[0]), actorLabel: 'Relation author', direction: 'OUTGOING' }], nextCursor: null }) });
   show(value);
-  expect(await screen.findByText('source-revision:raw')).toBeTruthy();
+  expect(await screen.findByText('원본에서 추출')).toBeTruthy();
+  expect(screen.queryByText(/source-revision/)).toBeNull();
   expect(screen.getByText('기록자: Relation author')).toBeTruthy();
   expect(screen.getByText('이 노트 → 연결된 노트')).toBeTruthy();
 });
@@ -70,7 +73,7 @@ it('recovers a failed supported relation read without an empty success or a muta
   expect((await screen.findByRole('alert')).textContent).toBe('Relations unavailable');
   expect(screen.queryByText('아직 관계가 없습니다.')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '관계 다시 읽기' }));
-  expect(await screen.findAllByText('source-revision:raw')).toHaveLength(2);
+  expect(await screen.findAllByText('원본에서 추출')).toHaveLength(2);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(value.relate).not.toHaveBeenCalled(); expect(value.decideRelation).not.toHaveBeenCalled();
 });
@@ -87,14 +90,14 @@ it('retries an unavailable supporting proof in the open panel without replaying 
 });
 it('opens the actual source proof only when requested', async () => {
   const value = fixture();
-  const relationEvidence = vi.fn().mockResolvedValue({ items: [{ id: 'span', sourceRevisionId: 'original', sourceRevision: 2, spaceId: 'space', sourceTitle: '계약서 원문', locator: 'paragraph:3', excerpt: '서명된 계약서가 초안을 대체합니다.', excerptTruncated: false }], nextCursor: null });
+  const relationEvidence = vi.fn().mockResolvedValue({ items: [{ id: 'span', sourceRevisionId: 'original', sourceRevision: 2, spaceId: 'space', sourceTitle: '계약서 원문', locator: 'transcript:turn:3', excerpt: '서명된 계약서가 초안을 대체합니다.', excerptTruncated: false }], nextCursor: null });
   Object.assign(value.api, { relationEvidence });
   show(value);
   await screen.findAllByRole('button', { name: 'Contract' });
   expect(relationEvidence).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '관계 근거 보기' }));
   expect(await screen.findByText('서명된 계약서가 초안을 대체합니다.')).toBeTruthy();
-  expect(screen.getByText(/paragraph:3/)).toBeTruthy();
+  expect(screen.getByText('원본 버전 2 · 3번째 발언')).toBeTruthy();
   expect(screen.getByRole('link', { name: '계약서 원문' }).getAttribute('href')).toContain('/spaces/space/source-revisions/original');
   expect(relationEvidence).toHaveBeenCalledExactlyOnceWith('relation', null);
 });
@@ -132,8 +135,8 @@ it('shows the typed predicate, kind, review state, validity and legacy label', a
 });
 it('decides a proposed relation against its revision with the given reason', async () => {
   const value = fixture(); show(value);
-  vi.spyOn(window, 'prompt').mockReturnValue('계약서로 확인');
   fireEvent.click(await screen.findByRole('button', { name: '관계 확정' }));
+  await answer('관계 확정', '계약서로 확인');
   await waitFor(() => expect(value.decideRelation).toHaveBeenCalledExactlyOnceWith('relation', 1, 'ACCEPTED', '계약서로 확인'));
   await waitFor(() => expect(value.relations).toHaveBeenCalledTimes(2));
 });
@@ -173,6 +176,18 @@ it('binds a stale target rejection to the selected note and preserves the other 
   expect(screen.getByRole('textbox', { name: '연결할 노트' })).toBeTruthy();
   expect(screen.queryByText('연결할 노트를 다시 선택해 주세요. 입력한 값을 확인해 주세요.')).toBeNull();
 });
+it('says that the relation exists already and keeps the form with its choices', async () => {
+  const value = fixture();
+  value.relate.mockRejectedValueOnce(new ApiError('입력한 값을 확인해 주세요.', 'INVALID_INPUT', 'predicate'));
+  show(value);
+  fireEvent.change(await screen.findByRole('textbox', { name: '연결할 노트' }), { target: { value: 'Tar' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Target note' }));
+  fireEvent.click(screen.getByRole('button', { name: '관계 추가' }));
+  expect(await screen.findByText('이미 같은 관계가 있습니다.')).toBeTruthy();
+  expect(screen.getByText('Target note')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '관계 추가' })).toHaveProperty('disabled', false);
+  expect(value.relations).toHaveBeenCalledOnce();
+});
 it('addresses a private anchor through the same server selector without supplying a client-chosen owner or visibility', async () => {
   const value = fixture();
   value.note = { ...value.note, visibility: 'PRIVATE' };
@@ -186,7 +201,7 @@ it('addresses a private anchor through the same server selector without supplyin
 function expectRevokedRelationPanel() {
   expect(screen.getByRole('alert').textContent).toBe('접근 권한이 변경되었습니다. 노트를 다시 열어 주세요.');
   expect(screen.queryByRole('button', { name: 'Contract' })).toBeNull();
-  expect(screen.queryByText('source-revision:raw')).toBeNull();
+  expect(screen.queryByText('원본에서 추출')).toBeNull();
   expect(screen.queryByText('Target note')).toBeNull();
   expect(screen.queryByRole('textbox', { name: '연결할 노트' })).toBeNull();
   expect(screen.queryByLabelText('효력 시작')).toBeNull();
@@ -196,7 +211,6 @@ function expectRevokedRelationPanel() {
 }
 it('latches access loss for the entire relation panel and blocks stale form and decision handlers', async () => {
   const value = fixture();
-  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('Previously prepared reason');
   const view = show(value);
   fireEvent.change(await screen.findByRole('textbox', { name: '연결할 노트' }), { target: { value: 'Tar' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Target note' }));
@@ -209,8 +223,8 @@ it('latches access loss for the entire relation panel and blocks stale form and 
   expectRevokedRelationPanel();
   expect(value.relate).not.toHaveBeenCalled();
   expect(value.decideRelation).not.toHaveBeenCalled();
-  expect(prompt).not.toHaveBeenCalled();
-  view.rerender(<MantineProvider><NoteRelations api={value.api} note={{ ...value.note, revision: 5 }} onOpen={vi.fn()} onRevision={value.onRevision}/></MantineProvider>);
+  expect(question()).toBeNull();
+  view.rerender(<MantineProvider><NoteRelations api={value.api} note={{ ...value.note, revision: 5 }} onOpen={vi.fn()} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
   expectRevokedRelationPanel();
   expect(value.relations).toHaveBeenCalledTimes(reads);
 });
@@ -260,9 +274,9 @@ it('stops decision follow-up reads when access is lost while approval is pending
   const value = fixture();
   let finish!: () => void;
   value.decideRelation.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
-  vi.spyOn(window, 'prompt').mockReturnValue('Verified before permission changed');
   show(value);
   fireEvent.click(await screen.findByRole('button', { name: '관계 확정' }));
+  await answer('관계 확정', 'Verified before permission changed');
   await waitFor(() => expect(value.decideRelation).toHaveBeenCalledOnce());
   act(() => clearAccess());
   await act(async () => { finish(); });

@@ -13,6 +13,8 @@ import {
   writeCachedDraft,
 } from './draftCache';
 import type { Note, NoteCoreApi } from './model';
+import { QuestionDialog } from './ask';
+import { answer } from './test/answer';
 
 vi.mock('./vendor/docmost/client/pages/page/page', () => ({
   default: ({ header, editor }: {
@@ -349,6 +351,7 @@ it('retains cached baseRevision r2 over server r3 across repeated remounts, reje
     <MantineProvider env="test">
       <NoteHostProvider api={api} host={host}>
         <Pane api={api} paneId="Main" requestedId={noteId} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+        <QuestionDialog/>
       </NoteHostProvider>
     </MantineProvider>,
   );
@@ -409,8 +412,8 @@ it('retains cached baseRevision r2 over server r3 across repeated remounts, reje
   fireEvent.click(screen.getByRole('button', { name: '최신 버전 확인' }));
   await screen.findByText(/서버 버전 3 · Server R3 Title/);
 
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: '서버 버전 열기' }));
+  await answer('버리기');
   expect(readCachedDraft('space-draft', noteId)).toBeNull();
   expect(screen.queryByText(/서버 버전 3 · Server R3 Title/)).toBeNull();
   expect((screen.getByLabelText('Mock title editor') as HTMLInputElement).value).toBe('Server R3 Title');

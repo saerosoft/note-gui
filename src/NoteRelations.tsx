@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from './access';
 import { activeNoteLocale } from './docmost/i18n';
 import { HostLink, useNoteAccess } from './hostRuntime';
+import { ask } from './ask';
+import { originWords, placeWords } from './sourceWords';
 
 const PREDICATES: { value: RelationPredicate; label: string }[] = [
   { value: 'RELATED_TO', label: 'Related' },
@@ -30,6 +32,8 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   const [relations, setRelations] = useState<Page<Relation>>({ items: [], nextCursor: null });
   const [target, setTarget] = useState<NoteSummary | null>(null);
   const [targetError, setTargetError] = useState('');
+  /** Why the server refused the relation; the form keeps what was chosen. */
+  const [refusal, setRefusal] = useState<{ field?: string; message: string }>();
   const [predicate, setPredicate] = useState<RelationPredicate>('RELATED_TO');
   const [validFrom, setValidFrom] = useState('');
   const [validTo, setValidTo] = useState('');
@@ -73,21 +77,22 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
     const epoch = generation.current;
     const isCurrent = () => current(epoch);
     inFlight.current = true;
-    setBusy(true); setError(''); setTargetError('');
+    setBusy(true); setError(''); setTargetError(''); setRefusal(undefined);
     try { await action(isCurrent); } catch (e) {
       if (!isCurrent()) return;
       if (e instanceof ApiError && e.code === 'INVALID_INPUT' && e.field === 'toNoteId') {
         setTargetError(t('Select the note to link again. {{message}}', { message: e.message }));
-      } else { if (mutation) { setLoaded(false); setTarget(null); } setError((e as Error).message); }
+      } else if (e instanceof ApiError && e.code === 'INVALID_INPUT' && mutation) setRefusal({ field: e.field, message: e.field === 'predicate' ? t('There is already the same relation.') : e.message });
+      else { if (mutation) { setLoaded(false); setTarget(null); } setError((e as Error).message); }
     } finally {
       inFlight.current = false;
       if (isCurrent()) setBusy(false);
     }
   }
-  function decide(relation: Relation, decision: 'ACCEPTED' | 'REJECTED') {
+  async function decide(relation: Relation, decision: 'ACCEPTED' | 'REJECTED') {
     if (!current() || !loaded || !note.canEdit || inFlight.current) return;
-    const reason = window.prompt(decision === 'ACCEPTED' ? t('Enter the reason for accepting.') : t('Enter the reason for rejecting.'))?.trim();
-    if (!reason) return;
+    const reason = await ask({ title: decision === 'ACCEPTED' ? t('Accept relation') : t('Reject relation'), text: relation.title, reason: t('Reason'), confirm: decision === 'ACCEPTED' ? t('Accept relation') : t('Reject relation') });
+    if (!reason || !current()) return;
     void perform(async isCurrent => {
       await relationApi.decideRelation(relation.id, relation.revision, decision, reason);
       if (!isCurrent()) return;
@@ -110,11 +115,11 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       </p>
       <p>{value.direction === 'OUTGOING' ? t('This note → Linked note') : t('Linked note → This note')}</p>
       {value.actorLabel && <p>{t('Recorded by: {{actor}}', { actor: value.actorLabel })}</p>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{value.provenance}</p>
+      <p style={{ whiteSpace: 'pre-wrap' }}>{originWords(value.provenance, t)}</p>
       {value.evidenceCount > 0 && <SupportingEvidence api={relationApi} relationId={value.id}/>}
       {note.canEdit && value.reviewState === 'PROPOSED' && <Group>
-        <Button size="xs" disabled={busy || !loaded} onClick={() => decide(value, 'ACCEPTED')}>{t('Accept relation')}</Button>
-        <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
+        <Button size="xs" disabled={busy || !loaded} onClick={() => void decide(value, 'ACCEPTED')}>{t('Accept relation')}</Button>
+        <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => void decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
       </Group>}
     </article>)}
     {!relations.items.length && !busy && !error && <p>{t('No relations yet.')}</p>}
@@ -136,10 +141,11 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
         if (isCurrent()) onRevision(updated);
       }, true);
     }}>
-      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); } }} disabled={busy} error={targetError}/>
-      <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} onChange={value => { if (value && current()) setPredicate(value as RelationPredicate); }} allowDeselect={false}/>
+      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); setRefusal(undefined); } }} disabled={busy} error={targetError}/>
+      <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} error={refusal?.field === 'predicate' ? refusal.message : undefined} onChange={value => { if (value && current()) { setPredicate(value as RelationPredicate); setRefusal(undefined); } }} allowDeselect={false}/>
       <TextInput type="date" label={t('Effective from')} value={validFrom} onChange={event => { if (current()) setValidFrom(event.currentTarget.value); }}/>
       <TextInput type="date" label={t('Effective until')} value={validTo} min={validFrom || undefined} onChange={event => { if (current()) setValidTo(event.currentTarget.value); }}/>
+      {refusal && refusal.field !== 'predicate' && <p role="alert">{refusal.message}</p>}
       <Button type="submit" disabled={busy || !loaded || !target || !!targetError}>{t('Add relation')}</Button>
     </form>}
   </>;
@@ -175,7 +181,7 @@ function SupportingEvidencePage({ api, relationId }: { api: NoteRelationsApi; re
     {!page.items.length && <p>{t('No evidence is currently visible.')}</p>}
     {page.items.map(value => <article key={value.id}>
       <HostLink destination={{ kind: 'source', spaceId: value.spaceId, revisionId: value.sourceRevisionId }}>{value.sourceTitle}</HostLink>
-      <p>{t('Source version {{revision}} · {{locator}}', { revision: value.sourceRevision, locator: value.locator })}</p>
+      <p>{[t('Source version {{revision}}', { revision: value.sourceRevision }), placeWords(value.locator, t)].filter(Boolean).join(' · ')}</p>
       <blockquote style={{ whiteSpace: 'pre-wrap' }}>{value.excerpt}</blockquote>
       {value.excerptTruncated && <p>{t('This is an excerpt. See the source for full context.')}</p>}
     </article>)}

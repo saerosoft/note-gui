@@ -1,3 +1,4 @@
+import { askDiscard, QuestionDialog } from './ask';
 import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ActionIcon, Alert, Button, Modal, Text, Tooltip } from '@mantine/core';
 import { IconLayoutColumns, IconLayoutSidebar } from '@tabler/icons-react';
@@ -111,14 +112,17 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
 
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || event.currentTarget.target === '_blank') return;
-    if ((dirty.current.left || dirty.current.right) && !window.confirm(t('You have unsaved changes. Go to the main screen?'))) {
-      event.preventDefault(); return;
+    const { href } = event.currentTarget;
+    if (dirty.current.left || dirty.current.right) {
+      event.preventDefault();
+      void askDiscard(t('You have unsaved changes. Go to the main screen?')).then(leave => { if (leave && !onNavigate?.(href)) window.location.assign(href); });
+      return;
     }
-    if (onNavigate?.(event.currentTarget.href)) event.preventDefault();
+    if (onNavigate?.(href)) event.preventDefault();
   }
-  function changeSpace(value: string) {
+  async function changeSpace(value: string) {
     if (value === spaceId) return;
-    if ((dirty.current.left || dirty.current.right) && !window.confirm(t('Switch spaces and discard unsaved changes?'))) return;
+    if ((dirty.current.left || dirty.current.right) && !await askDiscard(t('Switch spaces and discard unsaved changes?'))) return;
     setSpaceId(value); setLeft(null); setRight(null); setSearchOpened(false); setTarget('left');
     assistant?.setActivePane('Left');
     navigation?.setActivePane('Left');
@@ -132,7 +136,7 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   async function closeRight(): Promise<boolean> {
     const stored = navigation ? await navigation.settlePane('Right') : !dirty.current.right;
     if (!stored) {
-      if (!window.confirm(t('Discard unsaved changes in the right pane?'))) return false;
+      if (!await askDiscard(t('Discard unsaved changes in the right pane?'))) return false;
       navigation?.discardPane('Right');
     }
     dirty.current.right = false; reportDirty(dirty.current.left);
@@ -167,10 +171,10 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   }, [navigation, split, target]);
   useEffect(() => {
     if (!navigation) return;
-    return navigation.register((noteId, options) => {
+    return navigation.register(async (noteId, options) => {
       if (accessLost.current) return;
       if (options?.spaceId && options.spaceId !== spaceIdRef.current) {
-        if ((dirty.current.left || dirty.current.right) && !window.confirm(t('Switch spaces and discard unsaved changes?'))) return;
+        if ((dirty.current.left || dirty.current.right) && !await askDiscard(t('Switch spaces and discard unsaved changes?'))) return;
         setSpaceId(options.spaceId);
         setRight(null);
         setSearchOpened(false);
@@ -239,5 +243,6 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
       </Modal>}
     </div>
     {document && (unsent.length > 0 || access.failure && !refused) && <ConnectionLine kept={unsent.every(outage => outage.kept)} onRetry={() => { void access.recheck(); unsent.forEach(outage => outage.retry()); }}/>}
+    <QuestionDialog/>
   </div></NotePolicyContext.Provider>;
 }

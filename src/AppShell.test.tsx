@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { clearAccess } from './transport';
+import { answer } from './test/answer';
 
 const accessState = vi.hoisted(() => ({ failure: undefined as Error | undefined, refreshing: false }));
 vi.mock('./api', () => ({ api: {} }));
@@ -69,17 +70,16 @@ it('collapses and restores native navigation without remounting a dirty page', (
   expect(draft.value).toBe('Unsubmitted text');
 });
 
-it('keeps the dirty right pane when closing is cancelled and clears only its unload guard after discard', () => {
+it('keeps the dirty right pane when closing is cancelled and clears only its unload guard after discard', async () => {
   show();
   fireEvent.click(screen.getByRole('button', { name: '두 창으로' }));
   fireEvent.change(screen.getByLabelText('Right draft'), { target: { value: 'Right unsaved text' } });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   fireEvent.click(screen.getByRole('button', { name: '한 창으로' }));
+  await answer('취소');
   expect((screen.getByLabelText('Right draft') as HTMLInputElement).value).toBe('Right unsaved text');
-  expect(confirm).toHaveBeenCalledOnce();
-  confirm.mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: '한 창으로' }));
-  expect(screen.queryByLabelText('Right draft')).toBeNull();
+  await answer('버리기');
+  await waitFor(() => expect(screen.queryByLabelText('Right draft')).toBeNull());
   expect(screen.getByLabelText('Left draft')).toBeTruthy();
   const leave = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(leave);
@@ -99,17 +99,17 @@ it('opens search in the active pane and preserves the other pane draft', async (
   expect(new URL(window.location.href).searchParams.get('right')).toBe('search-result');
 });
 
-it('lets the host navigate only after dirty-pane confirmation succeeds', () => {
+it('lets the host navigate only after dirty-pane confirmation succeeds', async () => {
   const onNavigate = vi.fn(() => true);
   render(<MantineProvider env="test"><App onNavigate={onNavigate}/></MantineProvider>);
   fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep until navigation is approved' } });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const home = screen.getByRole('link', { name: /^홈$/ });
   expect(fireEvent.click(home)).toBe(false);
+  await answer('취소');
   expect(onNavigate).not.toHaveBeenCalled();
   expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep until navigation is approved');
-  confirm.mockReturnValue(true);
   expect(fireEvent.click(home)).toBe(false);
+  await answer('버리기');
   expect(onNavigate).toHaveBeenCalledExactlyOnceWith(home.getAttribute('href'));
 });
 
@@ -124,11 +124,10 @@ it('preserves native Alt-click navigation instead of invoking the host router', 
 it('requires confirmation before a native space selection discards pane drafts', async () => {
   show();
   fireEvent.change(screen.getByLabelText('Left draft'), { target: { value: 'Keep the first workspace draft' } });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   fireEvent.click(screen.getByRole('button', { name: '워크스페이스 선택' }));
   fireEvent.click(await screen.findByRole('combobox', { name: '워크스페이스' }));
   fireEvent.click(await screen.findByRole('option', { name: 'Second workspace' }));
-  expect(confirm).toHaveBeenCalledOnce();
+  await answer('취소');
   expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Keep the first workspace draft');
   expect(new URL(window.location.href).searchParams.get('space')).toBe('space');
 });

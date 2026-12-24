@@ -111,7 +111,7 @@ export function acceptMetadata(draft: Draft, note: Note): Draft {
   }
   return { ...draft, note };
 }
-export function canClose(draft: Draft | undefined, confirm: () => boolean) {
+export function canClose(draft: Draft | undefined, confirm: () => boolean | Promise<boolean>) {
   return !draft?.dirty || confirm();
 }
 export function reorder<T>(values: readonly T[], from: number, to: number) {

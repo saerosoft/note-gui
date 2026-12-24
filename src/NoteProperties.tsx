@@ -1,170 +1,189 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Group, Modal, Select, Switch, TextInput } from '@mantine/core';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { ActionIcon, Button, Group, NativeSelect, Switch, TextInput } from '@mantine/core';
+import { IconTrash } from '@tabler/icons-react';
 import type { Note, NoteCoreApi, PropertyValue } from './model';
 import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { ApiError } from './access';
+import { ask } from './ask';
 import { useTranslation } from 'react-i18next';
-import './docmost/i18n';
+import { activeNoteLocale } from './docmost/i18n';
 
+/** The line of a property that has no id yet. */
+const NEW = 'new';
+const TYPES = { TEXT: 'Text', NUMBER: 'Number', BOOLEAN: 'Yes/No', DATE: 'Date' } as const;
+
+/** One line that is being written. `before` is the saved value it started from. */
+interface PropertyEdit { value: PropertyValue; before?: PropertyValue; error?: string; saving?: boolean }
 export interface PropertyDraft {
-  values: PropertyValue[]; baseline: PropertyValue[]; revision: number; dirty: boolean;
-  busy: boolean; needsReload: boolean; accepted: boolean; accessFailure: boolean;
-  message: string; error: string; deleting?: PropertyValue; loaded?: { id: string; revision: number; generation: number };
-  comparison?: { values: PropertyValue[]; revision: number; generation: number };
+  values: PropertyValue[]; revision: number; edits: Record<string, PropertyEdit>;
+  /** Somebody would lose something. */ dirty: boolean; busy: boolean;
+  error: string; loaded?: { id: string; revision: number; generation: number };
 }
 export function createPropertyDraft(revision: number): PropertyDraft {
-  return { values: [], baseline: [], revision, dirty: false, busy: false, needsReload: false, accepted: false, accessFailure: false, message: '', error: '' };
+  return { values: [], revision, edits: {}, dirty: false, busy: false, error: '' };
 }
-function samePropertyValues(first: PropertyValue[], second: PropertyValue[]) {
-  const entries = (values: PropertyValue[]) => values.map(({ key, valueType, value }) => [key, valueType, value]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  return JSON.stringify(entries(first)) === JSON.stringify(entries(second));
-}
+const sameValue = (first?: PropertyValue, second?: PropertyValue) => first?.valueType === second?.valueType && first?.value === second?.value;
+const untouched = ({ value, before }: PropertyEdit) => before ? sameValue(value, before) : !value.key.trim() && (!value.value || value.valueType === 'BOOLEAN');
+
 interface Props { api: NoteCoreApi; note: Note; dirty: boolean; draft?: PropertyDraft; onDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; isCurrent?: () => boolean; onRevision: (note: Note) => void }
+
+/** The properties of a note as lines "name  value". A line is written in its place and saved when it is left. */
 export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraftChange, isCurrent, onRevision }: Props) {
   const { t } = useTranslation();
   const access = useNoteAccess();
-  const host = useNoteHost();
-  const schemaProperties = host.noteActions?.getPropertySchema?.() ?? [];
+  const schemaProperties = useNoteHost().noteActions?.getPropertySchema?.() ?? [];
   const [localDraft, setLocalDraft] = useState(() => createPropertyDraft(note.revision));
   const state = suppliedDraft ?? localDraft;
   const write = onDraftChange ?? setLocalDraft;
-  const update = (transform: (value: PropertyDraft) => PropertyDraft) => write(value => {
-    const next = transform(value);
-    return next.values === value.values && next.baseline === value.baseline && next.comparison === value.comparison ? next : { ...next, dirty: JSON.stringify(next.values) !== JSON.stringify(next.comparison?.values ?? next.baseline) };
+  const latest = useRef({ state, note }); latest.current = { state, note };
+  const update = (transform: (value: PropertyDraft) => Partial<PropertyDraft>) => write(value => {
+    const next = { ...value, ...transform(value) }, edits = Object.values(next.edits);
+    return { ...next, dirty: edits.some(edit => !untouched(edit)), busy: edits.some(edit => edit.saving) };
   });
-  const { values: properties, deleting, needsReload, message, error, accessFailure } = state;
-  const current = useRef(state); current.current = state;
-  const [loading, setLoading] = useState(false);
-  const busy = loading || state.busy;
-  const authorized = state.loaded?.id === note.id && state.loaded.generation === access.generation;
-  const setProperties = (transform: (values: PropertyValue[]) => PropertyValue[]) => update(value => ({ ...value, values: transform(value.values) }));
-  const setDeleting = (deleting?: PropertyValue) => update(value => ({ ...value, deleting }));
-  const inFlight = useRef(false);
+  const setEdit = (key: string, edit: PropertyEdit | undefined) => update(({ edits }) => { const { [key]: _, ...rest } = edits; return { edits: edit ? { ...rest, [key]: edit } : rest }; });
+  const root = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const ownsTab = isCurrent ?? (() => mounted.current);
+  const authorized = state.loaded?.id === note.id && state.loaded.generation === access.generation;
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let alive = true; let sequence = 0;
     async function load() {
-      const request = ++sequence; const epoch = access.generation; setLoading(true); update(value => ({ ...value, error: value.needsReload || value.comparison ? value.error : '' }));
+      const request = ++sequence, generation = access.generation;
+      setLoading(true); update(() => ({ error: '' }));
       try {
         const values = await api.properties(note.id);
-        if (!alive || request !== sequence || epoch !== access.generation) return;
-        update(value => ({ ...value, loaded: { id: note.id, revision: note.revision, generation: epoch }, ...(!value.dirty ? { baseline: values, revision: note.revision, values } : {}), deleting: value.deleting ? values.find(saved => saved.id === value.deleting?.id) : undefined, accessFailure: false }));
-      } catch (failure) { if (alive && request === sequence) update(value => ({ ...value, error: (failure as Error).message, accessFailure: true })); }
+        if (alive && request === sequence && generation === access.generation) update(() => ({ values, revision: note.revision, loaded: { id: note.id, revision: note.revision, generation } }));
+      } catch (failure) { if (alive && request === sequence) update(() => ({ error: (failure as Error).message })); }
       finally { if (alive && request === sequence) setLoading(false); }
     }
-    if (current.current.loaded?.id !== note.id || current.current.loaded.revision !== note.revision || current.current.loaded.generation !== access.generation) void load();
+    const { loaded } = latest.current.state;
+    if (attempt || loaded?.id !== note.id || loaded.revision !== note.revision || loaded.generation !== access.generation) void load();
     const stop = access.onAccessRefresh(load);
     return () => { alive = false; sequence++; stop(); };
-  }, [api, note.id, note.revision, access]);
-  async function reload(acknowledged: boolean) {
-    const generation = access.generation;
-    const before = await api.note(note.id);
-    if (!ownsTab() || generation !== access.generation) return;
-    const values = await api.properties(note.id);
-    if (!ownsTab() || generation !== access.generation) return;
-    const current = await api.note(note.id);
-    if (!ownsTab() || generation !== access.generation) return;
-    if (before.revision !== current.revision) throw new ApiError(t('The version changed while reading properties. Your draft was kept; reload.'), 'CONFLICT');
-    update(value => {
-      const matching = samePropertyValues(value.values, values);
-      const unchanged = samePropertyValues(value.baseline, values);
-      const conflict = !acknowledged && value.dirty && !matching && !unchanged;
-      return { ...value, loaded: { id: current.id, revision: current.revision, generation }, ...(conflict ? {} : { baseline: values, revision: current.revision, ...(!value.dirty || matching || acknowledged ? { values } : {}) }), comparison: conflict ? { values, revision: current.revision, generation } : undefined, deleting: undefined, needsReload: false, accessFailure: false, accepted: false, error: conflict ? t('Saved properties changed. Your draft was kept. Review the properties that were read.') : '', message: acknowledged ? t('Property changes saved.') : '' };
+  }, [api, note.id, note.revision, access, attempt]);
+
+  // One change after the other: each one is a new version of the note.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  function change(key: string, edit: PropertyEdit, send: (revision: number) => Promise<void>, wanted: PropertyValue | undefined) {
+    setEdit(key, { ...edit, saving: true, error: undefined });
+    const generation = access.generation, alive = () => ownsTab() && generation === access.generation;
+    const read = async () => { const now = await api.note(note.id); return { now, values: await api.properties(note.id) }; };
+    const show = ({ now, values }: Awaited<ReturnType<typeof read>>) => {
+      update(() => ({ values, revision: now.revision, error: '', loaded: { id: now.id, revision: now.revision, generation } }));
+      onRevision(now);
+    };
+    queue.current = queue.current.then(async () => {
+      if (!alive()) return;
+      try {
+        let revision = Math.max(latest.current.state.revision, latest.current.note.revision);
+        for (let again = 0; ; again++) {
+          try { await send(revision); break; }
+          catch (failure) {
+            if (!(failure instanceof ApiError) || failure.code !== 'CONFLICT' || again === 3) throw failure;
+            // The text of the note was saved meanwhile, or somebody else was faster. Only the same property is a real conflict.
+            const seen = await read(), theirs = seen.values.find(value => value.key === edit.value.key);
+            if (!alive()) return;
+            if (sameValue(theirs, wanted)) break;
+            if (!sameValue(theirs, edit.before)) {
+              show(seen);
+              setEdit(key, { ...edit, before: theirs, error: theirs ? t('Somebody else changed this to “{{value}}”. Leave the field again to replace it.', { value: theirs.value }) : t('Somebody else deleted this property. Leave the field again to restore it.') });
+              return;
+            }
+            revision = seen.now.revision;
+          }
+        }
+      } catch (failure) {
+        if (alive()) setEdit(key, { ...edit, error: (failure as Error).message });
+        return;
+      }
+      if (!alive()) return;
+      // Saved. What cannot be read again is shown as it was sent, and nothing is sent twice.
+      update(({ values, edits }) => {
+        const { [key]: _, ...rest } = edits, others = values.filter(value => value.key !== edit.value.key), at = values.findIndex(value => value.key === edit.value.key);
+        return { edits: rest, values: wanted ? [...others.slice(0, at < 0 ? undefined : at), wanted, ...(at < 0 ? [] : others.slice(at))] : others };
+      });
+      try { const seen = await read(); if (alive()) show(seen); }
+      catch (failure) { if (alive()) update(() => ({ error: (failure as Error).message })); }
     });
-    onRevision(current);
   }
-  async function change(operation?: () => Promise<void>) {
-    if (inFlight.current || busy || (!operation && !state.accepted)) return;
-    inFlight.current = true; update(value => ({ ...value, busy: true, needsReload: true, error: '', message: '' }));
-    try {
-      if (!state.accepted && operation) { await operation(); if (!ownsTab()) return; update(value => ({ ...value, accepted: true, needsReload: true, deleting: undefined })); }
-      await reload(true);
-    } catch (failure) { update(value => ({ ...value, error: (failure as Error).message })); }
-    finally { inFlight.current = false; update(value => ({ ...value, busy: false })); }
+  function problem({ value, before }: PropertyEdit) {
+    if (!value.key.trim()) return t('Enter a name.');
+    if (!before && state.values.some(saved => saved.key === value.key.trim())) return t('There is a property with this name already.');
+    if (value.valueType === 'NUMBER' && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(value.value.trim())) return t('Enter a number, such as 12.5.');
+    if (value.valueType === 'DATE' && !/^\d{4}-\d{2}-\d{2}$/.test(value.value)) return t('Choose a date.');
   }
-  async function retryRead() {
-    if (inFlight.current || busy) return;
-    inFlight.current = true; update(value => ({ ...value, busy: true, error: '', message: '' }));
-    try { await reload(state.accepted); }
-    catch (failure) { update(value => ({ ...value, error: (failure as Error).message, accessFailure: true })); }
-    finally { inFlight.current = false; update(value => ({ ...value, busy: false })); }
+  function save(key: string, edit: PropertyEdit) {
+    if (edit.saving) return;
+    if (untouched(edit)) { setEdit(key, undefined); return; }
+    const error = problem(edit);
+    if (error) { setEdit(key, { ...edit, error }); return; }
+    const value = { ...edit.value, key: edit.before ? edit.value.key : edit.value.key.trim(), value: edit.value.valueType === 'NUMBER' ? edit.value.value.trim() : edit.value.value };
+    change(key, { ...edit, value }, revision => api.setProperties(note.id, [value], revision), value);
   }
-  const disabled = busy || dirty || needsReload || accessFailure || !authorized || !note.canEdit;
-  const writeDisabled = disabled || !!error || !!state.comparison;
-  const acknowledgedReadback = state.accepted && !accessFailure;
-  return <div aria-label={t('Note properties')}>
-    {error && (!deleting || !authorized || accessFailure) && <p role="alert">{error}</p>}
-    {(accessFailure || needsReload || error || state.comparison) && !busy && <Button variant="subtle" onClick={() => { if (acknowledgedReadback) void change(); else void retryRead(); }}>{acknowledgedReadback ? t('Refresh properties') : t('Reload properties')}</Button>}
-    {(loading || !authorized) && !error && <p role="status">{t('Loading properties…')}</p>}
-    {message && <p role="status">{message}</p>}
+  async function remove(value: PropertyValue) {
+    const sure = await ask({ title: t('Confirm property deletion'), text: t('Delete the “{{name}}” property? The note body and version history are kept.', { name: value.key }), confirm: t('Confirm delete'), danger: true });
+    if (sure === null || !ownsTab()) return;
+    change(value.id!, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined);
+  }
+
+  const canWrite = note.canEdit && !dirty;
+  const shown = (value: PropertyValue) => value.valueType === 'DATE' ? new Date(`${value.value}T00:00`).toLocaleDateString(activeNoteLocale(), { dateStyle: 'medium' })
+    : value.valueType === 'BOOLEAN' ? (value.value === 'true' ? t('Yes') : t('No')) : value.value;
+  const backToLine = (key: string) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(key)}"] button`)?.focus());
+
+  function writing(key: string, edit: PropertyEdit) {
+    const { value, before } = edit;
+    const set = (patch: Partial<PropertyValue>) => setEdit(key, { ...edit, error: undefined, value: { ...value, ...patch } });
+    const leave = (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) save(key, edit); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+      event.preventDefault(); event.stopPropagation();
+      if (event.key === 'Escape') setEdit(key, undefined); else save(key, edit);
+      if (event.key === 'Escape' || !problem(edit)) backToLine(before ? key : NEW);
+    };
+    const nameless = edit.error && !value.key.trim() || edit.error && !before && state.values.some(saved => saved.key === value.key.trim());
+    return <div key={key} className="note-property" data-writing data-line={key} role="group" aria-label={before ? value.key : t('New property')} onBlur={leave} onKeyDown={onKeyDown}>
+      {before ? <span className="note-property-name">{value.key}</span>
+        : <TextInput className="note-property-name" aria-label={t('Property name')} placeholder={t('Name')} data-autofocus={value.key ? undefined : true} autoFocus={!value.key} maxLength={100} value={value.key} error={nameless ? edit.error : undefined} onChange={event => set({ key: event.currentTarget.value })}/>}
+      <div className="note-property-field">
+        {value.valueType === 'BOOLEAN'
+          ? <Switch aria-label={t('Value')} checked={value.value === 'true'} label={shown(value)} error={nameless ? undefined : edit.error} onChange={event => set({ value: String(event.currentTarget.checked) })}/>
+          : <TextInput aria-label={before ? value.key : t('Value')} placeholder={t('Value')} autoFocus={Boolean(value.key)} type={value.valueType === 'DATE' ? 'date' : 'text'} inputMode={value.valueType === 'NUMBER' ? 'decimal' : undefined}
+              value={value.value} error={nameless ? undefined : edit.error} onChange={event => set({ value: event.currentTarget.value })}/>}
+        <NativeSelect aria-label={t('Type')} value={value.valueType} data={Object.entries(TYPES).map(([type, label]) => ({ value: type, label: t(label) }))}
+          onChange={event => { const valueType = event.currentTarget.value as PropertyValue['valueType']; set({ valueType, value: valueType === 'BOOLEAN' ? String(value.value === 'true') : value.valueType === 'BOOLEAN' ? '' : value.value }); }}/>
+      </div>
+    </div>;
+  }
+  const missing = schemaProperties.filter(item => !state.values.some(value => value.key.toLowerCase() === item.key.toLowerCase()));
+  const add = (value: PropertyValue) => setEdit(NEW, { value });
+  return <div ref={root} className="note-properties" aria-label={t('Note properties')}>
+    {state.error && <p role="alert">{state.error} {!loading && <Button size="compact-xs" variant="subtle" onClick={() => setAttempt(value => value + 1)}>{t('Reload properties')}</Button>}</p>}
+    {!authorized && !state.error && <p role="status">{t('Loading properties…')}</p>}
     {dirty && <p>{t('Save note body changes before changing properties.')}</p>}
-    {needsReload && <p>{state.accepted ? t('Changes were saved. Reload the latest properties.') : t('Check the result in the latest properties. Writes are not repeated until then.')}</p>}
-    {authorized && state.comparison?.generation === access.generation && <section aria-label={t('Current properties read')}><p>{t('Version read: {{revision}}', { revision: state.comparison.revision })}</p><ul>{state.comparison.values.map(value => <li key={value.id ?? value.key}>{value.key}: {value.value}</li>)}</ul><Button variant="subtle" disabled={busy} onClick={() => {
-      const comparison = state.comparison;
-      if (comparison && ownsTab() && window.confirm(t('Discard only the property draft and revert to the properties that were read?'))) update(value => comparison.generation === access.generation ? { ...value, values: comparison.values, baseline: comparison.values, revision: comparison.revision, comparison: undefined, accepted: false, needsReload: false, error: '', message: t('Loaded the properties that were read.') } : value);
-    }}>{t('Revert to properties read')}</Button></section>}
-    {authorized && !accessFailure && <>
-    {!properties.length && !busy && <p>{t('No properties yet.')}</p>}
-    {properties.map((value, index) => <form key={value.id ?? `draft-${index}`} onSubmit={event => { event.preventDefault(); if (!writeDisabled) void change(() => api.setProperties(note.id, [value], state.revision)); }}>
-      <TextInput label={t('Property name')} value={value.key} readOnly={!note.canEdit || !!value.id} disabled={busy || needsReload} required maxLength={100}
-        onChange={event => { const key = event.currentTarget.value; setProperties(values => values.map((item, i) => i === index ? { ...item, key } : item)); }}/>
-      <Select label={t('Type')} data={['TEXT', 'NUMBER', 'BOOLEAN', 'DATE']} value={value.valueType} disabled={disabled}
-        onChange={type => type && setProperties(values => values.map((item, i) => i === index ? { ...item, valueType: type as PropertyValue['valueType'], value: type === 'BOOLEAN' ? (item.value === 'true' ? 'true' : 'false') : item.value } : item))}/>
-      {value.valueType === 'BOOLEAN' ? (
-        <Switch
-          label={t('Value')}
-          checked={value.value === 'true'}
-          disabled={disabled || !note.canEdit}
-          my={6}
-          onChange={event => {
-            const nextVal = event.currentTarget.checked ? 'true' : 'false';
-            setProperties(values => values.map((item, i) => i === index ? { ...item, value: nextVal } : item));
-          }}
-        />
-      ) : (
-        <TextInput label={t('Value')} value={value.value} readOnly={!note.canEdit} disabled={disabled}
-          type={value.valueType === 'NUMBER' ? 'number' : value.valueType === 'DATE' ? 'date' : 'text'}
-          onChange={event => { const text = event.currentTarget.value; setProperties(values => values.map((item, i) => i === index ? { ...item, value: text } : item)); }}/>
-      )}
-      {note.canEdit && <Group><Button type="submit" disabled={writeDisabled || !value.key.trim()}>{t('Save this property')}</Button>
-        <Button type="button" color="red" variant="subtle" disabled={disabled || (!!value.id && writeDisabled)} aria-label={value.key ? t('Delete property {{name}}', { name: value.key }) : t('Delete new property')}
-          onClick={() => value.id ? setDeleting(value) : setProperties(values => values.filter((_, i) => i !== index))}>{t('Delete property')}</Button></Group>}
-    </form>)}
-    {note.canEdit && schemaProperties.length > 0 && (() => {
-      const existingKeys = new Set(properties.map(p => p.key.toLowerCase()));
-      const missing = schemaProperties.filter(item => !existingKeys.has(item.key.toLowerCase()));
-      if (!missing.length) return null;
-      return (
-        <div className="note-schema-suggestions" style={{ marginTop: 8, marginBottom: 8 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.72, marginBottom: 4 }}>{t('Workspace properties')}</div>
-          <Group gap={6} wrap="wrap">
-            {missing.map(item => (
-              <Button
-                key={item.key}
-                size="compact-xs"
-                variant="light"
-                disabled={disabled || properties.length >= 100}
-                onClick={() => setProperties(values => [...values, { key: item.key, valueType: item.valueType, value: item.valueType === 'BOOLEAN' ? 'false' : '' }])}
-              >
-                + {item.key} ({item.valueType})
-              </Button>
-            ))}
-          </Group>
-        </div>
-      );
-    })()}
-    {note.canEdit && <Button variant="subtle" disabled={disabled || properties.length >= 100}
-      onClick={() => setProperties(values => [...values, { key: '', valueType: 'TEXT', value: '' }])}>{t('Add property')}</Button>}
+    {authorized && <>
+      {!state.values.length && !state.edits[NEW] && !loading && <p className="context-muted">{t('No properties yet.')}</p>}
+      {state.values.map(value => {
+        const key = value.id ?? value.key, edit = state.edits[key];
+        if (edit && !edit.saving) return writing(key, edit);
+        const now = edit?.value ?? value, open = () => setEdit(key, { value, before: value });
+        return <div key={key} className="note-property" data-line={key} aria-busy={edit?.saving || undefined}>
+          {canWrite ? <button type="button" className="note-property-name" disabled={edit?.saving} onClick={open}>{value.key}</button> : <span className="note-property-name">{value.key}</span>}
+          {now.valueType === 'BOOLEAN' ? <Switch aria-label={value.key} checked={now.value === 'true'} label={shown(now)} disabled={!canWrite || edit?.saving} onChange={event => save(key, { before: value, value: { ...value, value: String(event.currentTarget.checked) } })}/>
+            : canWrite ? <button type="button" className="note-property-value" aria-label={t('Change {{name}}: {{value}}', { name: value.key, value: shown(now) })} disabled={edit?.saving} onClick={open}>{shown(now) || '–'}</button> : <span className="note-property-value">{shown(now) || '–'}</span>}
+          {note.canEdit && <ActionIcon variant="subtle" color="gray" className="note-property-remove" disabled={!canWrite || edit?.saving || !value.id} aria-label={t('Delete property {{name}}', { name: value.key })} onClick={() => void remove(value)}><IconTrash size={15} stroke={1.6}/></ActionIcon>}
+        </div>;
+      })}
+      {state.edits[NEW] && (state.edits[NEW].saving ? <div className="note-property" aria-busy><span className="note-property-name">{state.edits[NEW].value.key}</span><span className="note-property-value">{shown(state.edits[NEW].value)}</span></div> : writing(NEW, state.edits[NEW]))}
+      {canWrite && !state.edits[NEW] && state.values.length < 100 && <Group gap={6} data-line={NEW}>
+        <Button size="compact-sm" variant="subtle" onClick={() => add({ key: '', valueType: 'TEXT', value: '' })}>{t('Add property')}</Button>
+        {missing.length > 0 && <span className="context-muted">{t('Workspace properties')}</span>}
+        {missing.map(item => <Button key={item.key} size="compact-xs" variant="light" onClick={() => add({ key: item.key, valueType: item.valueType, value: item.valueType === 'BOOLEAN' ? 'false' : '' })}>+ {item.key}</Button>)}
+      </Group>}
     </>}
-    <Modal opened={!!deleting && authorized && !accessFailure} onClose={() => !busy && setDeleting(undefined)} title={t('Confirm property deletion')} closeOnEscape={!busy} closeOnClickOutside={!busy}>
-      <p>{t('Delete the “{{name}}” property? The note body and version history are kept.', { name: deleting?.key ?? '' })}</p>
-      {error && <p role="alert">{error}</p>}
-      <Group><Button data-autofocus variant="default" disabled={busy} onClick={() => setDeleting(undefined)}>{t('Cancel')}</Button>
-        <Button color="red" disabled={writeDisabled || !deleting?.id} onClick={() => {
-          const id = deleting?.id; if (id && !writeDisabled) void change(() => api.deleteProperty(note.id, id, state.revision));
-        }}>{t('Confirm delete')}</Button></Group>
-    </Modal>
   </div>;
 }

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Note, NoteApi, PropertyValue } from './model';
+import { ApiError } from './access';
+import { QuestionDialog } from './ask';
 import { NoteProperties } from './NoteProperties';
+import { answer } from './test/answer';
 
 beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
@@ -15,41 +18,47 @@ function fixture() {
   const property: PropertyValue = { id: 'property', key: 'Owner', valueType: 'TEXT', value: 'Alice' };
   const properties = vi.fn().mockResolvedValue([property]);
   const deleteProperty = vi.fn().mockResolvedValue(undefined);
-  const api = { properties, deleteProperty, note: vi.fn().mockResolvedValue({ ...note, revision: 5 }), setProperties: vi.fn() } as unknown as NoteApi;
+  const setProperties = vi.fn().mockResolvedValue(undefined);
+  const api = { properties, deleteProperty, note: vi.fn().mockResolvedValue({ ...note, revision: 5 }), setProperties } as unknown as NoteApi;
   const onRevision = vi.fn();
-  return { note, properties, deleteProperty, api, onRevision };
+  return { note, property, setProperties, properties, deleteProperty, api, onRevision };
 }
 function show(value: ReturnType<typeof fixture>, dirty = false) {
-  return render(<MantineProvider><NoteProperties api={value.api} note={value.note} dirty={dirty} onRevision={value.onRevision}/></MantineProvider>);
+  return render(<MantineProvider><NoteProperties api={value.api} note={value.note} dirty={dirty} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
+}
+async function write(name: string, text: string) {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name} 바꾸기`) }));
+  const field = screen.getByRole('textbox', { name });
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.blur(field);
 }
 it('confirms deletion, sends the saved property identity and reloads the note revision', async () => {
   const value = fixture(); show(value);
   fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
   expect(value.deleteProperty).not.toHaveBeenCalled();
   value.properties.mockResolvedValue([]);
-  fireEvent.click(await screen.findByRole('button', { name: '삭제 확인' }));
+  await answer('삭제 확인');
   await screen.findByText('아직 속성이 없습니다.');
   expect(value.deleteProperty).toHaveBeenCalledExactlyOnceWith('note', 'property', 4);
   expect(value.onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 5 }));
 });
 it('retains the property when deletion is refused', async () => {
-  const value = fixture(); value.deleteProperty.mockRejectedValue(new Error('버전이 변경되었습니다.')); show(value);
+  const value = fixture(); value.deleteProperty.mockRejectedValue(new Error('삭제할 수 없습니다.')); show(value);
   fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
-  fireEvent.click(await screen.findByRole('button', { name: '삭제 확인' }));
-  await screen.findByText('버전이 변경되었습니다.');
-  fireEvent.click(screen.getByRole('button', { name: '취소' }));
-  const propertyName = await screen.findByRole('textbox', { name: '속성 이름' });
-  expect((propertyName as HTMLInputElement).value).toBe('Owner');
+  await answer('삭제 확인');
+  await screen.findByText('삭제할 수 없습니다.');
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Alice');
   expect(value.onRevision).not.toHaveBeenCalled();
 });
 it('does not repeat an accepted delete when reloading fails', async () => {
   const value = fixture(); show(value);
   fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
   value.properties.mockRejectedValueOnce(new Error('다시 읽기 실패')).mockResolvedValue([]);
-  fireEvent.click(await screen.findByRole('button', { name: '삭제 확인' }));
+  await answer('삭제 확인');
   await screen.findByText('다시 읽기 실패');
-  fireEvent.click(await screen.findByRole('button', { name: '속성 새로고침' }));
+  fireEvent.click(await screen.findByRole('button', { name: '속성 다시 읽기' }));
   await screen.findByText('아직 속성이 없습니다.');
+  await waitFor(() => expect(screen.queryByText('다시 읽기 실패')).toBeNull());
   expect(value.deleteProperty).toHaveBeenCalledTimes(1);
 });
 it('disables property changes while the note body is dirty', async () => {
@@ -57,4 +66,54 @@ it('disables property changes while the note body is dirty', async () => {
   const button = await screen.findByRole('button', { name: 'Owner 속성 삭제' });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
   expect(value.deleteProperty).not.toHaveBeenCalled();
+});
+it('writes a value in its line and saves it when the field is left', async () => {
+  const value = fixture(); show(value);
+  value.setProperties.mockImplementation(async (_id: string, [saved]: PropertyValue[]) => { value.properties.mockResolvedValue([saved]); });
+  await write('Owner', 'Bob');
+  await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [{ id: 'property', key: 'Owner', valueType: 'TEXT', value: 'Bob' }], 4));
+  expect(await screen.findByRole('button', { name: 'Owner 바꾸기: Bob' })).toBeTruthy();
+  expect(value.onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 5 }));
+});
+it('says a wrong value at its own line and saves the others meanwhile', async () => {
+  const value = fixture();
+  value.properties.mockResolvedValue([value.property, { id: 'cost', key: 'Cost', valueType: 'NUMBER', value: '3' }]);
+  show(value);
+  await write('Cost', '1,2,3');
+  expect(await screen.findByText('숫자를 입력하세요. 예: 12.5')).toBeTruthy();
+  expect(value.setProperties).not.toHaveBeenCalled();
+  await write('Owner', 'Bob');
+  await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [expect.objectContaining({ key: 'Owner', value: 'Bob' })], 4));
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Cost' }).value).toBe('1,2,3');
+  expect(within(screen.getByRole('group', { name: 'Cost' })).getAllByRole('option').map(option => option.textContent)).toEqual(['텍스트', '숫자', '예/아니요', '날짜']);
+});
+it('keeps a refused value with its reason and goes on after a version that did not touch the property', async () => {
+  const value = fixture(); show(value);
+  value.setProperties.mockRejectedValueOnce(new Error('저장하지 못했습니다.'));
+  await write('Owner', 'Bob');
+  expect(await screen.findByText('저장하지 못했습니다.')).toBeTruthy();
+  value.setProperties.mockReset().mockRejectedValueOnce(new ApiError('다른 변경이 먼저 저장되었습니다.', 'CONFLICT')).mockResolvedValue(undefined);
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Owner' }));
+  await waitFor(() => expect(value.setProperties.mock.calls.map(call => call[2])).toEqual([4, 5]));
+});
+it('does not write over what somebody else put into the same property without saying so', async () => {
+  const value = fixture(); show(value);
+  await screen.findByRole('button', { name: 'Owner 바꾸기: Alice' });
+  value.properties.mockResolvedValue([{ ...value.property, value: 'Carol' }]);
+  value.setProperties.mockRejectedValueOnce(new ApiError('다른 변경이 먼저 저장되었습니다.', 'CONFLICT'));
+  await write('Owner', 'Bob');
+  expect(await screen.findByText(/다른 사람이 이 값을 “Carol”/)).toBeTruthy();
+  expect(value.setProperties).toHaveBeenCalledOnce();
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Bob');
+});
+it('adds a property from an empty line and refuses a name that is there already', async () => {
+  const value = fixture(); show(value);
+  fireEvent.click(await screen.findByRole('button', { name: '속성 추가' }));
+  const name = screen.getByRole('textbox', { name: '속성 이름' }), field = screen.getByRole('textbox', { name: '값' });
+  fireEvent.change(name, { target: { value: 'Owner' } }); fireEvent.change(field, { target: { value: 'x' } }); fireEvent.blur(field);
+  expect(await screen.findByText('같은 이름의 속성이 이미 있습니다.')).toBeTruthy();
+  expect(value.setProperties).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('textbox', { name: '속성 이름' }), { target: { value: 'Place' } });
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '값' }), { key: 'Enter' });
+  await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [{ key: 'Place', valueType: 'TEXT', value: 'x' }], 4));
 });
