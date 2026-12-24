@@ -17,7 +17,7 @@ class Server {
   requests: SaveNote[] = [];
   gate: Promise<void> | undefined;
   reading: Promise<void> | undefined;
-  answer: 'ok' | 'offline' | 'lost' | 'forbidden' = 'ok';
+  answer: 'ok' | 'offline' | 'lost' | 'stale' | 'forbidden' = 'ok';
   files: [string, string][] = [];
   constructor(...notes: [string, string, ...string[]][]) { for (const [id, title, ...text] of notes) this.notes.set(id, this.#note(id, title, doc(...text), 1)); }
   #note(id: string, title: string, bodyJson: JSONContent, revision: number): Note {
@@ -38,6 +38,7 @@ class Server {
     const saved = known ?? this.#note(target, input.title, structuredClone(input.bodyJson), (before?.revision ?? 0) + 1);
     if (!known) { this.notes.set(target, saved); this.keys.set(input.idempotencyKey, saved); }
     if (this.answer === 'lost') throw new ApiError('서버 응답을 확인하지 못했습니다.', 'NETWORK');
+    if (this.answer === 'stale') { this.answer = 'ok'; throw new ApiError('Access changed while loading.', 'STALE_ACCESS'); }
     return structuredClone(saved);
   }
   api(): NoteCoreApi {
@@ -201,6 +202,17 @@ describe('no word is lost', () => {
     expect(server.requests[1]).toEqual(server.requests[0]);
     expect(server.text('a')).toBe('One two three');
     expect(server.notes.get('a')!.revision).toBe(3);
+  });
+
+  it('when the rights are read again during a save: the answer is asked for once more, and nothing looks unsaved', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    server.answer = 'stale';
+    type(' two');
+    await pass(20_100);
+    expect(state()).toBe('saved');
+    expect(new Set(server.requests.map(request => request.idempotencyKey)).size).toBe(1);
+    expect(server.notes.get('a')!.revision).toBe(2);
   });
 
   it('when the tab is closed: the last letters are sent at once, and a refused send is made up for later', async () => {

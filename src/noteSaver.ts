@@ -98,7 +98,7 @@ export class NoteSaver {
   }
 
   async #run(id: string): Promise<boolean> {
-    for (let conflicts = 0;;) {
+    for (let conflicts = 0, stale = 0;;) {
       const draft = this.host.draft(id)?.dirty && this.host.canSave(id) ? this.host.prepare(id) : undefined;
       if (!draft?.dirty) { this.#state(id, undefined); return !this.host.draft(id)?.dirty; }
       const pending = draft.pending!, behind = pending.version !== draft.version;
@@ -124,6 +124,8 @@ export class NoteSaver {
           try { await this.host.join(id, await this.host.api.note(id)); continue; }
           catch (reason) { return codeOf(reason) === 'NOT_FOUND' ? this.#lost(id) : this.#fail(id, reason, true); }
         }
+        // The rights were read again meanwhile, so the answer was dropped; the same key brings it back.
+        if (code === 'STALE_ACCESS' && stale++ < 3) continue;
         if (DENIED.includes(code)) return this.#denied(id, failure);
         return this.#fail(id, failure, code !== 'INVALID_INPUT');
       }
