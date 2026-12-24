@@ -26,6 +26,12 @@ function excalidrawFonts(): Plugin {
   } };
 }
 
+const excalidrawChunk = /@excalidraw[\\/]excalidraw[\\/]dist[\\/]prod[\\/](chunk-[A-Z0-9]+)\.js$/;
+const excalidrawChunkName = (id: string) => {
+  const match = excalidrawChunk.exec(id);
+  return match ? `excalidraw-${match[1]}` : null;
+};
+
 export default defineConfig({
   base: process.env.NOTE_GUI_BASE_PATH || '/',
   plugins: [react(), excalidrawFonts()],
@@ -37,7 +43,11 @@ export default defineConfig({
     watch: { ignored: ['**/.tmp/**', '**/public/source/**'] },
     proxy: { '/graphql': apiOrigin, '/api': apiOrigin },
   },
-  build: { sourcemap: true },
+  build: {
+    sourcemap: true,
+    // Keep Excalidraw's prebuilt chunk boundaries so its font subset worker does not import the DOM-bound main bundle.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ debugName: 'excalidraw-prebuilt-chunks', name: excalidrawChunkName, test: excalidrawChunk }] } } },
+  },
   test: {
     maxWorkers: Math.max(1, Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10) || 2),
     exclude: [...configDefaults.exclude, 'e2e/**', '.tmp/**'],

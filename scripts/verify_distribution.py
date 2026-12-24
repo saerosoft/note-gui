@@ -1,6 +1,7 @@
 from pathlib import Path
 import hashlib
 import json
+import re
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
@@ -45,4 +46,18 @@ for path in dist.rglob('*.js.map'):
 for name in ['pages/page/page.tsx', 'features/editor/full-editor.tsx', 'features/editor/page-editor.tsx', 'features/page/tree/components/doc-tree.tsx', 'features/comment/components/comment-list-with-tabs.tsx', 'features/page-history/components/history-editor.tsx', 'features/editor/components/drawio/drawio-view.tsx', 'features/editor/components/excalidraw/excalidraw-view.tsx', 'features/editor/components/code-block/mermaid-view.tsx']:
     assert any(item.endswith('/vendor/docmost/client/' + name) for item in map_sources), f'Core UI is absent from the built runtime: {name}'
 assert not any('/src/ee/' in name or '/apps/server/' in name or '/frontend/apps/' in name for name in map_sources), 'Excluded upstream or private source bundled'
+
+static_import = re.compile(r'^\s*(?:import|export)\s[^;]*?["\'](\./[^"\']+\.js)["\']', re.M)
+subset_workers = list(dist.rglob('subset-worker.chunk-*.js'))
+assert subset_workers, 'Excalidraw font subset worker missing'
+worker_closure, pending = set(), list(subset_workers)
+while pending:
+    path = pending.pop()
+    if path in worker_closure:
+        continue
+    worker_closure.add(path)
+    pending.extend((path.parent / target).resolve() for target in static_import.findall(path.read_text(encoding='utf-8')))
+for path in worker_closure:
+    sources = json.loads(path.with_name(path.name + '.map').read_text(encoding='utf-8')).get('sources', []) if path.with_name(path.name + '.map').is_file() else []
+    assert not any(item.replace('\\', '/').endswith('@excalidraw/excalidraw/dist/prod/index.js') for item in sources), f'Excalidraw subset worker statically imports the DOM-bound SDK bundle: {path.name}'
 print(f'Distribution verified: {len(manifest["files"])} pinned sources, {len(fonts)} local font assets, current source offer and runtime core closure')
