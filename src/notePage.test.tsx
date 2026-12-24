@@ -364,4 +364,14 @@ describe('the page of a note', () => {
     await waitFor(() => expect(editor().getJSON().content!.map(node => [node.type, node.attrs?.fileId ?? null])).toEqual([['paragraph', null], ['image', 'file-1'], ['paragraph', null]]));
     expect(words(editor().getJSON())).toBe('Before');
   });
+
+  it('does not call a pasted picture left out when it was inserted', async () => {
+    const server = new Server();
+    await open(server, 'new:1');
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    const data: Record<string, string> = { 'text/html': '<img src="https://example.com/shot.png">' };
+    fireEvent.paste(editor().view.dom, { clipboardData: { types: ['text/html', 'Files'], files: [file], items: [], getData: (type: string) => data[type] ?? '' } });
+    await waitFor(() => expect(server.files).toEqual([['real-1', 'shot.png']]));
+    expect(document.querySelector('.note-editor-notice')).toBeNull();
+  });
 });

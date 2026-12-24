@@ -139,12 +139,15 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
         if (!files.length || !takeFiles.current || !view.editable) return false;
         event.preventDefault();
         takeFiles.current(files, fileDropPoint(view, event));
+        // The browser adds a link to the same file, which was counted as left out just before.
+        setNotice(0);
         return true;
       },
       handlePaste: (view, event) => {
         const files = pastedFiles(event.clipboardData);
         if (!files.length || !takeFiles.current || !view.editable) return false;
         takeFiles.current(files, null);
+        setNotice(0);
         return true;
       },
       handleDOMEvents: {
