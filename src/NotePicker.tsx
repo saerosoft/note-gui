@@ -60,7 +60,7 @@ function ReadableNotePicker({ api, spaceId, label, selected, onSelect, exclude =
     {error && <p role="alert">{error}</p>}
     {results && !candidates.length && <p>{t('No notes found.')}</p>}
     {candidates.length > 0 && <ul aria-label={t('{{label}} search results', { label })}>
-      {candidates.map(value => <li key={value.id}><Button size="xs" variant="subtle" disabled={disabled} onClick={() => { onSelect(value); setQuery(''); }}>{value.title}</Button></li>)}
+      {candidates.map(value => <li key={value.id}><Button size="compact-sm" ml={-8} maw="100%" variant="subtle" disabled={disabled} onClick={() => { onSelect(value); setQuery(''); }}>{value.title}</Button></li>)}
     </ul>}
   </div>;
 }

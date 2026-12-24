@@ -9,6 +9,6 @@ export function placeWords(locator: string, t: TFunction): string {
 }
 /** Where a relation comes from in words. */
 export function originWords(provenance: string, t: TFunction): string {
-  if (provenance === 'Human-authored note relation' || provenance === 'Linked from native client') return t('Added by hand');
+  if (['Human-authored note relation', 'Linked from native client', 'manual'].includes(provenance)) return t('Added by hand');
   return provenance.startsWith('source-revision:') ? t('Found in a source') : provenance;
 }

@@ -104,8 +104,8 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   return <>
     {error && <p role="alert">{error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
     {error && !busy && <Button variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>{t('Reload relations')}</Button>}
-    {relations.items.map(value => <article key={`${note.id}:${note.revision}:${value.id}`}>
-      <Button variant="subtle" onClick={() => { if (current()) onOpen(value.targetNoteId); }}>{value.title}</Button>
+    {relations.items.map(value => <article className="note-relation" key={`${note.id}:${note.revision}:${value.id}`}>
+      <Button variant="subtle" size="compact-sm" onClick={() => { if (current()) onOpen(value.targetNoteId); }}>{value.title}</Button>
       <p>
         {t(PREDICATES.find(item => item.value === value.predicate)?.label ?? '')} · {t(KINDS[value.kind])} · {t(STATES[value.reviewState])}
         {value.legacyPredicate && ` · ${t('Previous label {{predicate}}', { predicate: value.legacyPredicate })}`}

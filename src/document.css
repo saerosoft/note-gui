@@ -76,6 +76,7 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 .note-connection[data-unkept] { color: var(--n-error); }
 .note-source-offer { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 12px 6px; border-top: 1px solid var(--n-line); color: var(--n-muted); font-size: 11px; text-decoration: none; }
 .note-source-offer:hover { color: var(--n-ink); text-decoration: underline; }
+[data-chrome="document"] .mantine-Tooltip-tooltip { background: var(--n-ink); color: var(--n-surface); }
 [data-chrome="document"] .mantine-Menu-dropdown { max-height: min(80vh, 560px); overflow-y: auto; border-color: var(--n-line); background: var(--n-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); }
 [data-chrome="document"] .mantine-Menu-item { font-size: 13px; }
 
@@ -116,7 +117,7 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 [data-chrome="document"] [data-fixed-toolbar] { border-color: var(--n-line); }
 /* The words of the first button stand at the edge of the text. */
 [data-chrome="document"] [data-fixed-toolbar] > div { flex-wrap: wrap; width: 100%; max-width: 800px; margin-inline: auto; padding: 4px 20px; }
-[data-chrome="document"] [data-fixed-toolbar] > div > :first-child { margin-inline-start: -8px; }
+[data-chrome="document"] [data-fixed-toolbar] > div > :first-child { margin-inline-start: -14px; }
 
 /* Version in the place of the text */
 .note-revision-view { display: flex; flex: 1; min-width: 0; flex-direction: column; }

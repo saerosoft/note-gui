@@ -129,14 +129,20 @@
 }
 
 @media (pointer: coarse) {
+  /* One row on a phone of 360 px. */
+  .sizeToolbar {
+    gap: 1px;
+  }
+
   .sizeButton {
-    min-height: 40px;
-    padding: 0 10px;
+    min-width: 36px;
+    min-height: 44px;
+    padding: 0 6px;
     font-size: 13px;
   }
 
   .removeButton {
-    min-width: 40px;
+    min-width: 44px;
   }
 }
 
