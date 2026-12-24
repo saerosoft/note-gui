@@ -88,6 +88,11 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 [data-chrome="document"] .note-gui-tabs [role=tab][data-active] { color: var(--n-ink); }
 [data-chrome="document"] .note-gui-tabs [role=tab]:hover { background: transparent; color: var(--n-ink); }
 
+.note-gui-pane { position: relative; }
+.note-closed-tab { position: absolute; z-index: 30; bottom: 16px; left: 50%; display: flex; max-width: calc(100% - 32px); align-items: center; gap: 8px; padding: 6px 8px 6px 14px; transform: translateX(-50%); border: 1px solid var(--n-line-strong); border-radius: 8px; background: var(--n-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); color: var(--n-ink); font-size: 13px; }
+.note-closed-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-closed-tab > button { flex-shrink: 0; }
+
 /* Text */
 [data-chrome="document"] article .mantine-Container-root { max-width: calc(760px + 40px); padding: 20px 20px 48px; }
 [data-chrome="document"] .ProseMirror { padding-inline: 0; background: transparent; color: var(--n-ink); font-size: 15px; line-height: 1.65; }
@@ -120,15 +125,15 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 .note-revision-text > div { max-width: 800px; margin: 0 auto; padding: 20px 20px 48px; }
 [data-chrome="document"] .note-revision-text h1.mantine-Title-root { margin-bottom: 12px; font-size: 32px; line-height: 1.3; }
 
+.note-unchanged { display: none !important; }
+.note-unchanged-fold { display: block; width: 100%; margin: 12px 0; padding: 6px 10px; border: 0; border-block: 1px solid var(--mantine-color-default-border); background: transparent; color: var(--mantine-color-dimmed); font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
+.note-unchanged-fold:hover { color: var(--mantine-color-text); }
+
 /* Panel at the side */
 [data-chrome="document"] .note-gui-page aside { border-color: var(--n-line); background: var(--n-canvas); }
 /* How a drawing is edited is said when somebody is about to do it. */
 [data-chrome="document"] .mantine-Card-root:has(:is(.excalidraw-preview, .drawio-preview) :is(img, iframe)) > .note-drawing-tools {
   position: absolute; z-index: 1; inset: auto 8px 8px auto; gap: 4px; padding: 2px 10px 2px 4px; border: 1px solid var(--n-line); border-radius: 6px; background: var(--n-canvas); opacity: 0; transition: opacity .15s;
-.note-unchanged { display: none !important; }
-.note-unchanged-fold { display: block; width: 100%; margin: 12px 0; padding: 6px 10px; border: 0; border-block: 1px solid var(--mantine-color-default-border); background: transparent; color: var(--mantine-color-dimmed); font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
-.note-unchanged-fold:hover { color: var(--mantine-color-text); }
-
 }
 [data-chrome="document"] .mantine-Card-root.mantine-Card-root:is(:hover, :focus-within, .ProseMirror-selectednode) > .note-drawing-tools { opacity: 1; }
 [data-chrome="document"] .note-drawing-tools .mantine-Text-root { font-size: 12px; }
@@ -139,7 +144,12 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 
 /* Beside the text and never over it: the host gives up its own side bar where both do not fit. */
 @media (min-width: 48em) {
-  [data-chrome="document"] .note-gui-panes[data-split="false"] .note-gui-page aside { position: relative; box-shadow: none; }
+  [data-chrome="document"] .note-gui-panes .note-gui-page aside { position: relative; box-shadow: none; }
+}
+/* With two notes the one with the panel gets its width on top, so that both texts keep the same room. */
+@media (min-width: 62.01em) {
+  [data-chrome="document"] .note-gui-panes[data-split="true"]:has(> :first-child .note-gui-pane[data-panel]) { grid-template-columns: minmax(0, calc(50% + 180px)) minmax(0, 1fr); }
+  [data-chrome="document"] .note-gui-panes[data-split="true"]:has(> :last-child .note-gui-pane[data-panel]) { grid-template-columns: minmax(0, 1fr) minmax(0, calc(50% + 180px)); }
 }
 [data-chrome="document"] .note-aside-root { position: relative; padding: 0; }
 [data-chrome="document"] .note-aside-head { margin: 0; padding: 0 8px 0 16px; min-height: 44px; border-bottom: 1px solid var(--n-line); }

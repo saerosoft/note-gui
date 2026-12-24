@@ -26,7 +26,7 @@ immutable annotated `release/vMAJOR.MINOR.PATCH` tag and is published as
 
 ## Version policy
 
-The current minor contract is `version/0.21` (`0.21.0`). It adds
+The current minor contract is `version/0.21` (`0.21.1`). It adds
 [the note as a page](CONTRACT.md#the-note-as-a-page) and changes
 [saving](CONTRACT.md#saving) for every host: it is automatic unless a person has switched
 it off, and a conflict joins both texts.

@@ -36,5 +36,8 @@
   "This note is not saved yet. Try again when it is.": "노트가 아직 저장되지 않았습니다. 저장된 뒤에 다시 시도해 주세요.",
   "Uploading {{name}}…": "{{name}} 올리는 중…",
   "Version of {{date}}": "{{date}} 버전",
-  "You can no longer edit this note. Your last changes are not saved; copy them to keep them.": "이 노트를 더 이상 고칠 수 없습니다. 마지막으로 고친 내용은 저장되지 않았으니, 필요하면 복사해 두세요."
+  "You can no longer edit this note. Your last changes are not saved; copy them to keep them.": "이 노트를 더 이상 고칠 수 없습니다. 마지막으로 고친 내용은 저장되지 않았으니, 필요하면 복사해 두세요.",
+  "Show {{count}} unchanged paragraphs": "바뀌지 않은 단락 {{count}}개 보기",
+  "The oldest tab was closed: {{title}}": "가장 오래된 탭을 닫았습니다: {{title}}",
+  "Open again": "다시 열기"
 }

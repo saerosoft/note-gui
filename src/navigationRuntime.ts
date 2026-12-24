@@ -4,7 +4,7 @@ import type { NoteOpenOptions } from './host';
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
 export type WorkspaceCloseNoteHandler = (noteId: string) => void;
 export type PaneDismissDetailsHandler = () => boolean;
-export interface PaneLeaving { blocks: () => boolean; saveAll: () => Promise<boolean> }
+export interface PaneLeaving { blocks: () => boolean; saveAll: () => Promise<boolean>; discard: () => void }
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
@@ -14,6 +14,9 @@ export interface NoteNavigationController {
   registerLeaving: (paneId: string, pane: PaneLeaving) => () => void;
   blocksLeaving: () => boolean;
   saveAll: () => Promise<boolean>;
+  /** Saves one pane that is about to close; false while it holds something that is not stored. */
+  settlePane: (paneId: string) => Promise<boolean>;
+  discardPane: (paneId: string) => void;
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
   registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
   registerDismissDetails: (paneId: string, handler: PaneDismissDetailsHandler) => () => void;
@@ -24,7 +27,9 @@ export function createNavigationController(): NoteNavigationController {
   let disposed = false;
   let activePane = 'Left';
   let handler: WorkspaceOpenNoteHandler | null = null;
-  let pending: { noteId: string; options?: NoteOpenOptions } | null = null;
+  // An address can name a note for each side before the workspace is there.
+  let pending: { noteId: string; options?: NoteOpenOptions }[] = [];
+  const isRight = (options?: NoteOpenOptions) => options?.pane === 'right';
   const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
   const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
   const leaving = new Map<string, PaneLeaving>();
@@ -37,14 +42,14 @@ export function createNavigationController(): NoteNavigationController {
       if (handler) {
         handler(trimmed, options);
       } else {
-        pending = { noteId: trimmed, options };
+        pending = [...pending.filter(value => isRight(value.options) !== isRight(options)), { noteId: trimmed, options }];
       }
     },
     closeNote(noteId) {
       if (disposed) return;
       const trimmed = noteId.trim();
       if (!trimmed) return;
-      if (pending?.noteId === trimmed) pending = null;
+      pending = pending.filter(value => value.noteId !== trimmed);
       for (const listener of [...closeHandlers]) {
         listener(trimmed);
       }
@@ -59,17 +64,20 @@ export function createNavigationController(): NoteNavigationController {
     },
     blocksLeaving: () => [...leaving.values()].some(pane => pane.blocks()),
     saveAll: async () => (await Promise.all([...leaving.values()].map(pane => pane.saveAll()))).every(Boolean),
+    settlePane: async paneId => {
+      const pane = leaving.get(paneId);
+      return !pane || (await pane.saveAll() && !pane.blocks());
+    },
+    discardPane: paneId => leaving.get(paneId)?.discard(),
     setActivePane(paneId) {
       if (!disposed) activePane = paneId;
     },
     register(nextHandler) {
       if (disposed) return () => {};
       handler = nextHandler;
-      if (pending) {
-        const queued = pending;
-        pending = null;
-        nextHandler(queued.noteId, queued.options);
-      }
+      const queued = pending;
+      pending = [];
+      for (const value of queued) nextHandler(value.noteId, value.options);
       return () => {
         if (handler === nextHandler) handler = null;
       };
@@ -91,7 +99,7 @@ export function createNavigationController(): NoteNavigationController {
     dispose() {
       disposed = true;
       handler = null;
-      pending = null;
+      pending = [];
       closeHandlers.clear();
       dismissDetailsHandlers.clear();
     },

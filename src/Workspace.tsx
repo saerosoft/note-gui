@@ -54,6 +54,10 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   const spaceIdRef = useRef(spaceId); spaceIdRef.current = spaceId;
   const splitRef = useRef(split); splitRef.current = split;
   const targetRef = useRef(target); targetRef.current = target;
+  const leftRef = useRef(left); leftRef.current = left;
+  const rightRef = useRef(right); rightRef.current = right;
+  // Two panels at once would leave no room for the texts.
+  const [panelSide, setPanelSide] = useState<'left' | 'right'>('left');
   const reportDirty = useContext(NoteDirtyContext);
   const accessLost = useRef(false);
   const leftDirty = useCallback((value: boolean) => { dirty.current.left = value; reportDirty(value || dirty.current.right); }, [reportDirty]);
@@ -111,20 +115,39 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     dirty.current = { left: false, right: false };
     reportDirty(false);
   }
-  function toggleSplit() {
-    if (split && dirty.current.right && !window.confirm(t('Discard unsaved changes in the right pane?'))) return;
-    if (split) { dirty.current.right = false; reportDirty(dirty.current.left); }
-    setSplit(value => !value); setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left');
+  function showSplit(value: boolean) {
+    splitRef.current = value; setSplit(value);
+    setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left');
   }
-  function open(id: string, { pane, tab, focus, text }: NoteOpenOptions = {}) {
-    if (pane === 'right' && !splitRef.current) { splitRef.current = true; setSplit(true); }
-    const useRight = splitRef.current && (pane ? pane === 'right' : targetRef.current === 'right');
+  async function closeRight(): Promise<boolean> {
+    const stored = navigation ? await navigation.settlePane('Right') : !dirty.current.right;
+    if (!stored) {
+      if (!window.confirm(t('Discard unsaved changes in the right pane?'))) return false;
+      navigation?.discardPane('Right');
+    }
+    dirty.current.right = false; reportDirty(dirty.current.left);
+    showSplit(false);
+    return true;
+  }
+  function toggleSplit() {
+    if (split) void closeRight(); else showSplit(true);
+  }
+  function open(id: string, options: NoteOpenOptions = {}) {
+    const { pane, tab, focus, text } = options;
+    const useRight = pane ? pane === 'right' : splitRef.current && targetRef.current === 'right';
+    // The same note twice is one note.
+    if (useRight && id === leftRef.current) return;
+    if (!useRight && splitRef.current && id === rightRef.current) {
+      void closeRight().then(closed => { if (closed) open(id, options); });
+      return;
+    }
+    if (useRight && !splitRef.current) { splitRef.current = true; setSplit(true); }
     const request = (value: Request) => ({ tab, focus, text, sequence: value.sequence + 1 });
     if (useRight) {
-      setRight(id);
+      rightRef.current = id; setRight(id);
       setRightRequest(request);
     } else {
-      setLeft(id);
+      leftRef.current = id; setLeft(id);
       setLeftRequest(request);
     }
   }
@@ -192,10 +215,10 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
           {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
             <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} request={leftRequest} userName={userName} onLocation={setLeft} onBeside={beside}
-              onSplit={toggleSplit} split={split} onDirty={leftDirty} onOutage={leftOutage} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
+              onSplit={toggleSplit} split={split} onDirty={leftDirty} onPanel={() => setPanelSide('left')} panelElsewhere={document && split && panelSide === 'right'} onOutage={leftOutage} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
               leadingTabControls={navControls} trailingTabControls={!split && !document ? splitControl : undefined}/>
             {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} request={rightRequest} userName={userName} onLocation={setRight}
-              onSplit={toggleSplit} split={split} onDirty={rightDirty} onOutage={rightOutage} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
+              onSplit={toggleSplit} split={split} onDirty={rightDirty} onPanel={() => setPanelSide('right')} panelElsewhere={document && panelSide === 'left'} onOutage={rightOutage} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;

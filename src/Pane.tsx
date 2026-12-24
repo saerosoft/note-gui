@@ -107,9 +107,9 @@ function hasVisibleDialog(): boolean {
 interface Props {
   api: NoteCoreApi; paneId: string; requestedId: string | null; request?: Pick<NoteOpenOptions, 'tab' | 'focus' | 'text'> & { sequence: number };
   onLocation: (id: string | null) => void; onDirty: (value: boolean) => void; onActivate: () => void; onOpenTree?: () => void;
-  leadingTabControls?: ReactNode; trailingTabControls?: ReactNode; split?: boolean; onSplit?: () => void; onBeside?: (id: string) => void; onOutage?: (outage: Outage | undefined) => void; userName?: string;
+  leadingTabControls?: ReactNode; trailingTabControls?: ReactNode; split?: boolean; onSplit?: () => void; onBeside?: (id: string) => void; /** The panel of this pane opened. */ onPanel?: () => void; panelElsewhere?: boolean; onOutage?: (outage: Outage | undefined) => void; userName?: string;
 }
-export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls, split, onSplit, onBeside, onOutage, userName }: Props) {
+export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocation, onDirty, onActivate, onOpenTree, leadingTabControls, trailingTabControls, split, onSplit, onBeside, onPanel, panelElsewhere, onOutage, userName }: Props) {
   const { t } = useTranslation();
   const host = useNoteHost();
   const hostActions = host.noteActions;
@@ -173,6 +173,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   const [titleLimitHit, setTitleLimitHit] = useState(false);
   const [details, setDetails] = useState<'details' | 'knowledge' | 'assistant' | null>(null);
   const detailsRef = useRef(details); detailsRef.current = details;
+  const panelOpen = details !== null;
+  useEffect(() => { if (panelOpen) onPanel?.(); }, [panelOpen]);
+  useEffect(() => { if (panelElsewhere) setDetails(null); }, [panelElsewhere]);
   const [detailPanel, setDetailPanel] = useState<NotePanel>('comments');
   const [openedDetails, setOpenedDetails] = useState(false);
   const [openedKnowledge, setOpenedKnowledge] = useState(false);
@@ -264,7 +267,15 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       activeRef.current = id; setActive(id); setBusy(false); onLocation(id); arrive(); void recheck(id);
       return;
     }
-    if (quiet) drop(tabsRef.current.filter(value => value !== before && !state.current[value]?.dirty && !hasPanelText(value)).slice(0, Math.max(0, tabsRef.current.length - 11)).map(value => { showTabs(values => values.filter(item => item !== value)); return value; }));
+    if (quiet) {
+      const oldest = tabsRef.current.filter(value => value !== before && !state.current[value]?.dirty && !hasPanelText(value)).slice(0, Math.max(0, tabsRef.current.length - (tab === 'current' ? 12 : 11)));
+      if (oldest.length) {
+        const last = oldest.at(-1)!;
+        setClosedTab({ id: last, title: state.current[last]?.title || t('Untitled') });
+        showTabs(values => values.filter(value => !oldest.includes(value)));
+        drop(oldest);
+      }
+    }
     else if (Object.keys(state.current).length >= 12) { setError(t('You can open up to 12 notes in one pane. Close tabs you are not using.')); return; }
     setBusy(true); setError(''); const epoch = sessionEpoch.current;
     try {
@@ -309,6 +320,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     } finally { if (sequence === openSequence.current) setBusy(false); }
   }
   const [missing, setMissing] = useState<{ id: string; failure: Error }>();
+  const [closedTab, setClosedTab] = useState<{ id: string; title: string }>();
+  useEffect(() => {
+    if (!closedTab) return;
+    const timer = setTimeout(() => setClosedTab(undefined), 10_000);
+    return () => clearTimeout(timer);
+  }, [closedTab]);
   useEffect(() => {
     const refresh = async () => {
       setContextEpoch(value => value + 1);
@@ -565,7 +582,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     };
   }, [flushDirtyDraftsToCache]);
 
-  const untitled = t('Untitled note');
+  const untitled = t('Untitled');
   const saver = saverRef.current ??= new NoteSaver({
     api: { save: (id, input) => apiRef.current.save(id, input), note: id => apiRef.current.note(id) },
     draft: id => state.current[id],
@@ -807,6 +824,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       await Promise.all(ids.map(id => saverRef.current!.save(id)));
       return !Object.values(state.current).some(value => value.dirty);
     },
+    discard: () => { drop(Object.keys(state.current).map(id => { clearCachedDraft(id); return id; })); },
   }), [navigation, paneId]);
   useEffect(() => {
     if (!navigation) return;
@@ -872,6 +890,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       window.dispatchEvent(new Event('note-changed'));
     } catch (failure) { setError((failure as Error).message); }
   }
+  /** With two notes side by side only this one goes on the paper. */
+  function printPane() {
+    const pane = paneRef.current;
+    pane?.setAttribute('data-printing', '');
+    window.addEventListener('afterprint', () => pane?.removeAttribute('data-printing'), { once: true });
+    window.print();
+  }
   function exportNote(form: 'print' | 'markdown' | 'html') {
     if (!draft) return;
     if (form === 'print') { printPane(); return; }
@@ -890,13 +915,6 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     const observer = new ResizeObserver(([entry]) => setPaneWidth(entry.contentRect.width));
     observer.observe(paneRef.current);
     return () => observer.disconnect();
-  /** With two notes side by side only this one goes on the paper. */
-  function printPane() {
-    const pane = paneRef.current;
-    pane?.setAttribute('data-printing', '');
-    window.addEventListener('afterprint', () => pane?.removeAttribute('data-printing'), { once: true });
-    window.print();
-  }
   }, []);
 
   async function checkLatest() {
@@ -1014,7 +1032,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
               <Tabs.Tab
                 value={id}
                 data-dirty={tabDirty && !quiet ? 'true' : undefined}
-                title={tabDirty && !quiet ? t('Unsaved edits (not yet synced to server)') : (drafts[id]?.title || t('Untitled note'))}
+                title={tabDirty && !quiet ? t('Unsaved edits (not yet synced to server)') : (drafts[id]?.title || t('Untitled'))}
                 onContextMenu={event => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -1024,7 +1042,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
                 }}
               >
                 {tabDirty && !quiet && <span className="note-gui-tab-dirty-dot" aria-hidden="true" />}
-                {drafts[id]?.title || t('Untitled note')}{tabDirty && !quiet ? ' •' : ''}
+                {drafts[id]?.title || t('Untitled')}{tabDirty && !quiet ? ' •' : ''}
               </Tabs.Tab>
               <ActionIcon size="xs" variant="subtle" color="gray" aria-label={t('Close tab {{title}}', { title: String(drafts[id]?.title) })} disabled={busy} onClick={() => close(id)}>×</ActionIcon>
             </Group>;
@@ -1174,6 +1192,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
            quiet={quiet ? { selected: revision?.noteId === active ? revision.current.id : undefined, onSelect: value => { setRevision({ ...value, noteId: active }); if (narrow) setDetails(null); }, knowledge } : undefined} isCurrent={ownsTab} commentDraft={commentDrafts[active]} onCommentDraftChange={transform => setCommentDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} propertyDraft={propertyDrafts[active]} onPropertyDraftChange={transform => setPropertyDrafts(values => ownsTab() && values[active] ? { ...values, [active]: transform(values[active]) } : values)} onOpen={id => void open(id)} onRevision={note => { if (ownsTab()) update(active, value => acceptMetadata(value, note)); }} onRestore={note => { if (ownsTab()) acceptRestore(note); }}/></div>}
       </Aside>}/>
       </NotePaneMetaContext.Provider>
+    </div>}
+    {closedTab && !narrow && <div className="note-closed-tab" role="status">
+      <span>{t('The oldest tab was closed: {{title}}', { title: closedTab.title })}</span>
+      <Button size="compact-sm" variant="subtle" color="gray" onClick={() => { setClosedTab(undefined); void open(closedTab.id); }}>{t('Open again')}</Button>
     </div>}
     {tabContextMenu && (() => {
       const targetId = tabContextMenu.tabId;

@@ -433,7 +433,7 @@ describe('the page of a note', () => {
     } });
     fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getAllByRole('menuitem').map(entry => entry.textContent)).toEqual(['Find', '즐겨찾기에 추가', 'Subpage', 'Copy', 'Icon', '인쇄·내보내기', 'Trash']);
+    expect(within(menu).getAllByRole('menuitem').map(entry => entry.textContent)).toEqual(['Find', '즐겨찾기에 추가', 'Subpage', 'Copy', 'Icon', '인쇄', 'Markdown 내보내기 (.md)', 'HTML 내보내기 (.html)', 'Trash']);
     expect(within(menu).getByRole('link', { name: '편집기 소스 코드 (AGPL)' }).getAttribute('href')).toMatch(/source\.html$/);
   });
 
@@ -501,5 +501,108 @@ describe('the page of a note', () => {
     fireEvent.paste(editor().view.dom, { clipboardData: { types: ['text/html', 'Files'], files: [file], items: [], getData: (type: string) => data[type] ?? '' } });
     await waitFor(() => expect(server.files).toEqual([['real-1', 'shot.png']]));
     expect(document.querySelector('.note-editor-notice')).toBeNull();
+  });
+});
+
+describe('two notes side by side', () => {
+  const panes = () => [...document.querySelectorAll<HTMLElement>('.note-gui-pane')];
+  const texts = () => panes().map(pane => pane.querySelector('[data-note-editor="body"]')?.textContent);
+  const both = async (server: Server, right = 'b') => {
+    const container = document.body.appendChild(document.createElement('div'));
+    act(() => {
+      mounted = mountNoteCoreGui(container, {
+        api: server.api(), locale: 'ko-KR', location: { spaceId: 'space', noteId: null }, onLocationChange: vi.fn(), userName: 'Me',
+        appearance: { chrome: 'document', colorScheme: 'light', titlePlacement: 'header' }, host: { access: createNoteAccess(), destinations: {} },
+      });
+      mounted.openNote('a', { pane: 'left' });
+      mounted.openNote(right, { pane: 'right' });
+    });
+    await waitFor(() => expect(document.querySelector('[data-note-editor="body"]')).toBeTruthy());
+    await pass(100);
+  };
+  const oneWindow = () => within(panes()[1]).getByRole('button', { name: '한 창으로' });
+  const typeRight = (text: string) => act(() => { const right = panes()[1].querySelector<HTMLElement & { editor: Editor }>('[data-note-editor="body"]')!.editor; right.commands.insertContentAt(right.state.doc.content.size - 1, text); });
+
+  it('opens both notes that are asked for before the page is there', async () => {
+    await both(new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']));
+    await waitFor(() => expect(texts()).toEqual(['One', 'Two']));
+  });
+
+  it('opens the same note only once', async () => {
+    await both(new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']), 'a');
+    await waitFor(() => expect(texts()).toEqual(['One']));
+    act(() => { mounted!.openNote('b', { pane: 'right' }); });
+    await waitFor(() => expect(texts()).toEqual(['One', 'Two']));
+    act(() => { mounted!.openNote('b', { pane: 'left' }); });
+    await waitFor(() => expect(texts()).toEqual(['Two']));
+  });
+
+  it('saves the right note without a question when its side closes', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const server = new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']);
+    await both(server);
+    typeRight(' and more');
+    fireEvent.click(oneWindow());
+    await waitFor(() => expect(texts()).toEqual(['One']));
+    expect(server.text('b')).toBe('Two and more');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks before it closes a side whose text could not be stored', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const server = new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']);
+    await both(server);
+    server.answer = 'offline';
+    typeRight(' and more');
+    fireEvent.click(oneWindow());
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(texts()).toEqual(['One', 'Two and more']);
+    confirm.mockReturnValue(true);
+    fireEvent.click(oneWindow());
+    await waitFor(() => expect(texts()).toEqual(['One']));
+    expect(server.text('b')).toBe('Two');
+  });
+
+  it('shows one panel at a time', async () => {
+    await both(new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']));
+    const open = () => panes().map(pane => pane.hasAttribute('data-panel'));
+    const button = (index: number) => within(panes()[index]).getByRole('button', { name: '댓글 및 노트 상세' });
+    fireEvent.click(button(0));
+    await waitFor(() => expect(open()).toEqual([true, false]));
+    fireEvent.click(button(1));
+    await waitFor(() => expect(open()).toEqual([false, true]));
+  });
+
+  it('prints only the note whose menu was used', async () => {
+    const printed: boolean[][] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => { printed.push(panes().map(pane => pane.hasAttribute('data-printing'))); window.dispatchEvent(new Event('afterprint')); });
+    await both(new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']));
+    fireEvent.click(within(panes()[1]).getByRole('button', { name: '페이지 메뉴' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '인쇄' }));
+    expect(printed).toEqual([[false, true]]);
+    expect(panes().some(pane => pane.hasAttribute('data-printing'))).toBe(false);
+  });
+});
+
+describe('the tabs of a note page', () => {
+  it('says that the oldest tab was closed and opens it again', async () => {
+    const ids = Array.from({ length: 13 }, (_, index) => `n${index}`);
+    const server = new Server(...ids.map((id, index): [string, string, string] => [id, `Note ${index}`, `Text ${index}`]));
+    await open(server, 'n0');
+    for (const id of ids.slice(1, 12)) await switchTo(id, 'new');
+    expect(screen.queryByText(/가장 오래된 탭을 닫았습니다/)).toBeNull();
+    await switchTo('n12', 'new');
+    const titles = () => within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent);
+    expect(titles()).toHaveLength(12);
+    expect(screen.getByText('가장 오래된 탭을 닫았습니다: Note 0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다시 열기' }));
+    await waitFor(() => expect(titles()).toContain('Note 0'));
+  });
+
+  it('calls a note without a title the same in the tab as everywhere else', async () => {
+    const server = new Server(['a', '', 'One'], ['b', 'Other', 'Two']);
+    await open(server);
+    await switchTo('b', 'new');
+    expect(within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['제목 없음', 'Other']);
   });
 });
