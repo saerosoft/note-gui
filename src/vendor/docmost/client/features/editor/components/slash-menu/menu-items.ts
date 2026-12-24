@@ -1,7 +1,7 @@
-import { IconBlockquote, IconBrush, IconChartDots, IconCheckbox, IconCode, IconH1, IconH2, IconH3, IconInfoCircle, IconList, IconListNumbers, IconMenu4, IconPageBreak, IconPaperclip, IconSitemap, IconTable, IconTypography } from "@tabler/icons-react";
+import { IconBlockquote, IconBrush, IconChartDots, IconCheckbox, IconCode, IconH1, IconH2, IconH3, IconInfoCircle, IconList, IconListNumbers, IconMenu4, IconPageBreak, IconPaperclip, IconMath, IconMathFunction, IconSitemap, IconTable, IconTypography } from "@tabler/icons-react";
 import type { CommandProps, SlashMenuGroupedItemsType } from "./types";
 import { docmostI18n as i18n } from "@knowledge/docmost/i18n";
-import { insertDiagramAndOpen } from "@knowledge/docmost/diagramOpenRequest";
+import { insertAndOpen } from "@knowledge/docmost/diagramOpenRequest";
 
 const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
@@ -150,6 +150,20 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
         editor.chain().focus().deleteRange(range).toggleCallout().run(),
     },
     {
+      title: "Formula",
+      description: "Insert a formula on a line of its own.",
+      searchTerms: ["formula", "math", "equation", "latex", "katex", "수식", "공식"],
+      icon: IconMath,
+      command: ({ editor, range }: CommandProps) => insertAndOpen(editor, "blockMath", range),
+    },
+    {
+      title: "Inline formula",
+      description: "Insert a formula into the sentence.",
+      searchTerms: ["formula", "math", "equation", "latex", "katex", "수식", "공식"],
+      icon: IconMathFunction,
+      command: ({ editor, range }: CommandProps) => insertAndOpen(editor, "inlineMath", range),
+    },
+    {
       title: "Attach file",
       description: "Upload and embed a file or image inline in this note.",
       searchTerms: ["file", "attachment", "upload", "pdf", "docx", "image", "파일", "첨부", "업로드"],
@@ -167,7 +181,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "chart", "머메이드", "다이어그램", "차트"],
       icon: IconChartDots,
       command: ({ editor, range }: CommandProps) =>
-        insertDiagramAndOpen(editor, range, "mermaid"),
+        insertAndOpen(editor, "mermaid", range),
     },
     {
       title: "Excalidraw drawing",
@@ -175,7 +189,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["excalidraw", "drawing", "sketch", "whiteboard", "드로잉", "스케치", "화이트보드", "그림"],
       icon: IconBrush,
       command: ({ editor, range }: CommandProps) =>
-        insertDiagramAndOpen(editor, range, "excalidraw"),
+        insertAndOpen(editor, "excalidraw", range),
     },
     {
       title: "Draw.io diagram",
@@ -183,7 +197,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       searchTerms: ["drawio", "draw.io", "diagram", "architecture", "드로우", "아키텍처", "도식"],
       icon: IconSitemap,
       command: ({ editor, range }: CommandProps) =>
-        insertDiagramAndOpen(editor, range, "drawio"),
+        insertAndOpen(editor, "drawio", range),
     },
 ] };
 

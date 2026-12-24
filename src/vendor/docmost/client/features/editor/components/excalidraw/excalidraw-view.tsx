@@ -13,6 +13,7 @@ import { diagramPayload } from "@knowledge/docmost/diagramFiles";
 import { excalidrawLanguageCode, loadExcalidraw } from "@knowledge/docmost/excalidraw";
 import { ExcalidrawPreview } from "@knowledge/docmost/ExcalidrawPreview";
 import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
+import { askDiscard } from "@knowledge/ask";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { removeEmptyDiagram, takeOpenRequest } from "@knowledge/docmost/diagramOpenRequest";
 
@@ -92,9 +93,9 @@ export default function ExcalidrawView(props: NodeViewProps) {
   useEffect(() => {
     if (stored.loaded && takeOpenRequest(props)) { setAutoOpened(true); void handleOpen(); }
   }, [stored.loaded]);
-  const handleClose = useCallback(() => {
+  const handleClose = useCallback(async () => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes. Do you want to discard them?"))) {
+    if (!dirty || await askDiscard(t("What you drew here is not in the note yet."))) {
       applySequence.current++;
       excalidrawAPIRef.current = null;
       setDirty(false); setAssistantOpen(false); close(); setExcalidrawAPI(null);
@@ -146,15 +147,15 @@ export default function ExcalidrawView(props: NodeViewProps) {
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
-    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={false} zIndex={1400}>
+    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={false} zIndex={1400}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
         <LoadingOverlay visible={stored.busy}/>
         <Group justify="flex-end" wrap="nowrap" bg="var(--mantine-color-body)" p="xs">
           {hasDiagramAssistant && (
             <Button onClick={() => setAssistantOpen(value => !value)} variant={assistantOpen ? "filled" : "light"} size="compact-sm">{t("AI diagram assistant")}</Button>
           )}
-          <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save & Exit")}</Button>
-          <Button onClick={handleClose} color="red" size="compact-sm" disabled={stored.busy}>{t("Exit")}</Button>
+          <Button onClick={() => void handleClose()} variant="default" size="compact-sm" disabled={stored.busy}>{t("Cancel")}</Button>
+          <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save")}</Button>
         </Group>
         {(stored.error || loadError) && <Text role="alert" c="red">{stored.error || loadError}</Text>}
         {hasDiagramAssistant && assistantOpen && (

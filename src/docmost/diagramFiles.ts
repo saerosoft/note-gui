@@ -28,6 +28,13 @@ export function diagramPayload(kind: string, source: string) {
   return new File([source], 'diagram.mmd', { type: 'text/plain' });
 }
 
+/** Pages without a shape or a line. A compressed page counts as drawn. */
+export function isEmptyDrawio(source: string) {
+  const xml = new DOMParser().parseFromString(source, 'application/xml');
+  if (xml.querySelector('parsererror, mxCell[vertex], mxCell[edge], object, UserObject, mxGraphModel[backgroundImage]')) return false;
+  return [...xml.querySelectorAll('diagram')].every(page => page.querySelector('mxGraphModel') || !page.textContent?.trim());
+}
+
 export function defaultDiagramSource(kind: string) {
   if (kind === 'drawio') return '<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>';
   if (kind === 'excalidraw') return '{"type":"excalidraw","version":2,"source":"knowledge-engine","elements":[],"appState":{},"files":{}}';

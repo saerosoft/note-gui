@@ -11,6 +11,9 @@ import { useDiagramSource } from './useDiagramSource';
 import { clearAccess } from '../transport';
 import { createAssistantController, NoteAssistantContext, NotePaneMetaContext } from '../assistantRuntime';
 import type { NoteDiagramModalContext } from '../host';
+import { MantineProvider } from '@mantine/core';
+import { QuestionDialog } from '../ask';
+import { answer, question } from '../test/answer';
 
 vi.mock('./excalidraw', async importOriginal => ({
   ...await importOriginal<typeof import('./excalidraw')>(),
@@ -122,18 +125,18 @@ it('distinguishes empty scenes from failures and retries the unchanged stored so
 });
 
 it('uses the GUI language and reserves Escape for canvas editing while guarding explicit exit', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  render(view());
+  render(<>{view()}<MantineProvider><QuestionDialog/></MantineProvider></>);
   fireEvent.click(await screen.findByRole('button', { name: '드로잉 편집' }));
   await screen.findByText('ko-KR');
   fireEvent.click(await screen.findByRole('button', { name: 'Change drawing' }));
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Canvas text' }), { key: 'Escape', code: 'Escape', bubbles: true });
-  expect(confirm).not.toHaveBeenCalled();
+  expect(question()).toBeNull();
   expect(screen.getByRole('dialog')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: /^나가기$/ }));
-  expect(confirm).toHaveBeenCalledExactlyOnceWith('저장되지 않은 변경 사항이 있습니다. 버리시겠습니까?');
+  fireEvent.click(screen.getByRole('button', { name: /^취소$/ }));
+  await waitFor(() => expect(question()?.textContent).toContain('여기서 바꾼 내용은 아직 노트에 들어가지 않았습니다.'));
+  await answer('취소');
   expect(screen.getByRole('dialog')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '저장 후 나가기' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(saveData).toHaveBeenCalledExactlyOnceWith('edited scene bytes'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
@@ -145,7 +148,7 @@ it('keeps an authorized read-only preview visible and disables drawing writes', 
   render(view()); await screen.findByRole('img');
   fireEvent.click(screen.getByRole('button', { name: '드로잉 보기' }));
   await screen.findByRole('dialog');
-  expect(screen.getByRole('button', { name: '저장 후 나가기' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByRole('textbox', { name: 'Canvas text' }).hasAttribute('readonly')).toBe(true);
   expect(saveData).not.toHaveBeenCalled();
 });

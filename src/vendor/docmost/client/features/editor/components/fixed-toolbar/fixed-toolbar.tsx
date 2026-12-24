@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import type { Editor } from "@tiptap/react";
 import { useAtomValue } from "jotai";
 import { pageEditorAtom } from "../../atoms/editor-atoms";
@@ -16,7 +17,17 @@ import { useTranslation } from "react-i18next";
 export function FixedToolbar() {
   const { t } = useTranslation();
   const editor = useAtomValue(pageEditorAtom);
-  return <div className={classes.fixedToolbar} style={{ position: "sticky", bottom: 0, top: "auto", insetInlineStart: "auto", insetInlineEnd: "auto", flexShrink: 0 }} data-fixed-toolbar="true" data-note-tools role="toolbar" aria-label={t("Editor toolbar")} onMouseDown={event => event.preventDefault()}>
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Keys of an open menu bubble here as well.
+    if (event.defaultPrevented || !(event.target instanceof HTMLButtonElement) || event.target.closest('[role="menu"], [role="dialog"], [role="listbox"]')) return;
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); editor?.commands.focus(); return; }
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    buttons.at((buttons.indexOf(event.target) + step) % buttons.length)?.focus();
+  }
+  return <div className={classes.fixedToolbar} style={{ position: "sticky", bottom: 0, top: "auto", insetInlineStart: "auto", insetInlineEnd: "auto", flexShrink: 0 }} data-fixed-toolbar="true" data-note-tools role="toolbar" aria-label={t("Editor toolbar")} aria-keyshortcuts="Alt+F10" onKeyDown={onKeyDown} onMouseDown={event => event.preventDefault()}>
     {editor && <ToolbarContent editor={editor}/>}
   </div>;
 }
@@ -33,7 +44,7 @@ function ToolbarContent({ editor }: { editor: Editor }) {
           <div className={classes.divider} />
           <ListsGroup editor={editor} state={state} />
           <div className={classes.divider} />
-          <MediaGroup />
+          <MediaGroup editor={editor} />
           <QuickInsertsGroup editor={editor} />
           <DiagramGroup editor={editor} />
           <div className={classes.divider} />

@@ -9,6 +9,7 @@ import {
   IconH1,
   IconH2,
   IconH3,
+  IconInfoCircle,
   IconMenu4,
   IconPageBreak,
   IconTypography,
@@ -30,6 +31,7 @@ export const BlockTypeGroup: FC<Props> = ({ editor }) => {
       isHeading3: !!ctx.editor?.isActive("heading", { level: 3 }),
       isBlockquote: !!ctx.editor?.isActive("blockquote"),
       isCodeBlock: !!ctx.editor?.isActive("codeBlock"),
+      isCallout: !!ctx.editor?.isActive("callout"),
     }),
   });
 
@@ -39,6 +41,7 @@ export const BlockTypeGroup: FC<Props> = ({ editor }) => {
   else if (state.isHeading3) label = t("Heading 3");
   else if (state.isBlockquote) label = t("Quote");
   else if (state.isCodeBlock) label = t("Code block");
+  else if (state.isCallout) label = t("Callout");
 
   return (
     <Menu shadow="md" position="top-start" withArrow={false} floatingStrategy="fixed">
@@ -92,6 +95,12 @@ export const BlockTypeGroup: FC<Props> = ({ editor }) => {
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         >
           {t("Quote")}
+        </Menu.Item>
+        <Menu.Item
+          leftSection={<IconInfoCircle size={16} />}
+          onClick={() => editor.chain().focus().toggleCallout({ type: "info" }).run()}
+        >
+          {t("Callout")}
         </Menu.Item>
         <Menu.Item
           leftSection={<IconBraces size={16} />}

@@ -6,11 +6,12 @@ import clsx from "clsx";
 import { IconEdit } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useDiagramSource } from "@knowledge/docmost/useDiagramSource";
-import { diagramPayload, useDrawioOrigin } from "@knowledge/docmost/diagramFiles";
+import { diagramPayload, isEmptyDrawio, useDrawioOrigin } from "@knowledge/docmost/diagramFiles";
 import { useDiagramUnload } from "@knowledge/docmost/useDiagramUnload";
 import { captureDiagram } from "@knowledge/docmost/diagramCapture";
 import { DrawioPreview } from "@knowledge/docmost/DrawioPreview";
 import { DiagramAssistantSlot, useNoteAssistant, useNotePaneMeta } from "@knowledge/assistantRuntime";
+import { askDiscard } from "@knowledge/ask";
 import { useNoteAccess } from "@knowledge/hostRuntime";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
 import { removeEmptyDiagram, takeOpenRequest } from "@knowledge/docmost/diagramOpenRequest";
@@ -62,9 +63,9 @@ export default function DrawioView(props: NodeViewProps) {
   useEffect(() => {
     if (stored.loaded && takeOpenRequest(props)) { setAutoOpened(true); handleOpen(); }
   }, [stored.loaded]);
-  const handleClose = useCallback(() => {
+  const handleClose = useCallback(async () => {
     if (stored.busy) return;
-    if (!dirty || window.confirm(t("You have unsaved changes that will be lost."))) { frameWindow.current = null; frameOrigin.current = null; setAssistantOpen(false); setDirty(false); close(); if (autoOpened) removeEmptyDiagram(props); }
+    if (!dirty || await askDiscard(t("What you drew here is not in the note yet."))) { frameWindow.current = null; frameOrigin.current = null; setAssistantOpen(false); setDirty(false); close(); if (autoOpened) removeEmptyDiagram(props); }
   }, [stored.busy, dirty, close, t, autoOpened, props]);
   const apply = useCallback(async (source: string) => {
     if (await stored.saveData(source)) { frameWindow.current = null; frameOrigin.current = null; setAssistantOpen(false); setDirty(false); close(); return true; }
@@ -101,7 +102,7 @@ export default function DrawioView(props: NodeViewProps) {
           if (data.event === "save" && stored.editable) void apply(data.xml);
         } catch (failure) { setMessageError((failure as Error).message); }
       }
-      if (data.event === "exit") handleClose();
+      if (data.event === "exit") void handleClose();
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
@@ -109,7 +110,7 @@ export default function DrawioView(props: NodeViewProps) {
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
-    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={handleClose} fullScreen closeOnEscape={!stored.busy} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
+    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={!stored.busy} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
       <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label={t("Close Draw.io")} disabled={stored.busy}/></Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
           {hasDiagramAssistant && (
@@ -144,14 +145,14 @@ export default function DrawioView(props: NodeViewProps) {
               onChange={event => { xml.current = event.currentTarget.value; setInitialXML(xml.current); setDirty(true); }}/>
           </details>
           {(stored.error || messageError) && <Text role="alert" c="red">{stored.error || messageError}</Text>}
-          <Group justify="flex-end" mt="sm"><Button onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!stored.editable}>{t("Save as attachment version and apply to note")}</Button></Group>
+          <Group justify="flex-end" gap="xs" mt="sm"><Button variant="default" disabled={stored.busy} onClick={() => void handleClose()}>{t("Cancel")}</Button><Button onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!stored.editable}>{t("Save")}</Button></Group>
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
     <Card radius="md" onClick={event => event.detail === 2 && handleOpen()} p="xs" withBorder className={clsx(props.selected && "ProseMirror-selectednode")}>
-      <DrawioPreview source={stored.loaded ? stored.source : undefined} origin={origin}/>
-      <Group justify="center" className="note-drawing-tools"><ActionIcon variant="transparent" color="gray" aria-label={t("Edit diagram")} onClick={handleOpen} disabled={!stored.loaded}><IconEdit size={18}/></ActionIcon>
-        <Text component="span" size="lg" c="dimmed">{t("Double-click to edit Draw.io diagram")}</Text>
+      {stored.loaded && isEmptyDrawio(stored.source) ? <p className="note-drawing-empty">{t("Empty diagram.")}</p> : <DrawioPreview source={stored.loaded ? stored.source : undefined} origin={origin}/>}
+      <Group justify="center" className="note-drawing-tools"><ActionIcon variant="transparent" color="gray" aria-label={t(stored.editable ? "Edit diagram" : "View diagram")} onClick={handleOpen} disabled={!stored.loaded}><IconEdit size={18}/></ActionIcon>
+        <Text component="span" size="lg" c="dimmed">{t(stored.editable ? "Double-click to edit Draw.io diagram" : "Double-click to view Draw.io diagram")}</Text>
       </Group>
       {stored.error && <Text role="alert" c="red">{stored.error}</Text>}
     </Card>

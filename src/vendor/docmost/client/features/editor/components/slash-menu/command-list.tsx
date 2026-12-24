@@ -171,7 +171,11 @@ const CommandList = ({
         })()}
       </ScrollArea>
     </Paper>
-  ) : null;
+  ) : (
+    <Paper id={listId} shadow="md" px="sm" py={8} withBorder role="status">
+      <Text size="sm" c="dimmed">{t("No command matches")}</Text>
+    </Paper>
+  );
 };
 
 export default CommandList;

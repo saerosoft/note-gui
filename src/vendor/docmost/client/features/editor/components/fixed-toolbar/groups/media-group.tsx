@@ -2,18 +2,13 @@ import { FC } from "react";
 import { ActionIcon, Menu, Tooltip } from "@mantine/core";
 import { IconFileTypePdf, IconPaperclip, IconPhoto } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { useRef } from "react";
-import { useDocmostUpload } from "@knowledge/docmost/useDocmostUpload";
+import type { Editor } from "@tiptap/react";
 
-export const MediaGroup: FC = () => {
-  const input = useRef<HTMLInputElement>(null);
-  const { upload, busy } = useDocmostUpload();
-  function pickFile(accept: string) { if (input.current) { input.current.accept = accept; input.current.click(); } }
+export const MediaGroup: FC<{ editor: Editor }> = ({ editor }) => {
+  function pickFile(accept: string) { window.dispatchEvent(new CustomEvent("note-gui-attach-file", { detail: { editor, accept } })); }
   const { t } = useTranslation();
 
   return (
-    <>
-    <input ref={input} type="file" hidden multiple disabled={busy} onChange={event => { void upload(Array.from(event.currentTarget.files || [])); event.currentTarget.value = ""; }} />
     <Menu shadow="md" position="top-start" withArrow={false} floatingStrategy="fixed">
       <Menu.Target>
         <Tooltip label={t("Insert media")} withArrow>
@@ -48,10 +43,9 @@ export const MediaGroup: FC = () => {
               pickFile("")
             }
           >
-            {t("File attachment")}
+            {t("Attach file")}
           </Menu.Item>
       </Menu.Dropdown>
     </Menu>
-    </>
   );
 };

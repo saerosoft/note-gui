@@ -20,7 +20,7 @@ import { FullEditor } from '../vendor/docmost/client/features/editor/full-editor
 import { pageEditorAtom } from '../vendor/docmost/client/features/editor/atoms/editor-atoms';
 
 let editor: Editor | null = null;
-const xml = '<mxfile><diagram name="Original"><mxGraphModel><root/></mxGraphModel></diagram></mxfile>';
+const xml = '<mxfile><diagram name="Original"><mxGraphModel><root><mxCell id="box" vertex="1"/></root></mxGraphModel></diagram></mxfile>';
 const changedXml = '<mxfile><diagram name="Changed"><mxGraphModel><root><mxCell id="kept"/></root></mxGraphModel></diagram></mxfile>';
 function Capture() {
   const body = useAtomValue(pageEditorAtom);
@@ -42,8 +42,8 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
-async function openDrawio() {
-  const button = await screen.findByRole('button', { name: '다이어그램 편집' });
+async function openDrawio(name = '다이어그램 편집') {
+  const button = await screen.findByRole('button', { name });
   await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false)); fireEvent.click(button);
   return screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' });
 }
@@ -52,7 +52,7 @@ it('reopens authorized Draw.io XML and saves its bytes as a new immutable attach
   const value = client(); render(show('drawio', value));
   const source = await openDrawio(); expect(source.value).toBe(xml);
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   const [noteId, file, previous] = value.upload.mock.calls[0];
   expect(noteId).toBe('diagram-note'); expect(await text(file)).toBe(changedXml);
@@ -82,18 +82,18 @@ it('retains XML and attachment identity when validation or upload fails', async 
   const value = client(); value.upload.mockRejectedValue(new Error('Upload failed'));
   render(show('drawio', value)); const source = await openDrawio();
   fireEvent.change(source, { target: { value: '<broken>' } });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findAllByRole('alert'); expect(value.upload).not.toHaveBeenCalled();
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findAllByText('Upload failed'); expect(source.value).toBe(changedXml);
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
 });
 
 it('opens the approved embed as a read-only viewer without write authority', async () => {
   vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
-  const value = client(); render(show('drawio', value, false)); await openDrawio();
+  const value = client(); render(show('drawio', value, false)); await openDrawio('다이어그램 보기');
   const frame = await screen.findByTitle<HTMLIFrameElement>('Draw.io editor');
   expect(new URL(frame.src).searchParams.get('chrome')).toBe('0');
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' }).readOnly).toBe(true);
@@ -106,7 +106,7 @@ it.each(['read-only', 'revoked'] as const)('ignores a completed diagram upload a
   value.upload.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
   const view = render(show('drawio', value)); const source = await openDrawio();
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   if (mode === 'read-only') view.rerender(show('drawio', value, false));
   else act(() => clearAccess());
@@ -121,7 +121,7 @@ it('edits the real Mermaid source UI and preserves exact source in the new attac
   await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false)); fireEvent.click(open);
   const source = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 원본' }); expect(source.value).toBe(mermaid);
   const changed = 'graph TD\n A[수정] --> B'; fireEvent.change(source, { target: { value: changed } });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   expect(await text(value.upload.mock.calls[0][1])).toBe(changed);
   await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject({ fileId: 'new-immutable-file', source: changed }));
@@ -139,7 +139,7 @@ it.each([
     const open = await screen.findByRole('button', { name: edit });
     await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false)); fireEvent.click(open);
     fireEvent.change(await screen.findByRole('textbox', { name: label }), { target: { value: next } });
-    fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(index + 1));
     expect(value.upload.mock.calls[index][2]).toEqual(index ? { attachmentId: 'version-1', revision: 1, name: '', mimeType: '' } : undefined);
     await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject(expected(`version-${index + 1}`, next)));
@@ -180,7 +180,7 @@ it('keeps a configured Draw.io frame URL and accepts its delayed autosave during
   expect(await screen.findByTitle('Draw.io editor')).toBe(frame);
   expect(frame.src).toBe(url); expect(frame.contentWindow).toBe(nativeWindow);
   expect(screen.getByLabelText<HTMLTextAreaElement>('Draw.io XML').value).toBe(changedXml);
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledOnce());
   expect(await text(value.upload.mock.calls[0][1])).toBe(changedXml);
 });
@@ -194,6 +194,17 @@ it('rejects messages without a verified frame window after configured Draw.io cl
   await act(async () => {});
   expect(value.upload).not.toHaveBeenCalled();
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
+});
+it('shows an empty Draw.io drawing as such, with a way to open it, and a compressed page as drawn', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
+  const empty = '<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>';
+  render(show('drawio', client(empty)));
+  expect(await screen.findByText('빈 다이어그램입니다.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '다이어그램 편집' })).toHaveProperty('disabled', false);
+  expect(screen.queryByTitle('Draw.io preview')).toBeNull();
+  cleanup();
+  render(show('drawio', client('<mxfile><diagram name="Page-1">7VhNc5swEP01Hj</diagram></mxfile>')));
+  expect(await screen.findByTitle('Draw.io preview')).toBeTruthy();
 });
 it('previews stored Draw.io XML as an SVG exported only by the approved preview frame', async () => {
   vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
@@ -644,7 +655,7 @@ it('keeps Draw.io modal, node view, draft, and Save/Undo intact when a portaled 
   act(() => { captured!.applyDraftSource(initialXml); });
   expect(captured!.getSource()).toBe(initialXml);
   act(() => { captured!.applyDraftSource(assistantXml); });
-  fireEvent.click(screen.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   expect(await text(value.upload.mock.calls[0][1])).toBe(assistantXml);
   await waitFor(() => expect(editor?.getJSON().content?.[1].attrs?.fileId).toBe('new-immutable-file'));

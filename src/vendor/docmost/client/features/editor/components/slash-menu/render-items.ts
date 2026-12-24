@@ -12,6 +12,7 @@ export default function renderItems() {
   let cleanup: (() => void) | null = null;
   let getReferenceClientRect: (() => DOMRect | null) | null = null;
   let listId = '';
+  let matches = 0;
   function updatePosition() {
     const rect = getReferenceClientRect?.();
     if (!popup || !rect) return;
@@ -28,6 +29,7 @@ export default function renderItems() {
   return {
     onStart(props: Props) {
       listId = `slash-${crypto.randomUUID()}`;
+      matches = props.items.length;
       component = new ReactRenderer(CommandList, { props: { ...props, items: { basic: props.items }, listId }, editor: props.editor });
       getReferenceClientRect = props.clientRect || null;
       popup = document.createElement('div');
@@ -40,13 +42,14 @@ export default function renderItems() {
       props.editor.on('destroy', destroy);
     },
     onUpdate(props: Props) {
+      matches = props.items.length;
       component?.updateProps({ ...props, items: { basic: props.items }, listId });
       getReferenceClientRect = props.clientRect || null; updatePosition();
     },
     onKeyDown({ event }: { event: KeyboardEvent }) {
       if (event.key === 'Escape') { destroy(); return true; }
       // CommandList owns scoped keyboard navigation on this editor's DOM.
-      return ['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key);
+      return matches > 0 && ['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key);
     },
     onExit: destroy,
   };

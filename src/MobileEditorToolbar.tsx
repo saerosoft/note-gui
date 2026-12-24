@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
@@ -19,6 +19,8 @@ import {
   IconItalic,
   IconList,
   IconListNumbers,
+  IconMath,
+  IconMathFunction,
   IconMinus,
   IconPaperclip,
   IconPlus,
@@ -31,8 +33,7 @@ import {
 import { pageEditorAtom } from './vendor/docmost/client/features/editor/atoms/editor-atoms';
 import { useToolbarState } from './vendor/docmost/client/features/editor/components/fixed-toolbar/use-toolbar-state';
 import { AttachmentContext } from './editor/attachmentContext';
-import { continueAfterInsertedBlock } from './editor/continueAfterInsertedBlock';
-import { insertFiles } from './editor/insertFiles';
+import { insertAndOpen } from './docmost/diagramOpenRequest';
 import { useNoteAccess } from './hostRuntime';
 import classes from './MobileEditorToolbar.module.css';
 
@@ -50,20 +51,8 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
   const attachment = useContext(AttachmentContext);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
-  const aliveRef = useRef(true);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    aliveRef.current = true;
-    const stop = onAccessLost(() => {
-      aliveRef.current = false;
-      setSheetOpen(false);
-    });
-    return () => {
-      aliveRef.current = false;
-      stop();
-    };
-  }, [onAccessLost]);
+  useEffect(() => onAccessLost(() => setSheetOpen(false)), [onAccessLost]);
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -102,18 +91,6 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
     } else if (editor.can().liftListItem('listItem')) {
       editor.chain().focus().liftListItem('listItem').run();
     }
-  }
-
-  async function addFiles(files: File[]) {
-    if (!editor || !attachment || editor.isDestroyed || !editor.isEditable || !aliveRef.current) return;
-    attachment.reportUploadError?.('');
-    await insertFiles(editor, files, null, {
-      upload: file => attachment.api.upload(attachment.noteId, file),
-      wanted: () => aliveRef.current,
-      onUploaded: attachment.notifyFileUploaded,
-      onRefused: messages => attachment.reportUploadError?.(messages.join('\n')),
-      uploading: name => t('Uploading {{name}}…', { name }),
-    });
   }
 
   function runInsert(action: () => void) {
@@ -168,7 +145,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
         <button
           type="button"
           className={`${classes.btn} ${state?.isTaskList ? classes.btnActive : ''}`}
-          aria-label={t('Checklist')}
+          aria-label={t('To-do list')}
           onClick={() => editor.chain().focus().toggleTaskList().run()}
         >
           <IconCheckbox size={18} stroke={1.8} />
@@ -268,18 +245,6 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
         >
           <IconArrowForwardUp size={18} stroke={1.8} />
         </button>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={event => {
-            const picked = [...event.target.files ?? []];
-            if (picked.length) void addFiles(picked);
-            event.target.value = '';
-          }}
-        />
       </div>
       </div>
 
@@ -315,7 +280,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
                 <IconH3 size={18} /> <span>{t('Heading 3')}</span>
               </button>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleTaskList().run())}>
-                <IconCheckbox size={18} /> <span>{t('Checklist')}</span>
+                <IconCheckbox size={18} /> <span>{t('To-do list')}</span>
               </button>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleBulletList().run())}>
                 <IconList size={18} /> <span>{t('Bullet list')}</span>
@@ -338,17 +303,23 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().setHorizontalRule().run())}>
                 <IconMinus size={18} /> <span>{t('Divider')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'mermaid' }).command(continueAfterInsertedBlock).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'mermaid'))}>
                 <IconChartDots size={18} /> <span>{t('Mermaid diagram')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'excalidraw' }).command(continueAfterInsertedBlock).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'excalidraw'))}>
                 <IconBrush size={18} /> <span>{t('Excalidraw drawing')}</span>
               </button>
-              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().insertContent({ type: 'drawio' }).command(continueAfterInsertedBlock).run())}>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'drawio'))}>
                 <IconSitemap size={18} /> <span>{t('Draw.io diagram')}</span>
               </button>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'blockMath'))}>
+                <IconMath size={18} /> <span>{t('Formula')}</span>
+              </button>
+              <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'inlineMath'))}>
+                <IconMathFunction size={18} /> <span>{t('Inline formula')}</span>
+              </button>
               {attachment && (
-                <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => fileInputRef.current?.click())}>
+                <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => window.dispatchEvent(new CustomEvent('note-gui-attach-file', { detail: { editor } })))}>
                   <IconPaperclip size={18} /> <span>{t('Attach file')}</span>
                 </button>
               )}

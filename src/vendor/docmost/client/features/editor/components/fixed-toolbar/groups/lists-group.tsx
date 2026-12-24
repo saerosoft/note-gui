@@ -17,12 +17,12 @@ export const ListsGroup: FC<Props> = ({ editor, state }) => {
 
   return (
     <ActionIcon.Group>
-      <Tooltip label={t("Bullet List")} withArrow>
+      <Tooltip label={t("Bullet list")} withArrow>
         <ActionIcon
           variant="subtle"
           color="dark"
           size="md"
-          aria-label={t("Bullet List")}
+          aria-label={t("Bullet list")}
           aria-pressed={state.isBulletList}
           className={clsx({ [classes.active]: state.isBulletList })}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -30,12 +30,12 @@ export const ListsGroup: FC<Props> = ({ editor, state }) => {
           <IconList size={16} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={t("Numbered List")} withArrow>
+      <Tooltip label={t("Numbered list")} withArrow>
         <ActionIcon
           variant="subtle"
           color="dark"
           size="md"
-          aria-label={t("Numbered List")}
+          aria-label={t("Numbered list")}
           aria-pressed={state.isOrderedList}
           className={clsx({ [classes.active]: state.isOrderedList })}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
@@ -43,12 +43,12 @@ export const ListsGroup: FC<Props> = ({ editor, state }) => {
           <IconListNumbers size={16} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={t("To-do List")} withArrow>
+      <Tooltip label={t("To-do list")} withArrow>
         <ActionIcon
           variant="subtle"
           color="dark"
           size="md"
-          aria-label={t("To-do List")}
+          aria-label={t("To-do list")}
           aria-pressed={state.isTaskList}
           className={clsx({ [classes.active]: state.isTaskList })}
           onClick={() => editor.chain().focus().toggleTaskList().run()}
