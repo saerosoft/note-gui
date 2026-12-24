@@ -33,6 +33,21 @@ it('gives the actual SDK only local font sources even when a local font is unava
   expect(fetch.mock.calls.map(call => String(call[0])).filter(url => /^https?:/.test(url) && !url.startsWith(window.location.origin))).toEqual([]);
 }, 15_000);
 
+it('embeds the hand-drawn fonts of an export without compiling code at runtime', async () => {
+  const compiled = vi.spyOn(WebAssembly, 'instantiate');
+  const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal('Worker', class { constructor() { throw new Error('No worker is needed'); } });
+  vi.stubGlobal('fetch', async () => new Response(new Uint8Array([119, 79, 70, 50]), { headers: { 'content-type': 'font/woff2' } }));
+  const sdk = await loadExcalidraw();
+  const elements = sdk.convertToExcalidrawElements([{ type: 'text', text: 'Hand 손글씨', x: 0, y: 0, fontFamily: 5 }]);
+  const svg = await sdk.exportToSvg({ elements, appState: {}, files: {} });
+  const faces = svg.querySelector('style.style-fonts')!.textContent!;
+  expect(faces).toContain('font-family: Excalifont; src: url(data:font/woff2;base64,d09GMg==)');
+  expect(faces).toContain('font-family: Xiaolai');
+  expect(compiled).not.toHaveBeenCalled();
+  expect(failed).not.toHaveBeenCalled();
+}, 15_000);
+
 it('reopens and serializes complete Excalidraw scenes with embedded image files and persistent canvas state', async () => {
   const sdk = await loadExcalidraw();
   const [rectangle] = sdk.convertToExcalidrawElements([{ type: 'rectangle', x: 1, y: 2, width: 100, height: 40 }]);
