@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNoteAccess } from './access';
 import { mountNoteCoreGui, type MountedNoteGui } from './index';
 import type { NoteCoreApi } from './model';
-import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
+import { createNoteDateTimeFormatter, NoteDateTimeContext, NoteTimeZoneContext } from './dateTime';
 import { docmostI18n } from './docmost/i18n';
 import { NoteDrawioOriginContext, useDrawioOrigin } from './docmost/diagramFiles';
 import HistoryItem from './vendor/docmost/client/features/page-history/components/history-item';
@@ -126,10 +126,12 @@ it('formats dates in the requested locale', () => {
 
 it('shows history and comment times on the host workspace clock', () => {
   const instant = '2026-10-27T00:00:00Z';
-  render(<MantineProvider env="test"><NoteDateTimeContext.Provider value={createNoteDateTimeFormatter('America/New_York')}>
+  const full = '2026. 10. 26. 오후 8:00 (America/New_York)';
+  render(<MantineProvider env="test"><NoteTimeZoneContext.Provider value="America/New_York"><NoteDateTimeContext.Provider value={createNoteDateTimeFormatter('America/New_York')}>
     <HistoryItem historyItem={{ id: 'r1', revision: 3, title: 'Plan', createdAt: instant, bodyJson: { type: 'doc' } }} index={0} onSelect={vi.fn()}
       isActive={false} compareMode={false} isChecked={false} isCheckboxDisabled={false} canCompare={false} onToggleCompare={vi.fn()} onStartCompare={vi.fn()}/>
     <CommentListItem comment={{ id: 'c1', body: '', createdAt: instant, authorName: 'Kim' }}/>
-  </NoteDateTimeContext.Provider></MantineProvider>);
-  expect(screen.getAllByText('2026. 10. 26. 오후 8:00 (America/New_York)')).toHaveLength(2);
+  </NoteDateTimeContext.Provider></NoteTimeZoneContext.Provider></MantineProvider>);
+  expect(screen.getAllByText(full)).toHaveLength(1);
+  expect(screen.getByTitle(full).textContent).toContain('10월 26일');
 });
