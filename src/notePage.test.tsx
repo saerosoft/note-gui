@@ -43,7 +43,7 @@ class Server {
   api(): NoteCoreApi {
     const page = { items: [], nextCursor: null };
     return {
-      spaces: async () => [{ id: 'space', name: 'Workspace', myRole: 'OWNER' }], tree: async () => page, ancestors: async () => [], findNotes: async () => [],
+      spaces: async () => { if (this.answer === 'offline') throw new ApiError('서버에 연결하지 못했습니다.', 'NETWORK'); return [{ id: 'space', name: 'Workspace', myRole: 'OWNER' }]; }, tree: async () => page, ancestors: async () => [], findNotes: async () => [],
       note: async (id: string) => {
         if (id.startsWith('new:')) return this.#note(id, '', doc(''), 0);
         const note = this.notes.get(id);
@@ -133,7 +133,7 @@ describe('no word is lost', () => {
     server.answer = 'offline';
     type(' offline words');
     await pass(20_100);
-    expect(screen.getByRole('button', { name: '저장 안 됨 · 다시 시도' })).toBeTruthy();
+    expect(document.querySelector('.note-save-status')!.textContent).toBe('저장 안 됨');
     expect(mounted!.blocksLeaving()).toBe(true);
     await close();
     expect(server.text('a')).toBe('One');
@@ -142,6 +142,50 @@ describe('no word is lost', () => {
     expect(screenText()).toBe('One offline words');
     await pass(20_100);
     expect(server.text('a')).toBe('One offline words');
+  });
+
+  it('without a network: one quiet line says so, tries again, and goes with the first save that gets through', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    server.answer = 'offline';
+    type(' offline words');
+    await pass(20_100);
+    await pass(30_000);
+    const line = () => document.querySelectorAll<HTMLElement>('.note-connection');
+    expect([...line()].map(item => item.firstChild!.textContent)).toEqual(['연결이 끊겼습니다. 쓴 글은 이 기기에 남아 있고 다시 연결되면 저장됩니다.']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('[data-unkept]')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '다시 시도' })).toHaveLength(1);
+    server.answer = 'ok';
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '다시 시도' })); });
+    await pass(100);
+    expect(server.text('a')).toBe('One offline words');
+    await waitFor(() => expect(line()).toHaveLength(0));
+    expect(state()).toBe('saved');
+  });
+
+  it('without a network and without room on the device: the line warns, because the text is only on the screen', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    server.answer = 'offline';
+    type(' offline words');
+    await pass(20_100);
+    expect(document.querySelector('.note-connection[data-unkept]')!.firstChild!.textContent).toBe('연결이 끊겼고 이 기기에 글을 보관할 수 없습니다. 이 창을 닫지 마세요.');
+    expect(document.querySelector('.note-save-status[data-unkept]')!.textContent).toBe('저장 안 됨');
+    full.mockRestore();
+  });
+
+  it('speaks about the rights only when the server refuses them', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    const api = server.api(), spaces = api.spaces;
+    let refuses = false;
+    api.spaces = async () => { if (refuses) throw new ApiError('권한이 없습니다.', 'FORBIDDEN'); return spaces(); };
+    await open(server, 'a', { api });
+    refuses = true;
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect((await screen.findByRole('alert')).textContent).toContain('워크스페이스 접근 권한을');
+    expect(document.querySelector('.note-connection')).toBeNull();
   });
 
   it('when the answer of a save gets lost: the same request is repeated and counts once', async () => {
@@ -285,17 +329,18 @@ describe('the page of a note', () => {
     const server = new Server(['a', 'Plan', 'One']);
     await open(server);
     await act(async () => { mounted!.openNote('new:2', { tab: 'current', focus: 'title' }); await vi.advanceTimersByTimeAsync(100); });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '페이지 제목' })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '노트 제목' })));
   });
 
   it('keeps the cursor in the text when the first save gives a new note its address', async () => {
     const server = new Server(['a', 'Plan', 'One']);
     const onLocationChange = await open(server);
     await act(async () => { mounted!.openNote('new:2', { tab: 'current', focus: 'title' }); await vi.advanceTimersByTimeAsync(100); });
-    const title = screen.getByRole('textbox', { name: '페이지 제목' });
+    const title = screen.getByRole('textbox', { name: '노트 제목' });
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(document.querySelector('.note-save-status')).toBeNull();
-    act(() => { fireEvent.change(title, { target: { value: 'Ideas' } }); fireEvent.keyDown(title, { key: 'Enter' }); });
+    act(() => { (title as HTMLElement & { editor: Editor }).editor.commands.insertContent('Ideas'); });
+    act(() => { fireEvent.keyDown(title, { key: 'Enter' }); });
     expect(document.activeElement).toBe(editor().view.dom);
     type('First');
     await pass(20_100);
@@ -303,6 +348,46 @@ describe('the page of a note', () => {
     act(() => { mounted!.openNote('real-2', { tab: 'current' }); });
     await pass(500);
     expect(document.activeElement).toBe(editor().view.dom);
+  });
+
+  it('keeps the cursor in the title when the first save gives a new note its address', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    await act(async () => { mounted!.openNote('new:2', { tab: 'current', focus: 'title' }); await vi.advanceTimersByTimeAsync(100); });
+    const title = screen.getByRole<HTMLElement & { editor: Editor }>('textbox', { name: '노트 제목' });
+    act(() => { title.editor.commands.insertContent('Ideas'); });
+    await pass(20_100);
+    await waitFor(() => expect(server.notes.get('real-2')?.title).toBe('Ideas'));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '노트 제목' }));
+    act(() => { screen.getByRole<HTMLElement & { editor: Editor }>('textbox', { name: '노트 제목' }).editor.commands.insertContent(' for spring'); });
+    await pass(20_100);
+    expect(server.notes.get('real-2')?.title).toBe('Ideas for spring');
+  });
+
+  it('has its title as the heading of the text; Enter goes on into the text and adds no line', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    const title = screen.getByRole<HTMLElement & { editor: Editor }>('textbox', { name: '노트 제목' });
+    expect(title.closest('article')).toBe(editor().view.dom.closest('article'));
+    expect(document.querySelector('.note-header-title-input')).toBeNull();
+    act(() => { title.editor.commands.focus('end'); });
+    act(() => { fireEvent.keyDown(title, { key: 'Enter' }); });
+    expect(document.activeElement).toBe(editor().view.dom);
+    expect(screenText()).toBe('One');
+    act(() => { editor().commands.insertContent('Now '); });
+    expect(screenText()).toBe('Now One');
+  });
+
+  it('names the note in the bar only while its heading is out of view', async () => {
+    let seen!: (entries: { isIntersecting: boolean }[]) => void;
+    vi.stubGlobal('IntersectionObserver', class { constructor(callback: typeof seen) { seen = callback; } observe() {} disconnect() {} });
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    const inBar = () => document.querySelector('[data-page-header] .note-title-in-path')?.textContent;
+    act(() => { seen([{ isIntersecting: true }]); });
+    expect(inBar()).toBeUndefined();
+    act(() => { seen([{ isIntersecting: false }]); });
+    expect(inBar()).toBe('Plan');
   });
 
   it('takes the cursor out of the note that is left', async () => {

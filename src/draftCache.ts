@@ -37,8 +37,9 @@ function readDraftMap(): Record<string, CachedNoteDraft> {
   }
 }
 
-function writeDraftMap(map: Record<string, CachedNoteDraft>): void {
-  if (typeof window === 'undefined') return;
+function writeDraftMap(map: Record<string, CachedNoteDraft>): boolean {
+  if (typeof window === 'undefined') return false;
+  let kept = true;
   try {
     if (Object.keys(map).length === 0) {
       window.localStorage.removeItem(DRAFT_CACHE_STORAGE_KEY);
@@ -50,11 +51,13 @@ function writeDraftMap(map: Record<string, CachedNoteDraft>): void {
     try {
       window.localStorage.setItem(DRAFT_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(Object.entries(map).map(([id, { base: _base, ...draft }]) => [id, draft]))));
     } catch {
-      // Ignore storage quota or private browsing errors.
+      // Full storage or private browsing.
+      kept = false;
     }
   }
   const dirtyNoteIds = Object.keys(map);
   window.dispatchEvent(new CustomEvent<{ dirtyNoteIds: string[] }>(DRAFT_CACHE_CHANGE_EVENT, { detail: { dirtyNoteIds } }));
+  return kept;
 }
 
 export function readCachedDraft(spaceId: string, noteId: string): CachedNoteDraft | null {
@@ -64,7 +67,8 @@ export function readCachedDraft(spaceId: string, noteId: string): CachedNoteDraf
   return entry;
 }
 
-export function writeCachedDraft(draft: CachedNoteDraft): void {
+/** False when this device cannot keep the text. */
+export function writeCachedDraft(draft: CachedNoteDraft): boolean {
   const map = readDraftMap();
   map[draft.noteId] = {
     spaceId: draft.spaceId,
@@ -75,7 +79,7 @@ export function writeCachedDraft(draft: CachedNoteDraft): void {
     ...(draft.base ? { base: draft.base } : {}),
     updatedAt: draft.updatedAt,
   };
-  writeDraftMap(map);
+  return writeDraftMap(map);
 }
 
 export function clearCachedDraft(noteId: string): void {

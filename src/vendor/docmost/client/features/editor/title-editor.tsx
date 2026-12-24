@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
@@ -11,6 +11,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { pageEditorAtom, titleEditorAtom } from "./atoms/editor-atoms";
 import { useTranslation } from "react-i18next";
 import { NOTE_TITLE_MAX_LENGTH, TITLE_LIMIT_MESSAGE, rejectsTitleEdit } from "@knowledge/titleLimit";
+import { NoteAppearanceContext } from "@knowledge/appearance";
 
 export interface TitleEditorProps {
   pageId: string;
@@ -58,6 +59,7 @@ function titleDocument(title: string) {
 
 export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorProps) {
   const { t } = useTranslation();
+  const quiet = useContext(NoteAppearanceContext).chrome === "document";
   const pageEditor = useAtomValue(pageEditorAtom);
   const setTitleEditor = useSetAtom(titleEditorAtom);
   const change = useRef(onChange); change.current = onChange;
@@ -77,7 +79,8 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
     onUpdate: ({ editor }) => { setLimitHit(false); change.current(editor.getText()); },
     onBlur: () => setLimitHit(false),
     editorProps: { attributes: { "aria-label": t("Note title"), role: "textbox", "aria-readonly": String(!editable) } },
-  }, [pageId]);
+  // Not by the id: a new note gets its real one while somebody writes here, and the cursor has to stay.
+  }, []);
 
   useEffect(() => {
     setTitleEditor(titleEditor);
@@ -104,12 +107,19 @@ export function TitleEditor({ pageId, title, editable, onChange }: TitleEditorPr
       event.preventDefault();
       const { $from } = titleEditor.state.selection;
       const textAfterCursor = titleEditor.getText().slice($from.parentOffset);
+      if (quiet && !textAfterCursor && pageEditor.state.doc.firstChild?.isTextblock) {
+        pageEditor.commands.setTextSelection(1);
+        // At once: letters typed right after Enter belong to the text.
+        pageEditor.view.focus();
+        return;
+      }
       if (textAfterCursor) {
         titleEditor.commands.deleteRange({ from: $from.pos, to: titleEditor.state.doc.content.size - 1 });
       }
       pageEditor.chain().command(({ tr }) => { tr.setMeta("addToHistory", false); return true; })
         .insertContentAt(0, { type: "paragraph", content: textAfterCursor ? [{ type: "text", text: textAfterCursor }] : undefined })
         .focus("start").run();
+      if (quiet) pageEditor.view.focus();
       return;
     }
     if (key === "ArrowDown" || (key === "ArrowRight" && !$head.nodeAfter)) pageEditor.commands.focus("start");

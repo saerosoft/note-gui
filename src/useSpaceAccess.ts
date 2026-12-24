@@ -3,6 +3,7 @@ import type { NoteCoreApi, Space } from './model';
 import { useNoteAccess, useNoteAuthorityRefresh, useNotePolicy } from './hostRuntime';
 import { validateNoteContentAccess, type NoteContentAccess } from './collaboration';
 import { docmostI18n } from './docmost/i18n';
+import { ApiError } from './access';
 
 // A 30-second interval and deadline bound stale display to 60 seconds, excluding browser scheduling; focus/visibility also checks.
 const ACCESS_CHECK_INTERVAL = 30_000;
@@ -52,7 +53,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
       const current = await withinAccessDeadline(api.spaces());
       const currentPolicies = policy ? new Map(await withinAccessDeadline(Promise.all(current.map(async space => {
         const value = validateNoteContentAccess(await policy.contentAccess(space.id), space.id);
-        if (!value.capabilities.read) throw new Error(docmostI18n.t('Check your current read access to the space.'));
+        if (!value.capabilities.read) throw new ApiError(docmostI18n.t('Check your current read access to the space.'), 'ACCESS_DENIED');
         return [space.id, value] as const;
       })))) : undefined;
       const policyStamp = JSON.stringify([...currentPolicies?.values() ?? []].map(value => [value.spaceId, value.organizationId, value.mode, value.policyRevision, value.accessEpoch, ...['read', 'write', 'review', 'manageSource', 'manageRule'].map(key => Reflect.get(value.capabilities, key))]).sort());
@@ -107,6 +108,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
     const visible = () => { if (document.visibilityState !== 'hidden') check(); };
     const timer = window.setInterval(check, ACCESS_CHECK_INTERVAL);
     window.addEventListener('focus', check);
+    window.addEventListener('online', check);
     document.addEventListener('visibilitychange', visible);
     return () => {
       active.current = false;
@@ -116,6 +118,7 @@ export function useSpaceAccess(api: NoteCoreApi) {
       stop(); stopRefresh();
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [recheck]);

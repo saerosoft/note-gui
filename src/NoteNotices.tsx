@@ -2,6 +2,7 @@ import { Alert, Button, Group, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from './access';
+import { readAutoSavePreference } from './draftCache';
 
 interface Props { refused: boolean; joined?: boolean; copied: string; onCopy: () => void; onJoinedRead: () => void }
 
@@ -22,6 +23,18 @@ export function NoteNotices({ refused, joined, copied, onCopy, onJoinedRead }: P
   return <Alert color={joined ? 'yellow' : 'gray'} role="status" radius={0} className="note-notice" withCloseButton closeButtonLabel={t('Close')} onClose={onJoinedRead}>
     <Text size="sm">{joined ? t('Somebody changed the same paragraph. Both texts are kept, one below the other; delete what you do not need.') : t('What somebody else changed is now part of this text.')}</Text>
   </Alert>;
+}
+
+/** The one line about a lost connection. It stands below the text, so nothing the writer looks at moves. */
+export function ConnectionLine({ kept, onRetry }: { kept: boolean; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const automatic = readAutoSavePreference().enabled;
+  return <div className="note-connection" role="status" data-unkept={!kept || undefined}>
+    <span>{!kept ? t('The connection is lost and this device cannot keep your text. Leave this window open.')
+      : automatic ? t('The connection is lost. Your text stays on this device and is saved when the connection is back.')
+        : t('The connection is lost. Your text stays on this device; save it when the connection is back.')}</span>
+    <Button size="compact-sm" variant="subtle" color="gray" onClick={onRetry}>{t('Try again')}</Button>
+  </div>;
 }
 
 /** The note that was asked for cannot be shown. */

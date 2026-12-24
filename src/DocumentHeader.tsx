@@ -53,10 +53,12 @@ function FolderPath({ api, note }: { api: NoteCoreApi; note: Note }) {
 interface Props {
   api: NoteCoreApi;
   note: Note;
-  /** Null on a narrow screen, where the title stands above the text. */
-  title: ReactNode;
+  /** Set while the heading above the text is scrolled out of view. */
+  title?: string;
   dirty: boolean;
   saveState?: SaveState;
+  offline?: boolean;
+  kept?: boolean;
   automatic: boolean;
   canSave: boolean;
   onSave: () => void;
@@ -70,7 +72,7 @@ interface Props {
   onExport: (form: 'print' | 'markdown' | 'html') => void;
 }
 
-export function DocumentHeader({ api, note, title, dirty, saveState, automatic, canSave, onSave, narrow, actions, panel, onAssistant, onDetails, split, onSplit, onExport }: Props) {
+export function DocumentHeader({ api, note, title, dirty, saveState, offline, kept, automatic, canSave, onSave, narrow, actions, panel, onAssistant, onDetails, split, onSplit, onExport }: Props) {
   const { t } = useTranslation();
   const own = (actions?.getExtraMenuItems?.(note.id) ?? []).filter(item => item.header !== false && (!narrow || item.phone !== false));
   const favorite = Boolean(actions?.isFavorite?.(note.id));
@@ -109,13 +111,13 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
     own.filter(item => item.tone === 'danger').map(entry),
   ].filter(group => group.length);
   return <>
-    <div className="note-document-place">
+    <div className="note-document-place" data-title={!!title || undefined}>
       {narrow && actions?.onBack && <ActionIcon variant="subtle" color="gray" size={44} aria-label={t('Back')} onClick={actions.onBack}><IconArrowLeft size={20} stroke={1.6}/></ActionIcon>}
       {!narrow && <FolderPath api={api} note={note}/>}
-      {title}
+      {title && <span className="note-title-in-path" title={title}>{title}</span>}
     </div>
     <div className="note-page-actions" data-narrow={narrow || undefined}>
-      {(note.canEdit || saveState) && <SaveStatus fresh={!note.revision} dirty={dirty} state={saveState} automatic={automatic} disabled={!canSave} onSave={onSave}/>}
+      {(note.canEdit || saveState) && <SaveStatus fresh={!note.revision} dirty={dirty} state={saveState} offline={offline} kept={kept} automatic={automatic} disabled={!canSave} onSave={onSave}/>}
       {!narrow && actions?.onShare && <Button size="compact-sm" variant="subtle" color="gray" onClick={() => actions.onShare?.(note.id)}>{t('Share')}</Button>}
       {!narrow && onAssistant && <Button size="compact-sm" variant="subtle" color="gray" leftSection={<IconSparkles size={16} stroke={1.6}/>} aria-label={t('AI assistant')} aria-expanded={panel === 'assistant'} onClick={onAssistant}>AI</Button>}
       {!narrow && <Tooltip label={t('Comments, history and info')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={panel === 'details'} onClick={onDetails}><IconLayoutSidebarRight size={18} stroke={1.6}/></ActionIcon></Tooltip>}

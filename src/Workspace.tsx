@@ -11,6 +11,8 @@ import { NoteDirtyContext, NotePolicyContext, useNoteAccess, useNoteCore, useNot
 import { useNoteAssistant } from './assistantRuntime';
 import { useNoteNavigation } from './navigationRuntime';
 import { useSpaceAccess } from './useSpaceAccess';
+import { isRefusal, type Outage } from './connection';
+import { ConnectionLine } from './NoteNotices';
 import { useNoteAppearance } from './appearance';
 import GlobalAppShell from './vendor/docmost/client/components/layouts/global/global-app-shell';
 import SidebarToggle from './vendor/docmost/client/components/ui/sidebar-toggle-button';
@@ -31,6 +33,13 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   const document = chrome === 'document';
   const [params] = useState(() => onLocationChange ? new URLSearchParams(Object.entries({ space: location?.spaceId, note: location?.noteId, right: location?.rightNoteId }).filter((entry): entry is [string, string] => !!entry[1])) : new URLSearchParams(window.location.search));
   const access = useSpaceAccess(api);
+  const [outages, setOutages] = useState<{ left?: Outage; right?: Outage }>({});
+  const leftOutage = useCallback((left: Outage | undefined) => setOutages(value => ({ ...value, left })), []);
+  const rightOutage = useCallback((right: Outage | undefined) => setOutages(value => ({ ...value, right })), []);
+  const unsent = [outages.left, outages.right].filter(outage => outage !== undefined);
+  const refused = !document || isRefusal(access.failure);
+  // A save that got through proves that the connection is back.
+  useEffect(() => { if (!unsent.length && access.failure && !refused) void access.recheck(); }, [unsent.length]);
   const { spaces } = access;
   const [spaceId, setSpaceId] = useState<string | null>(params.get('space'));
   const [left, setLeft] = useState<string | null>(params.get('note'));
@@ -147,7 +156,7 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   const currentSpace = spaces.find(value => value.id === spaceId);
   const askHref = spaceId ? destination({ kind: 'ask', spaceId }) : undefined;
   return <NotePolicyContext.Provider value={access.policies}><div className="note-gui-root" data-chrome={chrome}>
-    {access.failure && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>{t('Recheck access')}</Button></Alert>}
+    {access.failure && refused && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>{t('Recheck access')}</Button></Alert>}
     {!document && (!access.ready || access.refreshing) && <Text p="md" role="status">{t('Checking access…')}</Text>}
     <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={document ? !access.ready && !!access.failure : !access.ready || access.refreshing || !!access.failure}>
       <GlobalAppShell embedded={embedded} document={document} header={{
@@ -183,10 +192,10 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
           {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
             <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} request={leftRequest} userName={userName} onLocation={setLeft} onBeside={beside}
-              onSplit={toggleSplit} split={split} onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
+              onSplit={toggleSplit} split={split} onDirty={leftDirty} onOutage={leftOutage} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
               leadingTabControls={navControls} trailingTabControls={!split && !document ? splitControl : undefined}/>
             {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} request={rightRequest} userName={userName} onLocation={setRight}
-              onSplit={toggleSplit} split={split} onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
+              onSplit={toggleSplit} split={split} onDirty={rightDirty} onOutage={rightOutage} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;
@@ -196,5 +205,6 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
           onSelect={note => { if (note) { open(note.id); setSearchOpened(false); } }}/>
       </Modal>}
     </div>
+    {document && (unsent.length > 0 || access.failure && !refused) && <ConnectionLine kept={unsent.every(outage => outage.kept)} onRetry={() => { void access.recheck(); unsent.forEach(outage => outage.retry()); }}/>}
   </div></NotePolicyContext.Provider>;
 }
