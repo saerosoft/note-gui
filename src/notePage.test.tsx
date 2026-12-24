@@ -99,6 +99,16 @@ beforeEach(() => {
 afterEach(async () => { await close(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('no word is lost', () => {
+  it('shows what somebody else saved also when the page was looked at a moment ago', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    await pass(1_000);
+    server.write('a', () => ({ bodyJson: doc('One and more') }));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await pass(6_000);
+    expect(screenText()).toBe('One and more');
+  });
+
   it('on a slow network: letters typed while a save is under way stay and follow with the next one', async () => {
     const server = new Server(['a', 'Plan', 'One']);
     await open(server);

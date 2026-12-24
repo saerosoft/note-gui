@@ -639,6 +639,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (mine && !sameBody(before, result.draft.body)) setJoined(values => ({ ...values, [id]: result.kept > 0 }));
   }
   const checked = useRef<Record<string, number>>({});
+  const recheckLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(recheckLater.current), []);
   known.current = async id => {
     const now = state.current[id] ? id : renamed.current[id] ?? id;
     if (state.current[now]?.note.revision !== 0) return now;
@@ -649,7 +651,14 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   };
   /** Another device may have written while this note was not looked at. */
   async function recheck(id: string) {
-    if (Date.now() - (checked.current[id] ?? 0) < 5_000 || saver.busy(id) || state.current[id]?.note.revision === 0) return;
+    if (saver.busy(id) || !state.current[id] || state.current[id].note.revision === 0) return;
+    const wait = (checked.current[id] ?? 0) + 5_000 - Date.now();
+    if (wait > 0) {
+      // Put off, not dropped: somebody else may have saved since the last look.
+      clearTimeout(recheckLater.current);
+      recheckLater.current = setTimeout(() => { if (activeRef.current === id && document.visibilityState !== 'hidden') void recheck(id); }, wait);
+      return;
+    }
     checked.current[id] = Date.now();
     const epoch = sessionEpoch.current;
     try {
