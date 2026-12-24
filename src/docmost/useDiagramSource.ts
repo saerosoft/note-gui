@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { NodeViewProps } from '@tiptap/react';
 import { useAttachments } from '../editor/attachmentContext';
 import { useNoteAccess } from '../hostRuntime';
+import { useNearScreen } from '../printing';
 import { defaultDiagramSource, diagramPayload } from './diagramFiles';
 
 export function useDiagramSource({ node, editor, updateAttributes }: NodeViewProps) {
@@ -9,10 +10,10 @@ export function useDiagramSource({ node, editor, updateAttributes }: NodeViewPro
   const { onAccessLost } = access;
   const { api, noteId, editable } = useAttachments();
   const container = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
   const [source, setSource] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [visible] = useNearScreen(container, !loaded && !error);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   const saving = useRef(false);
@@ -23,12 +24,6 @@ export function useDiagramSource({ node, editor, updateAttributes }: NodeViewPro
     alive.current = true;
     const stop = onAccessLost(() => { alive.current = false; readable.current = false; request.current++; setSource(''); setLoaded(false); setError(''); });
     return () => { alive.current = false; stop(); };
-  }, []);
-  useEffect(() => {
-    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); } }, { rootMargin: '200px' });
-    if (container.current) observer.observe(container.current);
-    return () => observer.disconnect();
   }, []);
   useEffect(() => {
     let active = true;

@@ -61,6 +61,7 @@ import { useNoteAppearance } from './appearance';
 import { NativeDraftContext } from './docmost/nativeDraft';
 import { DocumentAssistantSlot, NotePaneMetaContext, publicApplyResult, throwUploadFailure, useNoteAssistant, type PaneApplyResult } from './assistantRuntime';
 import { useNoteNavigation } from './navigationRuntime';
+import { printLoaded } from './printing';
 import { diagramPayload } from './docmost/diagramFiles';
 import { exportNoteHtml, exportNoteMarkdown } from './docmost/exportNote';
 import { bindDiagramsIntoDocument, checkPatch, resolveDiagramPredecessors, type UploadedDiagram } from './docmost/assistantPatch';
@@ -895,7 +896,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     const pane = paneRef.current;
     pane?.setAttribute('data-printing', '');
     window.addEventListener('afterprint', () => pane?.removeAttribute('data-printing'), { once: true });
-    window.print();
+    void printLoaded();
   }
   function exportNote(form: 'print' | 'markdown' | 'html') {
     if (!draft) return;

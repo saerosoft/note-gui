@@ -10,6 +10,7 @@ import { Pane } from './Pane';
 import { NoteDirtyContext, NotePolicyContext, useNoteAccess, useNoteCore, useNoteDestination, useNoteHost } from './hostRuntime';
 import { useNoteAssistant } from './assistantRuntime';
 import { useNoteNavigation } from './navigationRuntime';
+import { printLoaded } from './printing';
 import { useSpaceAccess } from './useSpaceAccess';
 import { isRefusal, type Outage } from './connection';
 import { ConnectionLine } from './NoteNotices';
@@ -98,6 +99,15 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     window.addEventListener('keydown', search);
     return () => window.removeEventListener('keydown', search);
   }, [embedded, access.ready, access.refreshing, access.failure, spaceId]);
+  useEffect(() => {
+    const print = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'p' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!event.repeat) void printLoaded();
+    };
+    window.addEventListener('keydown', print);
+    return () => window.removeEventListener('keydown', print);
+  }, []);
 
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || event.currentTarget.target === '_blank') return;

@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../access';
 import { useAttachments } from '../editor/attachmentContext';
 import { useNoteAccess } from '../hostRuntime';
+import { useNearScreen } from '../printing';
 
 export function useAuthorizedFile(fileId: string | null) {
   const access = useNoteAccess();
   const { api } = useAttachments();
   const container = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
   const [url, setUrl] = useState<string>();
   const [size, setSize] = useState<number>();
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
+  const [visible, setVisible] = useNearScreen(container, Boolean(fileId) && !url && !error);
   const authorized = useRef(true);
   const currentUrl = useRef<string | undefined>(undefined);
   const request = useRef(0);
@@ -23,12 +24,6 @@ export function useAuthorizedFile(fileId: string | null) {
     authorized.current = true;
     return access.onAccessLost(() => { authorized.current = false; request.current++; clear(); });
   }, [access]);
-  useEffect(() => {
-    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); } }, { rootMargin: '200px' });
-    if (container.current) observer.observe(container.current);
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     let active = true;
     async function load() {
