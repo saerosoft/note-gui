@@ -101,6 +101,7 @@
 @keyframes note-loading { to { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .note-loading > span { animation: none; } }
 [data-chrome="document"] [data-note-tools] [data-primary] { background: var(--n-primary); color: var(--n-primary-ink); }
+[data-chrome="document"] [data-note-tools] [data-ai] { background: transparent; color: var(--n-soft); }
 [data-chrome="document"] [data-fixed-toolbar] { border-color: var(--n-line); }
 
 /* Version in the place of the text */
@@ -127,11 +128,13 @@
 .note-version:hover { background: var(--n-hover); }
 .note-version[aria-pressed="true"] { background: var(--n-accent-soft); }
 .note-info { gap: 0 !important; }
-.note-info-section { border-top: 1px solid var(--n-line); }
-.note-info-section:first-child, .note-host-info:empty + .note-info-section { border-top: 0; }
+/* The parts of the host stand in the same row as ours; the host puts them in order. */
+.note-host-info { display: contents; }
+.note-info-section { border-bottom: 1px solid var(--n-line); }
+[data-chrome="document"] .note-comment-tabs { display: none; }
+[data-chrome="document"] .note-comment { margin: 0; padding: 12px 0; border: 0; border-bottom: 1px solid var(--n-line); border-radius: 0; box-shadow: none; background: transparent; }
 .note-info-section > summary { padding: 11px 0; color: var(--n-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .note-info-section > div { padding-bottom: 14px; font-size: 13px; }
-.note-host-info:not(:empty) { padding-bottom: 14px; }
 
 @media (max-width: 47.99em) {
   [data-chrome="document"] [data-page-header] { height: 48px; padding: 0 4px; }

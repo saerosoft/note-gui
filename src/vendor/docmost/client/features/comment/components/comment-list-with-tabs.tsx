@@ -29,10 +29,10 @@ export default function CommentListWithTabs({ comments, canComment, isLoading, s
   }, [revealNewest]);
   return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
     <Tabs defaultValue="open" variant="default" style={{ flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
-      <Tabs.List justify="center"><Tabs.Tab value="open" aria-label={t("Comment list")} leftSection={<Badge size="sm" variant="light" color="blue">{count}</Badge>}>{t("Comments")}</Tabs.Tab></Tabs.List>
+      <Tabs.List justify="center" className="note-comment-tabs"><Tabs.Tab value="open" aria-label={t("Comment list")} leftSection={<Badge size="sm" variant="light" color="blue">{count}</Badge>}>{t("Comments")}</Tabs.Tab></Tabs.List>
       <ScrollArea style={{ flex: 1, minHeight: 120 }} scrollbarSize={5} type="scroll"><Tabs.Panel value="open" pt="xs" ref={list}>
         {!comments.items.length && !isLoading && showEmpty ? <Center py="xl"><Stack align="center" gap="xs"><IconMessageOff size={32} stroke={1.5} color="var(--mantine-color-dimmed)"/><Text size="sm" c="dimmed">{t("No comments yet.")}</Text></Stack></Center>
-          : comments.items.map(comment => <Paper shadow="sm" radius="md" p="sm" mb="sm" withBorder key={comment.id} data-comment-id={comment.id}><CommentListItem comment={comment}/></Paper>)}
+          : comments.items.map(comment => <Paper className="note-comment" shadow="sm" radius="md" p="sm" mb="sm" withBorder key={comment.id} data-comment-id={comment.id}><CommentListItem comment={comment}/></Paper>)}
         {comments.nextCursor !== null && <Button disabled={isLoading} onClick={onLoadMore}>{t("Load more comments")}</Button>}
       </Tabs.Panel></ScrollArea>
     </Tabs>

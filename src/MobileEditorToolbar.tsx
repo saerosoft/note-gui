@@ -146,6 +146,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
           <button
             type="button"
             className={`${classes.btn} ${classes.btnAi}`}
+            data-ai
             aria-label={t('AI assistant')}
             onClick={onOpenAssistant}
           >
