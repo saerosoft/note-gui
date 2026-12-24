@@ -222,7 +222,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
   useEffect(() => onAccessLost(() => {
-    sessionEpoch.current++; tabOwners.current = {}; lastEditVersionRef.current = {}; commit(() => ({})); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatestByNote({}); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); lostRef.current = {}; setLost({}); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
+    sessionEpoch.current++; openSequence.current++; setBusy(false); tabOwners.current = {}; lastEditVersionRef.current = {}; commit(() => ({})); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatestByNote({}); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); lostRef.current = {}; setLost({}); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
   }), [assistant, paneId]);
   const update = useCallback((id: string, transform: (draft: Draft) => Draft) => {
     const before = state.current[id];
@@ -258,7 +258,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (state.current[id]) {
       left.current.delete(id);
       showTabs(values => values.includes(id) ? values : [...values, id]);
-      activeRef.current = id; setActive(id); onLocation(id); arrive(); void recheck(id);
+      activeRef.current = id; setActive(id); setBusy(false); onLocation(id); arrive(); void recheck(id);
       return;
     }
     if (quiet) drop(tabsRef.current.filter(value => value !== before && !state.current[value]?.dirty && !hasPanelText(value)).slice(0, Math.max(0, tabsRef.current.length - 11)).map(value => { showTabs(values => values.filter(item => item !== value)); return value; }));
@@ -266,7 +266,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     setBusy(true); setError(''); const epoch = sessionEpoch.current;
     try {
       const note = await api.note(id);
-      if (epoch !== sessionEpoch.current || sequence !== openSequence.current) return;
+      if (sequence !== openSequence.current) return;
+      // The rights were read again meanwhile, so this answer may be an old one.
+      if (epoch !== sessionEpoch.current) { void open(id, { tab, focus, text }); return; }
       tabOwners.current[id] = Symbol(id);
       forgetNoteLost([id]);
       const cached = readCachedDraft(note.spaceId, note.id);
@@ -299,7 +301,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       arrive();
     }
     catch (e) {
-      if (epoch !== sessionEpoch.current || sequence !== openSequence.current) return;
+      if (sequence !== openSequence.current) return;
       if (quiet) setMissing({ id, failure: e as Error }); else setError((e as Error).message);
     } finally { if (sequence === openSequence.current) setBusy(false); }
   }
@@ -308,7 +310,6 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     const refresh = async () => {
       setContextEpoch(value => value + 1);
       const epoch = ++sessionEpoch.current;
-      openSequence.current++;
       await Promise.all(Object.keys(state.current).map(async id => {
         const owner = tabOwners.current[id];
         try {

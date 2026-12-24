@@ -16,6 +16,7 @@ class Server {
   keys = new Map<string, Note>();
   requests: SaveNote[] = [];
   gate: Promise<void> | undefined;
+  reading: Promise<void> | undefined;
   answer: 'ok' | 'offline' | 'lost' | 'forbidden' = 'ok';
   files: [string, string][] = [];
   constructor(...notes: [string, string, ...string[]][]) { for (const [id, title, ...text] of notes) this.notes.set(id, this.#note(id, title, doc(...text), 1)); }
@@ -46,6 +47,7 @@ class Server {
       note: async (id: string) => {
         if (id.startsWith('new:')) return this.#note(id, '', doc(''), 0);
         const note = this.notes.get(id);
+        await this.reading;
         if (this.answer === 'offline') throw new ApiError('서버에 연결하지 못했습니다.', 'NETWORK');
         if (!note) throw new ApiError('찾을 수 없습니다.', 'NOT_FOUND');
         return structuredClone(this.answer === 'forbidden' ? { ...note, canEdit: false } : note);
@@ -245,6 +247,19 @@ describe('the page of a note', () => {
     await pass(10_000);
     expect(screenText()).toBe('One');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('still opens a note when the notes are read again meanwhile', async () => {
+    const server = new Server(['a', 'Plan', 'One'], ['b', 'Notes', 'Two']);
+    await open(server);
+    let answer!: () => void;
+    server.reading = new Promise(resolve => { answer = resolve; });
+    act(() => { mounted!.openNote('b', { tab: 'new' }); });
+    act(() => { window.dispatchEvent(new Event('note-moved')); });
+    server.reading = undefined;
+    await act(async () => { answer(); });
+    await waitFor(() => expect(screenText()).toBe('Two'));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /Notes.*닫기/ }).disabled).toBe(false));
   });
 
   it('leaves an empty new note alone', async () => {
