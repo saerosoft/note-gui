@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { createNoteAccess, mountNoteCoreGui, type MountedNoteGui, type NoteCoreApi, type NoteDocumentAssistantContext } from './index';
 
 const savedBody: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Initial body' }] }] };
@@ -65,7 +66,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
-  localStorage.clear();
+  localStorage.clear(); writeAutoSavePreference({ enabled: false });
 });
 
 const newBody: JSONContent = { type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Overview' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Rewritten' }] }] };
@@ -206,7 +207,7 @@ describe('assistant patch application', () => {
     expect(api.save).not.toHaveBeenCalled();
     await act(() => context.applyPatch({ title: 'Saved title' }));
     const [first, second] = await act(() => Promise.all([context.save(), context.save()]));
-    expect([first, second].filter(Boolean)).toHaveLength(1);
+    expect([first, second]).toEqual([true, true]);
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.save).mock.calls[0][1]).toMatchObject({ title: 'Saved title' });
     await waitFor(() => expect(mounted!.getActiveDraft()?.dirty).toBe(false));
@@ -372,3 +373,6 @@ describe('assistant patch application', () => {
     expect(vi.mocked(api.upload).mock.calls[0][2]).toBeUndefined();
   });
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

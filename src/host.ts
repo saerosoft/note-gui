@@ -136,7 +136,7 @@ export type NoteDestination =
   | { kind: 'home' }
   | { kind: 'login' }
   | { kind: 'ask' | 'overview' | 'settings' | 'ruleImprovements'; spaceId: string }
-  | { kind: 'conflicts' | 'createAction'; spaceId: string; noteId: string }
+  | { kind: 'conflicts' | 'createAction' | 'note'; spaceId: string; noteId: string }
   | { kind: 'source'; spaceId: string; revisionId: string }
   | { kind: 'rule'; spaceId: string; rulesetId: string; versionId: string }
   | { kind: 'review'; spaceId: string; id: string; reviewKind: 'proposal' | 'changeSet'; operationId?: string }
@@ -150,6 +150,7 @@ export interface NoteAttachmentOpenRequest {
 }
 
 export type NoteHeaderExtraMenuIcon =
+  | 'find'
   | 'pin'
   | 'subpage'
   | 'duplicate'
@@ -166,6 +167,12 @@ export interface NoteHeaderExtraMenuItem {
   icon?: NoteHeaderExtraMenuIcon;
   tone?: 'default' | 'warning' | 'danger';
   dividerBefore?: boolean;
+  /** Document chrome: stands in the first group of the menu. */
+  first?: boolean;
+  /** Document chrome: `false` leaves the item to the menu of a tab. */
+  header?: boolean;
+  /** Document chrome: `false` leaves the item out on a narrow screen. */
+  phone?: boolean;
   disabled?: boolean;
   onSelect: (noteId: string) => void;
 }
@@ -186,6 +193,14 @@ export interface NoteHostActions {
   onDelete?: (noteId: string) => void;
   /** Returns extra host-owned page menu items merged into the title bar `...` menu and tab context menu. */
   getExtraMenuItems?: (noteId: string) => NoteHeaderExtraMenuItem[];
+  /** Document chrome: leads from the note back to the page before it. Renders the back button of a narrow screen. */
+  onBack?: () => void;
+  /** Document chrome: further facts for the line above the text, for example that an assistant wrote it. */
+  getFacts?: (noteId: string) => string[];
+  /** Document chrome: fills the first place of the "Info" tab with what only the host knows about the note. Returns the cleanup. */
+  mountInfo?: (container: HTMLElement, note: { spaceId: string; noteId: string }) => () => void;
+  /** Document chrome: fills the place below the text. Returns the cleanup. */
+  mountBelow?: (container: HTMLElement, note: { spaceId: string; noteId: string }) => () => void;
   /** Optional workspace property schema exposed inside the Note Properties panel for structured editing. */
   getPropertySchema?: () => NotePropertySchemaItem[];
 }
@@ -209,8 +224,11 @@ export type NoteToolbarMode = 'manual' | 'always' | 'mobile';
 export interface NoteAppearance {
   /** Host-controlled colour scheme. When set, the GUI ignores its own stored preference and OS setting. */
   colorScheme?: NoteColorScheme;
-  /** 'embedded' hides the GUI's own application header (brand, home link, global search, header toggles) for hosts that provide that chrome. Default 'full'. */
-  chrome?: 'full' | 'embedded';
+  /**
+   * 'embedded' hides the GUI's own application header (brand, home link, global search, header toggles) for hosts that provide that
+   * chrome. 'document' shows only the note: the host owns the navigation, the note tree and the address. Default 'full'.
+   */
+  chrome?: 'full' | 'embedded' | 'document';
   /** Controls formatting toolbar visibility: 'manual' (default menu toggle), 'mobile' (automatic touch toolbar on narrow screens), or 'always'. */
   toolbarMode?: NoteToolbarMode;
   /** When true, omits the multi-tab strip and integrates navigation controls directly into the page header for single-document mobile shells. */
@@ -218,6 +236,13 @@ export interface NoteAppearance {
   /** 'header' moves title editing into the page header bar and omits the redundant large inline title block. Default 'body'. */
   titlePlacement?: 'body' | 'header';
 }
+/** The notes on the screen; the host writes them into its own address. */
+export interface NoteLocation {
+  spaceId: string | null;
+  noteId: string | null;
+  rightNoteId: string | null;
+}
+
 export interface NoteCoreGuiOptions {
   api: NoteCoreApi;
   host: NoteHost;
@@ -227,6 +252,11 @@ export interface NoteCoreGuiOptions {
   associations?: NoteAssociationsApi;
   timeZone?: string;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Where to start. Together with `onLocationChange` the GUI neither reads nor writes the address of the page. */
+  location?: Partial<NoteLocation>;
+  onLocationChange?: (location: NoteLocation) => void;
+  /** Name of the signed-in person, for the line that says who changed the note last. */
+  userName?: string;
   appearance?: NoteAppearance;
   /** Editor display language; defaults to 'ko-KR'. */
   locale?: NoteLocale;
@@ -263,11 +293,22 @@ export interface NoteOpenOptions {
   spaceId?: string;
   /** Optional target pane when split view is active. Defaults to the currently active pane. */
   pane?: 'left' | 'right';
+  /** 'current' puts the note into the open tab, 'new' into its own. Defaults to 'new'; a note that is open already comes to the front. */
+  tab?: 'current' | 'new';
+  /** Puts the cursor into the title, for a new note. */
+  focus?: 'title';
+  /** Scrolls to this text of the note and marks it for a moment. */
+  text?: string;
 }
 
 export interface MountedNoteGui {
   unmount: () => void;
+  /** Text that the server does not have yet. */
   hasUnsavedChanges: () => boolean;
+  /** True when leaving the page now would lose something: a failed save, an unsent comment, an open diagram change. */
+  blocksLeaving: () => boolean;
+  /** Saves every open note now; true when nothing is left. */
+  saveAll: () => Promise<boolean>;
   setAppearance: (appearance: NoteAppearance) => void;
   /** Switches the editor display language in place without remounting. */
   setLocale: (locale: NoteLocale) => void;

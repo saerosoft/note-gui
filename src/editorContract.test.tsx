@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { Editor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { api } from './api';
 import { ApiError } from './access';
 import { linkHref } from './docmost/safeLinkUrl';
@@ -90,7 +91,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   mounted?.unmount(); mounted = undefined; captured = null;
-  cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; localStorage.clear();
+  cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; localStorage.clear(); writeAutoSavePreference({ enabled: false });
 });
 
 describe('editor link rule', () => {
@@ -207,6 +208,7 @@ describe('note-level access loss', () => {
     const noteApi = makeApi();
     vi.mocked(noteApi.save).mockRejectedValue(new ApiError('요청한 정보를 찾을 수 없습니다.', 'NOT_FOUND'));
     const { editor } = await mountGui(noteApi);
+    vi.mocked(noteApi.note).mockRejectedValue(new ApiError('요청한 정보를 찾을 수 없습니다.', 'NOT_FOUND'));
     act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' unsaved words'); });
     await waitFor(() => expect(mounted!.getActiveDraft()?.dirty).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -271,3 +273,6 @@ describe('diagram slash inserts', () => {
     expect(editor.getJSON().content!.map(node => node.type)).toContain('drawio');
   });
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

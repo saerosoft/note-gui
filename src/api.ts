@@ -7,14 +7,14 @@ interface WireRelation {
   id: string; fromNoteId: string; toNoteId: string; predicate: RelationPredicate; legacyPredicate: string | null; kind: RelationKind;
   reviewState: RelationReviewState; revision: number; validFrom: string | null; validTo: string | null; evidenceIds: string[]; provenance: string; actorLabel: string | null;
 }
-interface WireNote { id: string; spaceId: string; ownerId: string; title: string; revision: number; richBody: string | null; authoredBody: string | null; bodyOrigin: KnowledgeBodyOrigin; body: string; visibility: Visibility; parentId: string | null; canEdit: boolean }
+interface WireNote { id: string; spaceId: string; ownerId: string; title: string; revision: number; richBody: string | null; authoredBody: string | null; bodyOrigin: KnowledgeBodyOrigin; body: string; visibility: Visibility; parentId: string | null; canEdit: boolean; updatedAt?: string }
 interface WireProvenance {
   knowledgeAccumulations: { changeSetId: string; spaceId: string; title: string; evidence: { revisionId: string; spaceId: string; title: string }[]; rules: { rulesetId: string; versionId: string; name: string; versionNumber: number }[] }[];
   reviewProposals: { id: string; spaceId: string; reason: string; status: Provenance['reviews'][number]['status'] }[];
   noteActions: { id: string; spaceId: string; title: string }[];
 }
 interface WireProperty { id: string; name: string; valueType: PropertyValue['valueType']; textValue: string | null; numberValue: string | null; dateValue: string | null; booleanValue: boolean | null }
-const fields = 'id spaceId ownerId title revision richBody body authoredBody bodyOrigin visibility parentId canEdit';
+const fields = 'id spaceId ownerId title revision richBody body authoredBody bodyOrigin visibility parentId canEdit updatedAt';
 const key = () => crypto.randomUUID();
 export function parseBody(value: string | null, plain: string): JSONContent {
   if (!value) return { type: 'doc', content: plain.split('\n').map(text => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) })) };
@@ -22,8 +22,8 @@ export function parseBody(value: string | null, plain: string): JSONContent {
   if (parsed.type !== 'doc') throw new ApiError(docmostI18n.t('Unsupported document format. The original was not changed.'), 'SCHEMA');
   return parsed;
 }
-async function mapNote(value: WireNote): Promise<Note> {
-  return { id: value.id, spaceId: value.spaceId, title: value.title, revision: value.revision, bodyJson: parseBody(value.richBody, value.authoredBody ?? value.body), bodyOrigin: value.bodyOrigin, presentation: { bodyOrigin: value.bodyOrigin }, visibility: value.visibility, parentId: value.parentId, canEdit: value.canEdit };
+async function mapNote(value: WireNote, last?: { editorName: string | null }): Promise<Note> {
+  return { ...(value.updatedAt ? { updatedAt: value.updatedAt } : {}), ...(last ? { editorName: last.editorName } : {}), id: value.id, spaceId: value.spaceId, title: value.title, revision: value.revision, bodyJson: parseBody(value.richBody, value.authoredBody ?? value.body), bodyOrigin: value.bodyOrigin, presentation: { bodyOrigin: value.bodyOrigin }, visibility: value.visibility, parentId: value.parentId, canEdit: value.canEdit };
 }
 function page<T>(items: T[], cursor: (value: T) => string, size: number): Page<T> { return { items, nextCursor: items.length === size ? cursor(items[items.length - 1]) : null }; }
 export const api: NoteApi = {
@@ -36,9 +36,9 @@ export const api: NoteApi = {
     return (await graphql<{ noteAncestors: { id: string; title: string }[] }>('query($id:UUID!){noteAncestors(id:$id){id title}}', { id })).noteAncestors;
   },
   async note(id) {
-    const result = (await graphql<{ knowledgeNote: WireNote | null }>(`query($id:UUID!){knowledgeNote(id:$id){${fields}}}`, { id })).knowledgeNote;
+    const { knowledgeNote: result, noteRevisions } = await graphql<{ knowledgeNote: WireNote | null; noteRevisions?: { editorName: string | null }[] }>(`query($id:UUID!){knowledgeNote(id:$id){${fields}} noteRevisions(noteId:$id,offset:0,limit:1){editorName}}`, { id });
     if (!result) throw new ApiError(docmostI18n.t('The note was not found or you cannot view it.'), 'NOT_FOUND');
-    return mapNote(result);
+    return mapNote(result, noteRevisions?.[0]);
   },
   async findNotes(spaceId, query) {
     return (await graphql<{ knowledgeNotes: { id: string; title: string }[] }>('query($spaceId:UUID!,$query:String){knowledgeNotes(spaceId:$spaceId,query:$query,offset:0,limit:20){id title}}', { spaceId, query })).knowledgeNotes;
@@ -73,8 +73,8 @@ export const api: NoteApi = {
       actions: value.noteActions,
     };
   },
-  async create({ spaceId, title, parentId, visibility, idempotencyKey }) {
-    return mapNote((await graphql<{ createKnowledgeNote: WireNote }>(`mutation($input:CreateNoteInput!){createKnowledgeNote(input:$input){${fields}}}`, { input: { spaceId, title, body: '', visibility, idempotencyKey, ...(parentId ? { parentId } : {}) } })).createKnowledgeNote);
+  async create({ spaceId, title, parentId, visibility, idempotencyKey, body }) {
+    return mapNote((await graphql<{ createKnowledgeNote: WireNote }>(`mutation($input:CreateNoteInput!){createKnowledgeNote(input:$input){${fields}}}`, { input: { spaceId, title, body: body ?? '', visibility, idempotencyKey, ...(parentId ? { parentId } : {}) } }, 'extension', body !== undefined)).createKnowledgeNote);
   },
   async accumulations(noteId, cursor) {
     const offset = Number(cursor || 0);
@@ -99,7 +99,7 @@ export const api: NoteApi = {
     return { noteId: value.noteId, revision: value.revision, bodyOrigin: value.bodyOrigin, items: value.items, nextCursor: value.hasNext ? String(offset + 20) : null };
   },
   async save(id, input) {
-    return mapNote((await graphql<{ saveRichNote: WireNote }>(`mutation($id:UUID!,$input:SaveRichNoteInput!){saveRichNote(id:$id,input:$input){${fields}}}`, { id, input: { expectedRevision: input.expectedRevision, title: input.title, richBody: JSON.stringify(input.bodyJson), schemaVersion: 1, idempotencyKey: input.idempotencyKey } })).saveRichNote);
+    return mapNote((await graphql<{ saveRichNote: WireNote }>(`mutation($id:UUID!,$input:SaveRichNoteInput!){saveRichNote(id:$id,input:$input){${fields}}}`, { id, input: { expectedRevision: input.expectedRevision, title: input.title, richBody: JSON.stringify(input.bodyJson), schemaVersion: 1, idempotencyKey: input.idempotencyKey } }, 'extension', true)).saveRichNote);
   },
   async move(noteIds, parentId, spaceId) {
     const notes = await Promise.all(noteIds.map(id => api.note(id)));

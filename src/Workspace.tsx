@@ -3,6 +3,7 @@ import { ActionIcon, Alert, Button, Modal, Text, Tooltip } from '@mantine/core';
 import { IconLayoutColumns, IconLayoutSidebar } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import type { NoteCoreApi } from './model';
+import type { NoteLocation, NoteOpenOptions } from './host';
 import { NoteTree } from './NoteTree';
 import { NotePicker } from './NotePicker';
 import { Pane } from './Pane';
@@ -15,7 +16,9 @@ import GlobalAppShell from './vendor/docmost/client/components/layouts/global/gl
 import SidebarToggle from './vendor/docmost/client/components/ui/sidebar-toggle-button';
 import { SpaceSidebar } from './vendor/docmost/client/features/space/components/sidebar/space-sidebar';
 
-export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
+type Request = Pick<NoteOpenOptions, 'tab' | 'focus' | 'text'> & { sequence: number };
+interface Props { api: NoteCoreApi; location?: Partial<NoteLocation>; onLocationChange?: (location: NoteLocation) => void; userName?: string }
+export function Workspace({ api: suppliedApi, location, onLocationChange, userName }: Props) {
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
   const assistant = useNoteAssistant();
@@ -24,15 +27,16 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   const { onNavigate } = useNoteHost();
   const destination = useNoteDestination();
   const { chrome } = useNoteAppearance();
-  const embedded = chrome === 'embedded';
-  const params = new URLSearchParams(window.location.search);
+  const embedded = chrome !== 'full';
+  const document = chrome === 'document';
+  const [params] = useState(() => onLocationChange ? new URLSearchParams(Object.entries({ space: location?.spaceId, note: location?.noteId, right: location?.rightNoteId }).filter((entry): entry is [string, string] => !!entry[1])) : new URLSearchParams(window.location.search));
   const access = useSpaceAccess(api);
   const { spaces } = access;
   const [spaceId, setSpaceId] = useState<string | null>(params.get('space'));
   const [left, setLeft] = useState<string | null>(params.get('note'));
   const [right, setRight] = useState<string | null>(params.get('right'));
-  const [leftSeq, setLeftSeq] = useState(0);
-  const [rightSeq, setRightSeq] = useState(0);
+  const [leftRequest, setLeftRequest] = useState<Request>({ sequence: 0 });
+  const [rightRequest, setRightRequest] = useState<Request>({ sequence: 0 });
   const [split, setSplit] = useState(params.has('right'));
   const [target, setTarget] = useState('left');
   const [searchOpened, setSearchOpened] = useState(false);
@@ -57,19 +61,20 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   useEffect(() => {
     // Preserve the requested URL after access loss so a later sign-in can restore authorized locations.
     if (accessLost.current) return;
+    if (onLocationChange) { onLocationChange({ spaceId, noteId: left, rightNoteId: split ? right : null }); return; }
     const query = new URLSearchParams();
     if (spaceId) query.set('space', spaceId);
     if (left) query.set('note', left);
     if (right && split) query.set('right', right);
     window.history.replaceState(null, '', `${window.location.pathname}?${query}`);
-  }, [spaceId, left, right, split]);
+  }, [spaceId, left, right, split, onLocationChange]);
   useEffect(() => {
     const leave = (event: BeforeUnloadEvent) => {
-      if (dirty.current.left || dirty.current.right) { event.preventDefault(); event.returnValue = ''; }
+      if (navigation ? navigation.blocksLeaving() : dirty.current.left || dirty.current.right) { event.preventDefault(); event.returnValue = ''; }
     };
     window.addEventListener('beforeunload', leave);
     return () => window.removeEventListener('beforeunload', leave);
-  }, []);
+  }, [navigation]);
   useEffect(() => {
     if (embedded) return;
     const search = (event: KeyboardEvent) => {
@@ -102,16 +107,19 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
     if (split) { dirty.current.right = false; reportDirty(dirty.current.left); }
     setSplit(value => !value); setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left');
   }
-  function open(id: string, paneOverride?: 'left' | 'right') {
-    const useRight = splitRef.current && (paneOverride ? paneOverride === 'right' : targetRef.current === 'right');
+  function open(id: string, { pane, tab, focus, text }: NoteOpenOptions = {}) {
+    if (pane === 'right' && !splitRef.current) { splitRef.current = true; setSplit(true); }
+    const useRight = splitRef.current && (pane ? pane === 'right' : targetRef.current === 'right');
+    const request = (value: Request) => ({ tab, focus, text, sequence: value.sequence + 1 });
     if (useRight) {
       setRight(id);
-      setRightSeq(value => value + 1);
+      setRightRequest(request);
     } else {
       setLeft(id);
-      setLeftSeq(value => value + 1);
+      setLeftRequest(request);
     }
   }
+  const beside = (id: string) => open(id, { pane: 'right' });
   useEffect(() => {
     navigation?.setActivePane(split && target === 'right' ? 'Right' : 'Left');
   }, [navigation, split, target]);
@@ -130,19 +138,19 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
         dirty.current = { left: false, right: false };
         reportDirty(false);
         setLeft(noteId);
-        setLeftSeq(value => value + 1);
+        setLeftRequest(value => ({ tab: options.tab, focus: options.focus, text: options.text, sequence: value.sequence + 1 }));
         return;
       }
-      open(noteId, options?.pane);
+      open(noteId, options);
     });
   }, [navigation, assistant, reportDirty, t]);
   const currentSpace = spaces.find(value => value.id === spaceId);
   const askHref = spaceId ? destination({ kind: 'ask', spaceId }) : undefined;
   return <NotePolicyContext.Provider value={access.policies}><div className="note-gui-root" data-chrome={chrome}>
     {access.failure && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>{t('Recheck access')}</Button></Alert>}
-    {(!access.ready || access.refreshing) && <Text p="md" role="status">{t('Checking access…')}</Text>}
-    <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={!access.ready || access.refreshing || !!access.failure}>
-      <GlobalAppShell embedded={embedded} header={{
+    {!document && (!access.ready || access.refreshing) && <Text p="md" role="status">{t('Checking access…')}</Text>}
+    <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={document ? !access.ready && !!access.failure : !access.ready || access.refreshing || !!access.failure}>
+      <GlobalAppShell embedded={embedded} document={document} header={{
         homeHref: destination({ kind: 'home' }), askHref,
         onNavigate: navigate, onSearch: () => setSearchOpened(true), searchDisabled: !spaceId,
         split, onSplit: toggleSplit,
@@ -155,7 +163,7 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
         {spaceId && <NoteTree key={spaceId} api={api} spaceId={spaceId} activeNoteId={target === 'right' && split ? right : left}
           onOpen={id => { open(id); closeMobile(); }}/>}
       </SpaceSidebar>}>{controls => {
-        const navControls = embedded ? <>
+        const navControls = embedded && !document ? <>
           <Tooltip label={t('Page navigation')} withinPortal={false}>
             <SidebarToggle aria-label={t('Page navigation')} aria-controls="page-navigation" opened={controls.mobileOpened}
               onClick={controls.toggleMobile} hiddenFrom="sm" size="sm"/>
@@ -174,11 +182,11 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
         return <>
           {error && <Alert color="red" role="alert">{error} {destination({ kind: 'login' }) && <a href={destination({ kind: 'login' })} onClick={navigate}>{t('Sign in')}</a>}</Alert>}
           <div className="note-gui-panes" data-split={split}>
-            <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} requestSeq={leftSeq} onLocation={setLeft}
-              onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
-              leadingTabControls={navControls} trailingTabControls={!split ? splitControl : undefined}/>
-            {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} requestSeq={rightSeq} onLocation={setRight}
-              onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId ? controls.openMobile : undefined}
+            <Pane key={`${spaceId}:left`} api={api} paneId="Left" requestedId={left} request={leftRequest} userName={userName} onLocation={setLeft} onBeside={beside}
+              onSplit={toggleSplit} split={split} onDirty={leftDirty} onActivate={() => { setTarget('left'); assistant?.setActivePane('Left'); navigation?.setActivePane('Left'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
+              leadingTabControls={navControls} trailingTabControls={!split && !document ? splitControl : undefined}/>
+            {split && <Pane key={`${spaceId}:right`} api={api} paneId="Right" requestedId={right} request={rightRequest} userName={userName} onLocation={setRight}
+              onSplit={toggleSplit} split={split} onDirty={rightDirty} onActivate={() => { setTarget('right'); assistant?.setActivePane('Right'); navigation?.setActivePane('Right'); }} onOpenTree={spaceId && !document ? controls.openMobile : undefined}
               trailingTabControls={splitControl}/>}
           </div>
         </>;

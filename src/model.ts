@@ -6,6 +6,8 @@ export interface Note {
   id: string; spaceId: string; title: string; revision: number; bodyJson: JSONContent; bodyOrigin?: KnowledgeBodyOrigin;
   presentation?: NotePresentation;
   visibility: Visibility; canEdit: boolean; parentId: string | null;
+  /** When the text was last changed, and by whom. */
+  updatedAt?: string; editorName?: string | null;
 }
 export interface TreeNote {
   id: string; title: string; parentId: string | null; hasChildren: boolean; revision: number;
@@ -69,12 +71,13 @@ export interface CurrentKnowledgeItem {
 }
 export interface CurrentKnowledgePage extends Page<CurrentKnowledgeItem> { noteId: string; revision: number; bodyOrigin: KnowledgeBodyOrigin }
 export interface SaveNote { title: string; bodyJson: JSONContent; expectedRevision: number; idempotencyKey: string }
-export interface CreateNote { spaceId: string; title: string; parentId: string | null; visibility: Visibility; idempotencyKey: string }
+export interface CreateNote { spaceId: string; title: string; parentId: string | null; visibility: Visibility; idempotencyKey: string; /** Plain text to start with. */ body?: string }
 export interface AddComment { body: string; idempotencyKey: string }
 export interface NoteCoreApi {
   spaces(): Promise<Space[]>;
   tree(spaceId: string, parentId: string | null, cursor: string | null): Promise<Page<TreeNote>>;
   ancestors(id: string): Promise<NoteSummary[]>;
+  /** Revision 0 is a note that the server does not have yet; its first `save` may answer with another id, and the GUI goes on under that one. */
   note(id: string): Promise<Note>;
   findNotes(spaceId: string, query: string): Promise<NoteSummary[]>;
   create(input: CreateNote): Promise<Note>;

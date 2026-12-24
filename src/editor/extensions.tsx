@@ -192,7 +192,7 @@ function tableCellAttributes(parentAttrs: Attributes): Attributes {
 
 export function editorExtensions() {
   return [
-    StarterKit.configure({ link: false, orderedList: false, codeBlock: false }),
+    StarterKit.configure({ link: false, orderedList: false, codeBlock: false, dropcursor: { width: 2, color: false, class: 'note-drop-line' } }),
     CodeBlockLowlight.extend({ addNodeView() { return ReactNodeViewRenderer(CodeBlockView); } }).configure({ lowlight: codeLowlight }),
     OrderedList.extend({ addAttributes() { const attrs: Attributes = this.parent?.() || {}; delete attrs.type; return attrs; } }),
     Link.extend({ addAttributes() { return { href: { default: null, parseHTML: element => linkHref(element.getAttribute('href') ?? '') }, title: { default: null } }; } })

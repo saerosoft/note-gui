@@ -2,6 +2,7 @@
 import { MantineProvider } from '@mantine/core';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { App } from './App';
 import type { Space } from './model';
 
@@ -208,3 +209,6 @@ it.each(['request deadline', 'stalled check'])('shows the access-check timeout c
   await settle();
   expect(screen.getByRole('treeitem', { name: 'Cached folder' })).toBeTruthy();
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

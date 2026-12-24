@@ -45,8 +45,11 @@ export async function request(path: string, init: RequestInit = {}, scope: 'core
   if (method !== 'GET') headers.set('X-XSRF-TOKEN', await token());
   if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');
   let response: Response;
-  try { response = await fetch(path, { ...init, headers, signal, credentials: 'same-origin', cache: 'no-store' }); }
-  catch (error) { throw networkFailure(networkMessage(), error); }
+  const send = (keepalive?: boolean) => fetch(path, { ...init, headers, signal, credentials: 'same-origin', cache: 'no-store', ...(keepalive === undefined ? {} : { keepalive }) });
+  try {
+    // A browser limits what may outlive the page; a refusal for that reason sends the same request once more the usual way.
+    response = await send(init.keepalive).catch(error => { if (init.keepalive && !signal.aborted && navigator.onLine !== false) return send(false); throw error; });
+  } catch (error) { throw networkFailure(networkMessage(), error); }
   if (response.status === 401 || response.status === 403) {
     if (response.status === 401) revokeIdentity(); else if (scope === 'core') clearAccess();
     throw new ApiError(scope === 'extension' && response.status === 403 ? docmostI18n.t('Check your access to this feature.') : docmostI18n.t('Check your sign-in or access permissions. Open material has been cleared.'), 'ACCESS_DENIED');
@@ -60,9 +63,14 @@ export async function request(path: string, init: RequestInit = {}, scope: 'core
   return response;
 }
 
-export async function graphql<T>(query: string, variables: object = {}, scope: 'core' | 'extension' = 'core'): Promise<T> {
+/** The browser lets requests up to 64 KB finish after their page is closed. */
+const KEEPALIVE_LIMIT = 60_000;
+export const survivesClosing = (body: string) => new Blob([body]).size <= KEEPALIVE_LIMIT;
+
+export async function graphql<T>(query: string, variables: object = {}, scope: 'core' | 'extension' = 'core', keepalive = false): Promise<T> {
   const epoch = legacyAccess.generation;
-  const response = await request('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) }, scope);
+  const payload = JSON.stringify({ query, variables });
+  const response = await request('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, ...(keepalive && survivesClosing(payload) ? { keepalive } : {}) }, scope);
   let body: { data?: T; errors?: { message: string; extensions?: { code?: string; classification?: string; field?: string } }[] };
   try { body = await response.json(); } catch (error) {
     if (epoch !== legacyAccess.generation) throw new ApiError(docmostI18n.t('Access permissions have changed.'), 'ACCESS_DENIED');

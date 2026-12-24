@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import type { JSONContent } from '@tiptap/core';
 import { createNoteAccess } from './access';
 import { mountNoteCoreGui, type MountedNoteGui } from './index';
@@ -53,7 +54,7 @@ let container: HTMLDivElement;
 let mounted: MountedNoteGui | undefined;
 
 beforeEach(() => {
-  localStorage.clear();
+  localStorage.clear(); writeAutoSavePreference({ enabled: false });
   document.documentElement.removeAttribute('data-mantine-color-scheme');
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -77,7 +78,7 @@ afterEach(() => {
     mounted = undefined;
   }
   container.remove();
-  localStorage.clear();
+  localStorage.clear(); writeAutoSavePreference({ enabled: false });
   document.documentElement.removeAttribute('data-mantine-color-scheme');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -260,3 +261,6 @@ it('removes app header and Ctrl+K hijack in embedded chrome while keeping sideba
   fireEvent.click(within(nav).getByRole('button', { name: '검색' }));
   expect(await screen.findByRole('dialog', { name: '노트 검색' })).toBeTruthy();
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

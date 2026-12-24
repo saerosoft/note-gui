@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MantineProvider } from '@mantine/core';
 import type { Editor, JSONContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { ApiError, createNoteAccess } from './access';
 import { DocmostPaneProvider } from './docmost/DocmostPaneProvider';
 import { docmostI18n } from './docmost/i18n';
@@ -46,7 +47,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
-  localStorage.clear();
+  localStorage.clear(); writeAutoSavePreference({ enabled: false });
   await act(() => docmostI18n.changeLanguage('ko-KR'));
 });
 
@@ -621,3 +622,6 @@ describe('embedded image and attachment tap focus and sizing', () => {
     expect(screen.queryByRole('toolbar', { name: '이미지 크기' })).toBeNull();
   });
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

@@ -146,6 +146,8 @@ it('forwards parentId when creating a child note through createKnowledgeNote', a
   expect(graphql).toHaveBeenLastCalledWith(
     expect.stringContaining('createKnowledgeNote'),
     { input: { spaceId: 'space-1', title: 'Child', body: '', visibility: 'SPACE', idempotencyKey: 'k-1', parentId: 'parent-1' } },
+    'extension',
+    false,
   );
 });
 it('uses extension scope for deleteAttachment so action-level FORBIDDEN does not revoke workspace access', async () => {

@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 export const DRAFT_CACHE_STORAGE_KEY = 'note-gui:drafts:v1';
 export const DRAFT_CACHE_CHANGE_EVENT = 'note-gui-drafts-changed';
-export const AUTOSAVE_STORAGE_KEY = 'note-gui:autosave:v1';
+export const AUTOSAVE_STORAGE_KEY = 'note-gui:autosave:v2';
 export const AUTOSAVE_CHANGE_EVENT = 'note-gui-autosave-changed';
 
 export interface CachedNoteDraft {
@@ -11,15 +11,19 @@ export interface CachedNoteDraft {
   title: string;
   body: JSONContent;
   baseRevision: number;
+  /** The saved text that the draft started from; with it a draft joins a note that changed meanwhile. */
+  base?: { title: string; body: JSONContent };
   updatedAt: string;
 }
 
 export interface AutoSavePreference {
+  /** On unless the user turned it off. */
   enabled: boolean;
-  delayMinutes: number;
 }
 
-const DEFAULT_AUTOSAVE: AutoSavePreference = { enabled: false, delayMinutes: 2 };
+/** A note saves itself this long after the last letter. */
+export const AUTOSAVE_DELAY = 20_000;
+const DEFAULT_AUTOSAVE: AutoSavePreference = { enabled: true };
 
 function readDraftMap(): Record<string, CachedNoteDraft> {
   if (typeof window === 'undefined') return {};
@@ -42,7 +46,12 @@ function writeDraftMap(map: Record<string, CachedNoteDraft>): void {
       window.localStorage.setItem(DRAFT_CACHE_STORAGE_KEY, JSON.stringify(map));
     }
   } catch {
-    // Ignore storage quota or private browsing errors.
+    // The text matters more than the version it started from.
+    try {
+      window.localStorage.setItem(DRAFT_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(Object.entries(map).map(([id, { base: _base, ...draft }]) => [id, draft]))));
+    } catch {
+      // Ignore storage quota or private browsing errors.
+    }
   }
   const dirtyNoteIds = Object.keys(map);
   window.dispatchEvent(new CustomEvent<{ dirtyNoteIds: string[] }>(DRAFT_CACHE_CHANGE_EVENT, { detail: { dirtyNoteIds } }));
@@ -63,6 +72,7 @@ export function writeCachedDraft(draft: CachedNoteDraft): void {
     title: draft.title,
     body: draft.body,
     baseRevision: draft.baseRevision,
+    ...(draft.base ? { base: draft.base } : {}),
     updatedAt: draft.updatedAt,
   };
   writeDraftMap(map);
@@ -112,10 +122,7 @@ export function subscribeCachedDrafts(listener: (dirtyNoteIds: string[]) => void
 }
 
 export function normalizeAutoSavePreference(input?: Partial<AutoSavePreference>): AutoSavePreference {
-  const enabled = Boolean(input?.enabled);
-  const rawMinutes = Number(input?.delayMinutes ?? DEFAULT_AUTOSAVE.delayMinutes);
-  const delayMinutes = Number.isFinite(rawMinutes) ? Math.min(60, Math.max(1, Math.round(rawMinutes))) : DEFAULT_AUTOSAVE.delayMinutes;
-  return { enabled, delayMinutes };
+  return { enabled: input?.enabled !== false };
 }
 
 export function readAutoSavePreference(): AutoSavePreference {

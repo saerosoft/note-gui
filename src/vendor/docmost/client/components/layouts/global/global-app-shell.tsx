@@ -17,12 +17,14 @@ export interface ShellControls {
 interface Props {
   children: ReactNode | ((controls: ShellControls) => ReactNode);
   embedded?: boolean;
+  /** Only the page itself: no header, no sidebar. */
+  document?: boolean;
   header: Omit<AppHeaderProps, 'mobileOpened' | 'desktopOpened' | 'toggleMobile' | 'toggleDesktop'>;
   sidebar: (closeMobile: () => void) => ReactNode;
 }
 
 /** Docmost's core AppShell, with explicit slots instead of upstream routes and global account state. */
-export default function GlobalAppShell({ children, embedded = false, header, sidebar }: Props) {
+export default function GlobalAppShell({ children, embedded = false, document = false, header, sidebar }: Props) {
   const { t } = useTranslation();
   const [mobileOpened, setMobileOpened] = useState(false);
   const [desktopOpened, setDesktopOpened] = useState(true);
@@ -47,6 +49,7 @@ export default function GlobalAppShell({ children, embedded = false, header, sid
   }, [resize, stopResizing]);
 
   const controls: ShellControls = { mobileOpened, desktopOpened, openMobile, toggleMobile, toggleDesktop };
+  if (document) return <div id="main-content" tabIndex={-1} className={layout.main + " " + layout.embeddedMain}>{typeof children === 'function' ? children(controls) : children}</div>;
   return <>
     <SkipToMain/>
     <AppShell mode={embedded ? 'static' : 'fixed'} zIndex={30} header={embedded ? undefined : { height: 45 }} navbar={{

@@ -14,6 +14,7 @@ export function createKmsNoteHost(onNavigate?: NoteHost['onNavigate']): NoteHost
       case 'overview': return webUrl(`${path}/knowledge`);
       case 'settings': return webUrl(`${path}/settings`);
       case 'ruleImprovements': return webUrl(`${path}/rules?stage=improvements`);
+      case 'note': return webUrl(`${path}/knowledge/${enc(value.noteId)}`);
       case 'conflicts': return webUrl(`${path}/knowledge/conflicts?note=${enc(value.noteId)}`);
       case 'createAction': return webUrl(`${path}/actions/new?note=${enc(value.noteId)}`);
       case 'source': return webUrl(`${path}/source-revisions/${enc(value.revisionId)}`);

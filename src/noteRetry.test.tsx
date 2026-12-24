@@ -2,6 +2,7 @@
 import { MantineProvider } from '@mantine/core';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { api } from './api';
 import type { Note, Visibility } from './model';
 import { NotePanels } from './NotePanels';
@@ -170,3 +171,6 @@ it('uses a new comment identity when the member deliberately replaces its body',
   expect(value.savedComments.map(value => value.body)).toEqual(['First comment', 'Replacement comment']);
   expect(value.comments[1].input.idempotencyKey).not.toBe(value.comments[0].input.idempotencyKey);
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

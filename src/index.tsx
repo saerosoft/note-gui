@@ -10,9 +10,10 @@ import '@fontsource-variable/noto-sans-kr/wght.css';
 import './vendor/docmost/client/styles/a11y-overrides.css';
 import { theme, mantineCssResolver } from './vendor/docmost/client/theme';
 import './integration.css';
+import './document.css';
 import { Workspace } from './Workspace';
 import { createNoteSession, NoteDirtyContext, NoteHostProvider, type NoteSession } from './hostRuntime';
-import { createNoteDateTimeFormatter, NoteDateTimeContext } from './dateTime';
+import { createNoteDateTimeFormatter, NoteDateTimeContext, NoteTimeZoneContext } from './dateTime';
 import { createNoteAppearanceStore, NoteAppearanceContext, type NoteAppearanceStore } from './appearance';
 import { createAssistantController, NoteAssistantContext } from './assistantRuntime';
 import { createNavigationController, NoteNavigationContext } from './navigationRuntime';
@@ -46,6 +47,7 @@ export type {
   NoteHostActions,
   NoteHostAssistantBridge,
   NoteLocale,
+  NoteLocation,
   NoteOpenOptions,
   NotePropertySchemaItem,
   NoteToolbarMode,
@@ -92,7 +94,7 @@ function LocalizedDateTime({ timeZone, children }: { timeZone?: string; children
   useTranslation(undefined, { i18n: docmostI18n });
   const locale = activeNoteLocale();
   const dateTime = useMemo(() => createNoteDateTimeFormatter(timeZone, locale), [timeZone, locale]);
-  return <NoteDateTimeContext.Provider value={dateTime}>{children}</NoteDateTimeContext.Provider>;
+  return <NoteTimeZoneContext.Provider value={timeZone}><NoteDateTimeContext.Provider value={dateTime}>{children}</NoteDateTimeContext.Provider></NoteTimeZoneContext.Provider>;
 }
 
 /** The extracted Docmost workspace, including its original theme and editor styles. */
@@ -112,7 +114,7 @@ function NoteGui({ appearanceStore, drawioOriginStore, colorSchemeManager, sessi
   return <I18nextProvider i18n={docmostI18n}><MantineProvider theme={noteTheme} cssVariablesResolver={mantineCssResolver} defaultColorScheme="light" colorSchemeManager={colorSchemeManager} forceColorScheme={appearance.colorScheme}>
     <NoteAppearanceContext.Provider value={appearance}>
       <NoteDrawioOriginContext.Provider value={drawioOrigin}>
-        {'host' in options ? <NoteHostProvider {...options} session={session}><Workspace api={options.api}/></NoteHostProvider> : <Suspense fallback={<p role="status">Loading notes…</p>}><LegacyApp {...options}/></Suspense>}
+        {'host' in options ? <NoteHostProvider {...options} session={session}><Workspace api={options.api} location={options.location} onLocationChange={options.onLocationChange} userName={options.userName}/></NoteHostProvider> : <Suspense fallback={<p role="status">Loading notes…</p>}><LegacyApp {...options}/></Suspense>}
       </NoteDrawioOriginContext.Provider>
     </NoteAppearanceContext.Provider>
   </MantineProvider></I18nextProvider>;
@@ -154,6 +156,8 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   );
   return {
     hasUnsavedChanges: () => !disposed && dirty,
+    blocksLeaving: () => !disposed && navigationController.blocksLeaving(),
+    saveAll: async () => disposed || navigationController.saveAll(),
     setAppearance: (appearance: NoteAppearance) => {
       if (disposed) return;
       appearanceStore.set(appearance);

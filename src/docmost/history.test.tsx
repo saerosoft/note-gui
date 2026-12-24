@@ -23,7 +23,7 @@ function show(dirty = false) {
   const restore = vi.fn().mockResolvedValue({ ...note, revision: 8 });
   const restored = vi.fn();
   render(<DocmostPaneProvider><NotePanels api={{ ...api, history, restore, comments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }} note={note} dirty={dirty} onRestore={restored} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
-  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  fireEvent.click(screen.getByRole('tab', { name: '기록' }));
   return { history, restore, restored };
 }
 
@@ -32,7 +32,7 @@ it.each(['comments', 'history'] as const)('passes an empty continuation through 
     .mockResolvedValueOnce({ items: [], nextCursor: null });
   const client = { ...api, comments: panel === 'comments' ? read : vi.fn().mockResolvedValue({ items: [], nextCursor: null }), history: panel === 'history' ? read : vi.fn().mockResolvedValue({ items: revisions, nextCursor: null }) };
   render(<DocmostPaneProvider><NotePanels api={client} note={note} dirty={false} panel={panel} onRestore={vi.fn()} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: panel === 'comments' ? '댓글 더 보기' : '이력 더 보기' }));
+  fireEvent.click(await screen.findByRole('button', { name: panel === 'comments' ? '댓글 더 보기' : '기록 더 보기' }));
   await waitFor(() => expect(read).toHaveBeenLastCalledWith('note', ''));
   expect(read).toHaveBeenCalledTimes(2);
 });
@@ -118,8 +118,8 @@ it('keeps history selection and comment drafts independent for the same note in 
   await waitFor(() => expect(leftDraft.getAttribute('contenteditable')).toBe('true'));
   leftDraft.textContent = 'Only the left pane'; fireEvent.input(leftDraft);
   expect(right.getByRole('textbox', { name: '댓글' }).textContent).toBe('');
-  fireEvent.click(left.getByRole('tab', { name: '이력' }));
-  fireEvent.click(right.getByRole('tab', { name: '이력' }));
+  fireEvent.click(left.getByRole('tab', { name: '기록' }));
+  fireEvent.click(right.getByRole('tab', { name: '기록' }));
   await left.findByRole('region', { name: '주요 변경 내용' }); await right.findByRole('region', { name: '주요 변경 내용' });
   fireEvent.click(left.getByRole('button', { name: /버전 1 · Title 1/ }));
   await waitFor(() => expect(left.getByRole('region', { name: '주요 변경 내용' }).textContent).toContain('Old body'));
@@ -135,7 +135,7 @@ it('retains an unsent comment when switching contextual panels and hiding the en
   const comment = await screen.findByRole('textbox', { name: '댓글' });
   await waitFor(() => expect(comment.getAttribute('contenteditable')).toBe('true'));
   comment.textContent = 'Keep this unsent comment'; fireEvent.input(comment);
-  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  fireEvent.click(screen.getByRole('tab', { name: '기록' }));
   await screen.findByRole('region', { name: '주요 변경 내용' });
   expect(screen.queryByRole('textbox', { name: '댓글' })).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '댓글' }));

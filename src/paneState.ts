@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { ApiError } from './access';
 import type { Note, SaveNote } from './model';
 import { documentSchema } from './editor/documentSchema';
+import { mergeDocuments, mergeTitles } from './editor/mergeDocuments';
 
 export interface Draft {
   note: Note; title: string; body: JSONContent; dirty: boolean;
@@ -10,7 +11,12 @@ export interface Draft {
 export function openDraft(note: Note): Draft {
   return { note: structuredClone(note), title: note.title, body: structuredClone(note.bodyJson), dirty: false, version: 0 };
 }
-export function hydrateCachedDraft(note: Note, cached: { title: string; body: JSONContent; baseRevision: number }): Draft {
+type CachedText = { title: string; body: JSONContent; baseRevision: number; base?: { title: string; body: JSONContent } };
+export function hydrateCachedDraft(note: Note, cached: CachedText): Draft {
+  if (cached.base) {
+    const { title, body: bodyJson } = cached.base;
+    return rebaseDraft(editDraft(openDraft({ ...note, title, bodyJson, revision: cached.baseRevision }), { title: cached.title, body: structuredClone(cached.body) }), note).draft;
+  }
   const baseRevision = Number.isInteger(cached.baseRevision) && cached.baseRevision > 0 ? cached.baseRevision : note.revision;
   if (baseRevision === note.revision) {
     const edited = editDraft(openDraft(note), { title: cached.title, body: structuredClone(cached.body) });
@@ -74,9 +80,19 @@ export function editDraft(draft: Draft, patch: { title?: string; body?: JSONCont
   const dirty = draft.staleBase ? true : (next.title !== draft.note.title || !sameBody(next.body, draft.note.bodyJson));
   return { ...next, dirty, version: draft.version + 1 };
 }
-export function prepareSave(draft: Draft): Draft {
+/**
+ * Puts my text on top of a newer version of the note: what others wrote comes in, what I wrote stays. `kept` counts the
+ * paragraphs that hold both versions, because both changed the same words.
+ */
+export function rebaseDraft(draft: Draft, note: Note): { draft: Draft; kept: number } {
+  const { body, kept } = mergeDocuments(draft.note.bodyJson, draft.body, note.bodyJson);
+  const title = mergeTitles(draft.note.title, draft.title, note.title);
+  const next = editDraft({ ...draft, note: structuredClone(note), staleBase: undefined, pending: undefined }, { title, body });
+  return { draft: next, kept };
+}
+export function prepareSave(draft: Draft, untitled = ''): Draft {
   if (draft.pending) return draft;
-  return { ...draft, pending: { input: { title: draft.title, bodyJson: structuredClone(draft.body), expectedRevision: draft.note.revision, idempotencyKey: crypto.randomUUID() }, version: draft.version } };
+  return { ...draft, pending: { input: { title: draft.title.trim() ? draft.title : untitled || draft.title, bodyJson: structuredClone(draft.body), expectedRevision: draft.note.revision, idempotencyKey: crypto.randomUUID() }, version: draft.version } };
 }
 // A definite refusal committed nothing, so the next save sends the current draft under a new key.
 // Any other failure may have committed and keeps the pending request for an exact replay.
@@ -85,8 +101,8 @@ export function refuseSave(draft: Draft, idempotencyKey: string, failure: unknow
   return refused && draft.pending?.input.idempotencyKey === idempotencyKey ? { ...draft, pending: undefined } : draft;
 }
 export function acceptSave(draft: Draft, note: Note, savedVersion: number): Draft {
-  if (draft.version === savedVersion) return openDraft(note);
-  return { ...draft, note, staleBase: undefined, pending: undefined, dirty: true };
+  // The text on the screen stays the same object: the answer of the server must never be written over newer letters.
+  return { ...draft, note, staleBase: undefined, pending: undefined, dirty: draft.version !== savedVersion };
 }
 export function acceptMetadata(draft: Draft, note: Note): Draft {
   if (draft.staleBase || draft.note.title !== note.title || JSON.stringify(draft.note.bodyJson) !== JSON.stringify(note.bodyJson)) {

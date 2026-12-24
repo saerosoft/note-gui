@@ -3,7 +3,7 @@ import type { NoteAppearance, NoteColorScheme, NoteToolbarMode } from './host';
 
 export interface NormalizedNoteAppearance {
   colorScheme?: NoteColorScheme;
-  chrome: 'full' | 'embedded';
+  chrome: 'full' | 'embedded' | 'document';
   toolbarMode: NoteToolbarMode;
   hideTabs: boolean;
   titlePlacement: 'body' | 'header';
@@ -15,7 +15,7 @@ export function normalizeNoteAppearance(appearance?: NoteAppearance): Normalized
     throw new RangeError(`Invalid colorScheme: ${String(colorScheme)}`);
   }
   const chrome = appearance?.chrome ?? 'full';
-  if (chrome !== 'full' && chrome !== 'embedded') {
+  if (chrome !== 'full' && chrome !== 'embedded' && chrome !== 'document') {
     throw new RangeError(`Invalid chrome: ${String(chrome)}`);
   }
   const toolbarMode = appearance?.toolbarMode ?? 'manual';

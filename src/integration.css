@@ -16,40 +16,22 @@
 .note-gui-tab-item { flex: 0 1 auto; min-width: 108px; padding-right: 4px; }
 .note-gui-tab-item > .mantine-ActionIcon-root { flex-shrink: 0; }
 .note-gui-tabs [role=tab] { flex: 1 1 auto; min-width: 0; max-width: 240px; overflow: hidden; padding: 7px 10px; font-size: 13px; font-weight: 500; border-radius: 6px 6px 0 0; }
-.note-gui-tabs [role=tab][data-dirty="true"] {
-  background-color: light-dark(rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.22));
-  color: light-dark(#b45309, #fbbf24);
-  border-bottom: 2px solid light-dark(#d97706, #f59e0b);
-}
-.note-gui-tabs [role=tab][data-dirty="true"][data-active="true"] {
-  background-color: light-dark(rgba(245, 158, 11, 0.24), rgba(245, 158, 11, 0.30));
-  color: light-dark(#92400e, #fde68a);
-}
 .note-gui-tab-dirty-dot {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background-color: light-dark(#d97706, #fbbf24);
+  background-color: var(--mantine-color-dimmed);
   margin-right: 6px;
   flex-shrink: 0;
   vertical-align: middle;
-}
-.note-tree .tree-row[data-dirty="true"] {
-  background-color: light-dark(rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.20));
-  border-left: 2px solid light-dark(#d97706, #f59e0b);
-  border-radius: 6px;
-}
-.note-tree .tree-row[data-dirty="true"] > div {
-  color: light-dark(#b45309, #fbbf24);
-  font-weight: 600;
 }
 .note-gui-tree-dirty-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background-color: light-dark(#d97706, #fbbf24);
+  background-color: var(--mantine-color-dimmed);
   flex-shrink: 0;
   margin-left: 4px;
 }

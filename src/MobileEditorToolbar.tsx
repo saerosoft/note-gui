@@ -32,6 +32,7 @@ import { pageEditorAtom } from './vendor/docmost/client/features/editor/atoms/ed
 import { useToolbarState } from './vendor/docmost/client/features/editor/components/fixed-toolbar/use-toolbar-state';
 import { AttachmentContext } from './editor/attachmentContext';
 import { continueAfterInsertedBlock } from './editor/continueAfterInsertedBlock';
+import { insertFiles } from './editor/insertFiles';
 import { useNoteAccess } from './hostRuntime';
 import classes from './MobileEditorToolbar.module.css';
 
@@ -103,42 +104,16 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
     }
   }
 
-  async function handleFileSelected(file: File) {
+  async function addFiles(files: File[]) {
     if (!editor || !attachment || editor.isDestroyed || !editor.isEditable || !aliveRef.current) return;
     attachment.reportUploadError?.('');
-    try {
-      const uploaded = await attachment.api.upload(attachment.noteId, file);
-      if (!aliveRef.current || editor.isDestroyed || !editor.isEditable) return;
-      attachment.notifyFileUploaded?.(uploaded.attachmentId);
-      if (file.type.startsWith('image/')) {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'image',
-            attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
-          })
-          .command(continueAfterInsertedBlock)
-          .run();
-      } else {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'attachment',
-            attrs: {
-              fileId: uploaded.attachmentId,
-              title: uploaded.name,
-            },
-          })
-          .command(continueAfterInsertedBlock)
-          .run();
-      }
-    } catch (failure) {
-      if (aliveRef.current) {
-        attachment.reportUploadError?.((failure as Error)?.message || t('Upload failed.'));
-      }
-    }
+    await insertFiles(editor, files, null, {
+      upload: file => attachment.api.upload(attachment.noteId, file),
+      wanted: () => aliveRef.current,
+      onUploaded: attachment.notifyFileUploaded,
+      onRefused: messages => attachment.reportUploadError?.(messages.join('\n')),
+      uploading: name => t('Uploading {{name}}…', { name }),
+    });
   }
 
   function runInsert(action: () => void) {
@@ -148,7 +123,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
 
   return (
     <>
-      <div className={classes.dock} style={keyboardOffset > 0 ? { transform: `translateY(-${keyboardOffset}px)` } : undefined}>
+      <div data-note-tools className={classes.dock} style={keyboardOffset > 0 ? { transform: `translateY(-${keyboardOffset}px)` } : undefined}>
       {notice}
       <div
         className={classes.bar}
@@ -295,10 +270,11 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           hidden
           onChange={event => {
-            const picked = event.target.files?.[0];
-            if (picked) void handleFileSelected(picked);
+            const picked = [...event.target.files ?? []];
+            if (picked.length) void addFiles(picked);
             event.target.value = '';
           }}
         />

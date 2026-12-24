@@ -24,7 +24,7 @@
   "Version {{revision}} · {{title}}": "버전 {{revision}} · {{title}}",
   "Editor: {{name}}": "편집자: {{name}}",
   "No editor information": "편집자 정보 없음",
-  "Load more history": "이력 더 보기",
+  "Load more history": "기록 더 보기",
   "This note has unsupported content. Saving is stopped to protect the source.": "지원하지 않는 내용이 있습니다. 원문 보호를 위해 저장을 중단합니다.",
   "Note body": "노트 본문",
   "Note title": "노트 제목",

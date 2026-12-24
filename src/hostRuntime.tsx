@@ -12,7 +12,8 @@ export const NoteHostContext = createContext<NoteHost>(emptyHost);
 export const NoteDirtyContext = createContext<(dirty: boolean) => void>(() => {});
 export const NotePolicyContext = createContext<ReadonlyMap<string, NoteContentAccess> | undefined>(undefined);
 const readOperations = new Set(['spaces', 'tree', 'ancestors', 'note', 'findNotes', 'history', 'comments', 'properties', 'files', 'attachment', 'provenance', 'accumulations', 'currentKnowledge', 'accumulationChange', 'findRelationNotes', 'relations', 'relationEvidence', 'contentAccess', 'targets', 'list', 'state']);
-const scopedActionOperations = new Set(['deleteAttachment', 'upload']);
+// Without the right to change a note its text stays readable; only a refused read takes it away.
+const scopedActionOperations = new Set(['deleteAttachment', 'upload', 'save']);
 const identityLossCodes = ['UNAUTHENTICATED', 'UNAUTHORIZED'];
 
 /** Guards every adapter result, including extension data and attachment bytes, by mount/access generation. */

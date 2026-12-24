@@ -15,6 +15,8 @@ import { hasActiveEditorSelection, isTouchContextMenuEvent, syncNativeSelection 
 import { Alert } from "@mantine/core";
 import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
+import { replaceContent } from "@knowledge/editor/replaceContent";
+import { fileDropPoint, pastedFiles, showFileDropPlace, UploadPlaces } from "@knowledge/editor/insertFiles";
 import { EditorBubbleMenu } from './components/bubble-menu/bubble-menu';
 import TableMenu from './components/table/table-menu';
 import CalloutMenu from './components/callout/callout-menu';
@@ -48,11 +50,13 @@ export interface PageEditorProps {
   onInvalid: () => void;
   onOpenAssistant?: () => void;
   onEditorReady?: (editor: Editor | null) => void;
+  /** Files dropped at a position of the text, or pasted at the cursor (null). */
+  onFiles?: (files: File[], pos: number | null) => void;
 }
 
 const bodyAttributes = (label: string) => ({ "aria-label": label, role: "textbox", "aria-multiline": "true", "data-note-editor": "body" });
 
-export default function PageEditor({ pageId, editable, content, onChange, onInvalid, onOpenAssistant, onEditorReady }: PageEditorProps) {
+export default function PageEditor({ editable, content, onChange, onInvalid, onOpenAssistant, onEditorReady, onFiles }: PageEditorProps) {
   const { t } = useTranslation();
   const setEditor = useSetAtom(pageEditorAtom);
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
@@ -86,6 +90,9 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     if (bodyMenuOpen) bodyMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
   }, [bodyMenuOpen]);
   const change = useRef(onChange); change.current = onChange;
+  const takeFiles = useRef(onFiles); takeFiles.current = onFiles;
+  // Texts that this editor reported itself. They come back as `content`, sometimes after the next letter, and must not replace it.
+  const emitted = useRef(new WeakSet<JSONContent>());
   const invalidate = useRef(onInvalid); invalidate.current = onInvalid;
   const [initialValid] = useState(() => validateDocument(content, getSchema(editorExtensions())));
   const invalid = useRef(!initialValid);
@@ -98,7 +105,7 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     setError("This note has unsupported content. Saving is stopped to protect the source.");
   }
   const editor = useEditor({
-    extensions: [...editorExtensions(), SlashCommand], content, editable,
+    extensions: [...editorExtensions(), SlashCommand, UploadPlaces], content, editable,
     immediatelyRender: true, shouldRerenderOnTransaction: false,
     enableContentCheck: true,
     onContentError: rejectContent,
@@ -108,7 +115,12 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
       const text = state.selection instanceof NodeSelection ? Selection.findFrom(state.doc.resolve(0), 1, true) : null;
       if (text) editor.view.dispatch(state.tr.setSelection(text));
     },
-    onUpdate({ editor }) { if (!invalid.current) change.current(editor.getJSON()); },
+    onUpdate({ editor }) {
+      if (invalid.current) return;
+      const body = editor.getJSON();
+      emitted.current.add(body);
+      change.current(body);
+    },
     editorProps: {
       scrollThreshold: 80, scrollMargin: 80,
       attributes: bodyAttributes(t("Note body")),
@@ -118,7 +130,22 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
         if (removed) setNotice(removed);
         return slice;
       },
+      handleDrop: (view, event) => {
+        const files = [...event.dataTransfer?.files ?? []];
+        if (!files.length || !takeFiles.current || !view.editable) return false;
+        event.preventDefault();
+        takeFiles.current(files, fileDropPoint(view, event));
+        return true;
+      },
+      handlePaste: (view, event) => {
+        const files = pastedFiles(event.clipboardData);
+        if (!files.length || !takeFiles.current || !view.editable) return false;
+        takeFiles.current(files, null);
+        return true;
+      },
       handleDOMEvents: {
+        dragover: (view, event) => { if (view.editable) showFileDropPlace(view, event); return false; },
+        dragleave: (view, event) => { showFileDropPlace(view, event); return false; },
         keydown: (_view, event) => {
           if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === "KeyS" || event.key.toLowerCase() === "s")) { event.preventDefault(); return true; }
           return false;
@@ -135,7 +162,7 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
         },
       },
     },
-  }, [pageId]);
+  });
 
   useLayoutEffect(() => {
     setEditor(editor);
@@ -157,11 +184,11 @@ export default function PageEditor({ pageId, editable, content, onChange, onInva
     editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: bodyAttributes(t("Note body")) } });
   }, [editor, t]);
   useEffect(() => {
-    if (!editor || editor.isDestroyed || invalid.current || JSON.stringify(content) === JSON.stringify(editor.getJSON())) return;
+    if (!editor || editor.isDestroyed || invalid.current || emitted.current.has(content) || JSON.stringify(content) === JSON.stringify(editor.getJSON())) return;
     if (!validateDocument(content, editor.schema)) { rejectContent(); return; }
     // Stored JSON omits attribute defaults; reloading the same document would add an empty undo step.
     if (editor.schema.nodeFromJSON(content).eq(editor.state.doc)) return;
-    editor.commands.setContent(content, { emitUpdate: false });
+    replaceContent(editor, content, { emitUpdate: false });
   }, [editor, content]);
 
   const runCopySelection = async (cut: boolean) => {

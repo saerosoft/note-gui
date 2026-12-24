@@ -83,7 +83,7 @@ function makeApi(saveSpy?: (id: string, input: unknown) => void): NoteCoreApi {
 }
 
 beforeEach(() => {
-  window.localStorage.clear();
+  window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })),
@@ -94,7 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
-  window.localStorage.clear();
+  window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -200,15 +200,13 @@ it('sends the current draft after the server refuses a save, and replays the sam
   fireEvent.change(input, { target: { value: 'Typed after the lost response' } });
   await save(3);
   expect(inputs[2]).toEqual(inputs[1]);
-  await waitFor(() => expect(screen.getByRole('button', { name: '저장' })).toHaveProperty('disabled', false));
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(inputs).toHaveLength(4));
   expect(inputs[3].title).toBe('Typed after the lost response');
 });
 
-it('auto-saves dirty edits after the configured idle minutes when auto-save is enabled', async () => {
+it('saves by itself 20 seconds after the last letter', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  writeAutoSavePreference({ enabled: true, delayMinutes: 3 });
+  writeAutoSavePreference({ enabled: true });
 
   const saveSpy = vi.fn();
   const api = makeApi(saveSpy);
@@ -225,15 +223,13 @@ it('auto-saves dirty edits after the configured idle minutes when auto-save is e
   const input = await screen.findByLabelText('Mock title editor');
   fireEvent.change(input, { target: { value: 'Auto-saved Title' } });
 
-  // Before 3 minutes elapse, save must not fire.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await vi.advanceTimersByTimeAsync(19_000);
   });
   expect(saveSpy).not.toHaveBeenCalled();
 
-  // Once 3 minutes elapse after last edit, auto-save fires automatically.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(60_500);
+    await vi.advanceTimersByTimeAsync(1_500);
   });
   await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
   expect(readCachedDraft('space-draft', 'note-draft-1')).toBeNull();
@@ -388,15 +384,9 @@ it('retains cached baseRevision r2 over server r3 across repeated remounts, reje
   expect(screen.getByText(/서버 버전 3 · Server R3 Title/)).toBeTruthy();
   expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
 
-  // Real stale Save #1 sends expectedRevision 2 and is refused by server CAS without overwriting r3.
+  // Without the text it was based on, the draft cannot be joined with r3. Nothing is sent until the writer decides.
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
-  await waitFor(() => expect(saveCalls).toHaveLength(1));
-  expect(saveCalls[0].expectedRevision).toBe(2);
-  expect(store[noteId].revision).toBe(3);
-  await screen.findByText(/다른 변경이 먼저 저장되었습니다/);
-  expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
-
-  // Keep my edits dismisses the banner but stays stale at r2, survives edits + access refresh, and still sends expectedRevision 2.
+  // Keep my edits dismisses the banner but stays stale at r2, survives edits + access refresh, and is still not sent.
   fireEvent.click(screen.getByRole('button', { name: '내 편집 계속' }));
   expect(screen.queryByText(/서버 버전 3 · Server R3 Title/)).toBeNull();
   expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
@@ -411,9 +401,8 @@ it('retains cached baseRevision r2 over server r3 across repeated remounts, reje
   expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(2);
 
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
-  await waitFor(() => expect(saveCalls).toHaveLength(2));
-  expect(saveCalls[1].expectedRevision).toBe(2);
-  expect(saveCalls[1].idempotencyKey).not.toBe(saveCalls[0].idempotencyKey);
+  await screen.findByText(/서버 버전 3 · Server R3 Title/);
+  expect(saveCalls).toHaveLength(0);
   expect(store[noteId].revision).toBe(3);
 
   // Check latest version reveals server r3 again; explicit Open server version resets cleanly to r3.
@@ -434,8 +423,8 @@ it('retains cached baseRevision r2 over server r3 across repeated remounts, reje
   fireEvent.change(screen.getByLabelText('Mock body editor'), { target: { value: '웹 저장 + 앱 초안' } });
   expect(readCachedDraft('space-draft', noteId)?.baseRevision).toBe(3);
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
-  await waitFor(() => expect(saveCalls).toHaveLength(3));
-  expect(saveCalls[2].expectedRevision).toBe(3);
+  await waitFor(() => expect(saveCalls).toHaveLength(1));
+  expect(saveCalls[0].expectedRevision).toBe(3);
   await waitFor(() => expect(screen.getByTestId('mock-byline').textContent).toContain('버전 4'));
   expect(store[noteId].revision).toBe(4);
   expect(readCachedDraft('space-draft', noteId)).toBeNull();
@@ -556,7 +545,7 @@ it('isolates stale cached draft state and latest-version banners across notes wi
   const view = render(
     <MantineProvider env="test">
       <NoteHostProvider api={api} host={host}>
-        <Pane api={api} paneId="Main" requestedId="note-a" requestSeq={1} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+        <Pane api={api} paneId="Main" requestedId="note-a" request={{ sequence: 1 }} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
       </NoteHostProvider>
     </MantineProvider>,
   );
@@ -568,7 +557,7 @@ it('isolates stale cached draft state and latest-version banners across notes wi
   view.rerender(
     <MantineProvider env="test">
       <NoteHostProvider api={api} host={host}>
-        <Pane api={api} paneId="Main" requestedId="note-b" requestSeq={2} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+        <Pane api={api} paneId="Main" requestedId="note-b" request={{ sequence: 2 }} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
       </NoteHostProvider>
     </MantineProvider>,
   );
@@ -581,7 +570,7 @@ it('isolates stale cached draft state and latest-version banners across notes wi
   view.rerender(
     <MantineProvider env="test">
       <NoteHostProvider api={api} host={host}>
-        <Pane api={api} paneId="Main" requestedId="note-c" requestSeq={3} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+        <Pane api={api} paneId="Main" requestedId="note-c" request={{ sequence: 3 }} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
       </NoteHostProvider>
     </MantineProvider>,
   );
@@ -598,7 +587,7 @@ it('isolates stale cached draft state and latest-version banners across notes wi
   view.rerender(
     <MantineProvider env="test">
       <NoteHostProvider api={api} host={host}>
-        <Pane api={api} paneId="Main" requestedId="note-a" requestSeq={4} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
+        <Pane api={api} paneId="Main" requestedId="note-a" request={{ sequence: 4 }} onLocation={() => {}} onDirty={() => {}} onActivate={() => {}} />
       </NoteHostProvider>
     </MantineProvider>,
   );
@@ -606,3 +595,6 @@ it('isolates stale cached draft state and latest-version banners across notes wi
   expect(screen.getByText(/서버 버전 3 · A Server R3/)).toBeTruthy();
   expect(screen.getByTestId('mock-byline').textContent).toContain('버전 2');
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

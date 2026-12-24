@@ -12,7 +12,7 @@ export function DocmostPaneProvider({ children }: { children: ReactNode }) {
   const colorScheme = outerScheme === 'light' || outerScheme === 'dark' ? outerScheme : undefined;
   return <div data-docmost-pane-root={portalId} className="note-gui-pane-root"><Provider store={store}><I18nextProvider i18n={docmostI18n}>
     <MantineProvider theme={{ components: {
-      Menu: Menu.extend({ defaultProps: { withinPortal: false } }),
+      Menu: Menu.extend({ defaultProps: { withinPortal: false, portalProps: { target: `[data-docmost-pane-root="${portalId}"]` } } }),
       Modal: Modal.extend({ defaultProps: { withinPortal: true, portalProps: { target: `[data-docmost-pane-root="${portalId}"]` } } }),
       Popover: Popover.extend({ defaultProps: { withinPortal: false } }),
       Tooltip: Tooltip.extend({ defaultProps: { withinPortal: false } }),

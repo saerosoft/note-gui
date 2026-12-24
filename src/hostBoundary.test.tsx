@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MantineProvider } from '@mantine/core';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { Pane } from './Pane';
 import { Workspace } from './Workspace';
 import { ApiError, createNoteAccess, legacyAccess } from './access';
@@ -30,13 +31,13 @@ function core(): NoteCoreApi {
   };
 }
 beforeEach(() => {
-  window.localStorage.clear();
+  window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value() {} });
   window.history.replaceState(null, '', '/independent?space=space&note=note');
 });
-afterEach(() => { cleanup(); window.localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); window.localStorage.clear(); writeAutoSavePreference({ enabled: false }); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function show(knowledgeContext?: NoteKnowledgeContextApi, relations?: NoteRelationsApi, associations?: NoteAssociationsApi) {
   const access = createNoteAccess();
   const client = core();
@@ -632,9 +633,12 @@ it('uses unified KMS space-visibility and version labels in pane status and menu
     <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/>
   </NoteHostProvider></MantineProvider>);
   await screen.findByDisplayValue('Independent document');
-  expect(document.querySelector('.note-body-status')?.textContent).toBe('워크스페이스 구성원 · 버전 3 · 저장됨');
+  expect(document.querySelector('.note-body-status')?.textContent).toBe('워크스페이스 구성원 · 버전 3');
   fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
   expect(await screen.findByText('워크스페이스 구성원 · 버전 3')).toBeTruthy();
   expect(document.body.textContent).not.toContain('개정');
   expect(document.body.textContent).not.toContain('공간 공유');
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

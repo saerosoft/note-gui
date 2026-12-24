@@ -11,7 +11,7 @@ import { MobileEditorToolbar } from "@knowledge/MobileEditorToolbar";
 import { AttachmentContext } from "@knowledge/editor/attachmentContext";
 import { useNoteAccess, useNoteHost } from "@knowledge/hostRuntime";
 import type { NoteCoreApi } from "@knowledge/model";
-import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
+import { insertFiles } from "@knowledge/editor/insertFiles";
 
 const MemoizedTitleEditor = React.memo(TitleEditor);
 const MemoizedPageEditor = React.memo(PageEditor);
@@ -28,13 +28,15 @@ export interface FullEditorProps {
   hideInlineTitle?: boolean;
   onOpenAssistant?: () => void;
   byline?: ReactNode;
+  /** Stands below the text. */
+  below?: ReactNode;
   onTitleChange: (title: string) => void;
   onChange: (content: JSONContent) => void;
   onInvalid: () => void;
   onEditorReady?: (editor: Editor | null) => void;
 }
 
-export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
+export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, below, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
   const { t } = useTranslation();
   const host = useNoteHost();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
@@ -133,40 +135,17 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
     return () => window.removeEventListener("note-gui-attach-file", onAttach);
   }, [editable]);
 
-  async function handleSlashFileChange(file: File) {
+  async function addFiles(files: File[], pos: number | null) {
     const editor = editorRef.current;
     if (!editor || editor.isDestroyed || !editor.isEditable || !uploadAliveRef.current) return;
     setUploadError("");
-    try {
-      const uploaded = await api.upload(pageId, file);
-      if (!uploadAliveRef.current || editor.isDestroyed || !editor.isEditable) return;
-      notifyFileUploaded(uploaded.attachmentId);
-      if (file.type.startsWith("image/")) {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: "image",
-            attrs: { fileId: uploaded.attachmentId, title: uploaded.name, alt: uploaded.name },
-          })
-          .command(continueAfterInsertedBlock)
-          .run();
-      } else {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: "attachment",
-            attrs: { fileId: uploaded.attachmentId, title: uploaded.name },
-          })
-          .command(continueAfterInsertedBlock)
-          .run();
-      }
-    } catch (failure) {
-      if (uploadAliveRef.current) {
-        setUploadError((failure as Error)?.message || t("Upload failed."));
-      }
-    }
+    await insertFiles(editor, files, pos, {
+      upload: file => api.upload(pageId, file),
+      wanted: () => uploadAliveRef.current,
+      onUploaded: notifyFileUploaded,
+      onRefused: messages => setUploadError(messages.join("\n")),
+      uploading: name => t("Uploading {{name}}…", { name }),
+    });
   }
 
   // The editor area stretches to the toolbar; a click in its empty part below the document continues at the end.
@@ -198,6 +177,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
           onChange={onChange}
           onInvalid={onInvalid}
           onOpenAssistant={onOpenAssistant}
+          onFiles={(files, pos) => void addFiles(files, pos)}
           onEditorReady={instance => {
             editorRef.current = instance;
             onEditorReady?.(instance);
@@ -207,14 +187,16 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
           <input
             ref={fileInputRef}
             type="file"
+            multiple
             hidden
             onChange={event => {
-              const selected = event.target.files?.[0];
+              const selected = [...event.target.files ?? []];
               event.target.value = "";
-              if (selected) void handleSlashFileChange(selected);
+              if (selected.length) void addFiles(selected, null);
             }}
           />
         )}
+        {below}
       </Container>
       {editable && showMobileToolbar
         ? <MobileEditorToolbar onOpenAssistant={onOpenAssistant} notice={uploadNotice} />

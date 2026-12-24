@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeAutoSavePreference } from './draftCache';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { NoteAppearanceContext } from './appearance';
@@ -61,7 +62,7 @@ afterEach(cleanup);
 
 describe('Pane header titlePlacement', () => {
   it('renders an editable title input in the page header and hides the redundant inline title when titlePlacement is header', async () => {
-    window.localStorage.clear();
+    window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
     capturedHideInlineTitle.length = 0;
     const api = makeApi();
     const access = createNoteAccess();
@@ -86,7 +87,7 @@ describe('Pane header titlePlacement', () => {
   });
 
   it('refuses a pasted header title over 240 characters with an announced message instead of cutting it', async () => {
-    window.localStorage.clear();
+    window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
     const api = makeApi();
     render(
       <MantineProvider env="test">
@@ -111,7 +112,7 @@ describe('Pane header titlePlacement', () => {
   });
 
   it('safely clears header title to empty string even under StrictMode deferred updaters', async () => {
-    window.localStorage.clear();
+    window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
     const api = makeApi();
     const access = createNoteAccess();
 
@@ -134,7 +135,7 @@ describe('Pane header titlePlacement', () => {
   });
 
   it('saves via Ctrl/Cmd+S when dirty, ignores clean/read-only, and never saves twice', async () => {
-    window.localStorage.clear();
+    window.localStorage.clear(); writeAutoSavePreference({ enabled: false });
     let resolveSave!: (note: Note) => void;
     const save = vi.fn().mockImplementation((_id: string, input: { title: string }) => new Promise<Note>(resolve => {
       resolveSave = resolve;
@@ -194,3 +195,6 @@ describe('Pane header titlePlacement', () => {
     expect(roSave).not.toHaveBeenCalled();
   });
 });
+
+// These cases save by hand; automatic saving has its own.
+beforeEach(() => { writeAutoSavePreference({ enabled: false }); });

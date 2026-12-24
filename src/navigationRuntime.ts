@@ -4,12 +4,16 @@ import type { NoteOpenOptions } from './host';
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
 export type WorkspaceCloseNoteHandler = (noteId: string) => void;
 export type PaneDismissDetailsHandler = () => boolean;
+export interface PaneLeaving { blocks: () => boolean; saveAll: () => Promise<boolean> }
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
   closeNote: (noteId: string) => void;
   dismissNoteDetails: () => boolean;
   setActivePane: (paneId: string) => void;
+  registerLeaving: (paneId: string, pane: PaneLeaving) => () => void;
+  blocksLeaving: () => boolean;
+  saveAll: () => Promise<boolean>;
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
   registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
   registerDismissDetails: (paneId: string, handler: PaneDismissDetailsHandler) => () => void;
@@ -23,6 +27,7 @@ export function createNavigationController(): NoteNavigationController {
   let pending: { noteId: string; options?: NoteOpenOptions } | null = null;
   const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
   const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
+  const leaving = new Map<string, PaneLeaving>();
 
   return {
     openNote(noteId, options) {
@@ -48,6 +53,12 @@ export function createNavigationController(): NoteNavigationController {
       if (disposed) return false;
       return dismissDetailsHandlers.get(activePane)?.() ?? false;
     },
+    registerLeaving(paneId, pane) {
+      leaving.set(paneId, pane);
+      return () => { if (leaving.get(paneId) === pane) leaving.delete(paneId); };
+    },
+    blocksLeaving: () => [...leaving.values()].some(pane => pane.blocks()),
+    saveAll: async () => (await Promise.all([...leaving.values()].map(pane => pane.saveAll()))).every(Boolean),
     setActivePane(paneId) {
       if (!disposed) activePane = paneId;
     },

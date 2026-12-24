@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Tabs } from '@mantine/core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import './docmost/i18n';
 import CommentListWithTabs from './vendor/docmost/client/features/comment/components/comment-list-with-tabs';
@@ -10,11 +10,17 @@ import { NoteAttachments } from './NoteAttachments';
 import type { AddComment, CommentPage, Note, NoteCoreApi, Page, Revision } from './model';
 import { useNoteAccess, useRelations, useNoteAssociations } from './hostRuntime';
 import { NoteAssociations } from './NoteAssociations';
+import { useShortDateTime } from './dateTime';
+import { HostInfo, InfoSection } from './NoteInfo';
+import { groupRevisions } from './revisionGroups';
+import type { RevisionPair } from './RevisionView';
 
-export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations';
+export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations' | 'sources';
 export interface CommentDraft { body: string; busy: boolean; error?: string; pending?: { noteId: string; input: AddComment } }
-interface Props { api: NoteCoreApi; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void }
-export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision }: Props) {
+interface Props { api: NoteCoreApi; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
+  /** Three tabs: comments, history, info. The versions of one sitting are one entry and open in the place of the text. */
+  quiet?: { selected?: string; onSelect: (revision: RevisionPair) => void; knowledge?: ReactNode } }
+export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
   const { t } = useTranslation();
   const relations = useRelations();
   const associations = useNoteAssociations();
@@ -100,14 +106,54 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     finally { commenting.current = false; if (ownsTab()) { setBusy(false); updateCommentDraft(value => ({ ...value, busy: false })); } }
     return committed;
   }
+  const short = useShortDateTime();
+  const commentList = <CommentListWithTabs comments={comments} canComment={note.canEdit} isLoading={busy || commentDraft.busy} showEmpty={loaded} revealNewest={newestCommentReveal} draft={commentDraft.body} onDraftChange={body => updateCommentDraft(value => ({ ...value, body }))} onSave={comment}
+      onLoadMore={() => void perform(async () => { const page = await api.comments(note.id, comments.nextCursor); setComments({ items: [...comments.items, ...page.items].slice(-100), nextCursor: page.nextCursor, total: page.total ?? comments.total }); })}/>;
+  async function choose(group: RevisionPair) {
+    // The version before the oldest one shown decides what changed in it.
+    if (group.previous || history.nextCursor === null) { quiet!.onSelect(group); return; }
+    await perform(async () => {
+      const page = await api.history(note.id, history.nextCursor);
+      const items = [...history.items, ...page.items];
+      setHistory({ items, nextCursor: page.nextCursor });
+      quiet!.onSelect(groupRevisions(items).find(value => value.current.id === group.current.id) ?? group);
+    });
+  }
+  const failure = error || commentDraft.error;
+  if (quiet) {
+    const tab = panel === 'comments' || panel === 'history' ? panel : 'info';
+    const groups = groupRevisions(history.items);
+    return <aside className="note-panels" aria-label={t('Note details')}>
+      <Tabs value={tab} onChange={value => select(value === 'info' ? 'properties' : value)}><Tabs.List aria-label={t('Note detail panels')}>
+        <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="info">{t('Info')}</Tabs.Tab>
+      </Tabs.List></Tabs>
+      {failure && <p role="alert">{failure} {!busy && !commentDraft.busy && <Button size="compact-xs" variant="subtle" onClick={() => void retryRead()}>{t('Try again')}</Button>}</p>}
+      {visited.includes('comments') && <div hidden={tab !== 'comments'} className="note-panel-content">{commentList}</div>}
+      {visited.includes('history') && <div hidden={tab !== 'history'} className="note-panel-content note-versions">
+        {groups.map((group, index) => <UnstyledButton key={group.current.id} className="note-version" aria-pressed={quiet.selected === group.current.id} onClick={() => void choose(group)}>
+          <Text component="span" size="sm" fw={500}>{short(group.current.createdAt)}{index === 0 && <Text component="span" size="xs" c="dimmed"> · {t('Now')}</Text>}</Text>
+          <Text component="span" size="xs" c="dimmed">{[group.current.editorName, group.count > 1 && t('saved {{count}} times', { count: group.count })].filter(Boolean).join(' · ')}</Text>
+        </UnstyledButton>)}
+        {history.nextCursor !== null && <Button size="compact-sm" variant="subtle" color="gray" disabled={busy} onClick={() => void perform(async () => { const page = await api.history(note.id, history.nextCursor); setHistory({ items: [...history.items, ...page.items], nextCursor: page.nextCursor }); })}>{t('Show older versions')}</Button>}
+        {loaded && tab === 'history' && !groups.length && <Text size="sm" c="dimmed">{t('No page history saved yet.')}</Text>}
+      </div>}
+      {tab === 'info' || visited.some(value => value !== 'comments' && value !== 'history') ? <div hidden={tab !== 'info'} className="note-panel-content note-info">
+        <HostInfo spaceId={note.spaceId} noteId={note.id}/>
+        <InfoSection title={t('Properties')} open><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></InfoSection>
+        <InfoSection title={t('Files')} open><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit}/></InfoSection>
+        {relations && <InfoSection title={t('Relations')} open={panel === 'relations'}><NoteRelations api={api} relations={relations} note={note} onOpen={onOpen} onRevision={onRevision}/></InfoSection>}
+        {associations && <InfoSection title={t('Note links')} open={panel === 'associations'}><NoteAssociations api={associations} note={note} onOpen={onOpen}/></InfoSection>}
+        {quiet.knowledge && <InfoSection title={t('Sources')} open={panel === 'sources'}>{quiet.knowledge}</InfoSection>}
+      </div> : null}
+    </aside>;
+  }
   return <aside className="note-panels" aria-label={t('Note details')}>
     <Tabs value={panel} onChange={select}><Tabs.List aria-label={t('Note detail panels')}>
        <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="properties">{t('Properties')}</Tabs.Tab>{relations && <Tabs.Tab value="relations">{t('Relations')}</Tabs.Tab>}<Tabs.Tab value="attachments">{t('Files')}</Tabs.Tab>{associations && <Tabs.Tab value="associations">{t('Note links')}</Tabs.Tab>}
     </Tabs.List></Tabs>
     {(error || commentDraft.error) && <p role="alert">{error || commentDraft.error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
     {(error || commentDraft.error) && !busy && !commentDraft.busy && <Button variant="subtle" onClick={() => void retryRead()}>{t('Reload note details')}</Button>}
-    {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content"><CommentListWithTabs comments={comments} canComment={note.canEdit} isLoading={busy || commentDraft.busy} showEmpty={loaded} revealNewest={newestCommentReveal} draft={commentDraft.body} onDraftChange={body => updateCommentDraft(value => ({ ...value, body }))} onSave={comment}
-      onLoadMore={() => void perform(async () => { const page = await api.comments(note.id, comments.nextCursor); setComments({ items: [...comments.items, ...page.items].slice(-100), nextCursor: page.nextCursor, total: page.total ?? comments.total }); })}/></div>}
+    {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content">{commentList}</div>}
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
       {dirty && <p>{t('Save your current changes before restoring.')}</p>}
       <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
