@@ -199,6 +199,9 @@ describe('editor links, attachments, and comments', () => {
     expect(screen.queryByText('40 %')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(onOpenAttachment).toHaveBeenCalledTimes(2));
+    await act(async () => { fail(new Error('No network')); });
+    act(() => { window.dispatchEvent(new Event('note-attachments-reachable')); });
+    expect(screen.queryByText('No network')).toBeNull();
   });
 
   it('surfaces inline error alerts on failed slash /file and mobile toolbar uploads without unhandled rejections', async () => {

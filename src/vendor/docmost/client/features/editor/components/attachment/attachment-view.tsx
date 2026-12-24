@@ -43,6 +43,13 @@ export default function AttachmentView(props: NodeViewProps) {
   const [opening, setOpening] = useState<{ percent?: number; failure?: string } | null>(null);
   const loading = Boolean(opening && !opening.failure);
 
+  // The host says when files can be reached again; the reason of an earlier try is no longer true then.
+  useEffect(() => {
+    const forgetFailure = () => setOpening(current => (current?.failure ? null : current));
+    window.addEventListener("note-attachments-reachable", forgetFailure);
+    return () => window.removeEventListener("note-attachments-reachable", forgetFailure);
+  }, []);
+
   async function openAttachment() {
     if (!canOpen || !fileId || !host.onOpenAttachment || loading) return;
     setOpening({});
