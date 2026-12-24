@@ -133,6 +133,15 @@
 .note-info-section { border-bottom: 1px solid var(--n-line); }
 [data-chrome="document"] .note-comment-tabs { display: none; }
 [data-chrome="document"] .note-comment { margin: 0; padding: 12px 0; border: 0; border-bottom: 1px solid var(--n-line); border-radius: 0; box-shadow: none; background: transparent; }
+[data-chrome="document"] .note-info .context-card { padding: 0; border: 0; background: transparent; box-shadow: none; }
+[data-chrome="document"] .note-attachments > :is(.context-actions, .context-muted, [data-single]), [data-chrome="document"] .note-attachments :is(.note-file-technical, article details) { display: none; }
+[data-chrome="document"] .note-attachments article { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding: 7px 0; border: 0; border-radius: 0; background: transparent; }
+[data-chrome="document"] .note-attachments article .context-actions { grid-column: 1 / -1; flex-wrap: nowrap; }
+[data-chrome="document"] .note-attachments article .context-actions > :first-child { min-width: 0; min-height: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--n-ink); font-size: 13px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+[data-chrome="document"] .note-attachments article .context-actions > :first-child:hover { color: var(--n-accent); }
+[data-chrome="document"] .note-attachments article .context-actions > button + button { min-height: 28px; padding: 0 6px; border: 0; background: transparent; color: var(--n-muted); font-size: 12px; }
+[data-chrome="document"] .note-attachments article .context-actions > button + button:hover { color: var(--n-error); }
+[data-chrome="document"] .note-attachments article :is(p, time) { margin: 0; color: var(--n-muted); font-size: 12px; }
 .note-info-section > summary { padding: 11px 0; color: var(--n-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .note-info-section > div { padding-bottom: 14px; font-size: 13px; }
 

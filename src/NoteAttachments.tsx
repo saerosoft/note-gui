@@ -149,12 +149,12 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
             </button>
           )}
         </div>
-        <p className="context-muted">{t('Version {{revision}}', { revision: file.revision })} · {file.mediaType} · <span title={t('{{bytes}} bytes', { bytes: file.byteSize.toLocaleString(activeNoteLocale()) })}>{formatByteSize(file.byteSize)}</span></p>
+        <p className="context-muted"><span className="note-file-technical">{t('Version {{revision}}', { revision: file.revision })} · {file.mediaType} · </span><span title={t('{{bytes}} bytes', { bytes: file.byteSize.toLocaleString(activeNoteLocale()) })}>{formatByteSize(file.byteSize)}</span></p>
         <time dateTime={file.createdAt}>{date(file.createdAt)}</time>
         <details><summary>{t('File integrity details')}</summary><p className="context-muted">SHA-256: <code>{file.checksum}</code></p></details>
       </article>)}
     </>}
-    <nav className="context-pagination" aria-label={t('Attachment pages')}>
+    <nav className="context-pagination" aria-label={t('Attachment pages')} data-single={!previous.length && page?.nextCursor == null || undefined}>
       <button type="button" disabled={!page || !previous.length} onClick={back}>{t('Previous attachments')}</button>
       <span>{t('Attachment page {{page}}', { page: previous.length + 1 })}{page ? ` · ${t('{{files}} files', { files: page.items.length })}` : ''}</span>
       <button type="button" disabled={page?.nextCursor == null} onClick={next}>{t('Next attachments')}</button>
