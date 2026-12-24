@@ -72,6 +72,7 @@
 button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-muted); text-decoration: underline; text-underline-offset: 2px; }
 .note-save-status[data-unkept] { color: var(--mantine-color-error); font-weight: 600; }
 .note-connection { display: flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; padding: 5px 16px; border-top: 1px solid var(--n-line); background: var(--n-panel); color: var(--n-muted); font-size: 13px; line-height: 1.5; }
+.note-connection > button { flex-shrink: 0; }
 .note-connection[data-unkept] { color: var(--n-error); }
 .note-source-offer { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 12px 6px; border-top: 1px solid var(--n-line); color: var(--n-muted); font-size: 11px; text-decoration: none; }
 .note-source-offer:hover { color: var(--n-ink); text-decoration: underline; }
