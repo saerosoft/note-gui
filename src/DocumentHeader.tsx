@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ActionIcon, Button, Menu, Tooltip } from '@mantine/core';
 import {
-  IconArrowLeft, IconCode, IconCopy, IconDots, IconDownload, IconFileExport, IconFilePlus, IconFolder, IconFolderShare, IconLayoutColumns,
+  IconArrowLeft, IconChevronRight, IconCode, IconCopy, IconDots, IconDownload, IconFileExport, IconFilePlus, IconFolder, IconFolderShare, IconLayoutColumns,
   IconLayoutSidebarRight, IconMarkdown, IconMessage, IconPalette, IconPaperclip, IconPin, IconPrinter, IconSearch, IconShare,
   IconSparkles, IconStar, IconStarFilled, IconTrash,
 } from '@tabler/icons-react';
@@ -78,8 +78,19 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
     const Icon = ICONS[item.icon ?? 'attach'];
     return <Menu.Item key={item.id} leftSection={item.icon && <Icon size={16} stroke={1.6}/>} color={item.tone === 'danger' ? 'red' : undefined} disabled={item.disabled} onClick={() => item.onSelect(note.id)}>{item.label}</Menu.Item>;
   };
+  const [more, setMore] = useState(false);
   const deeper = (item: NoteHeaderExtraMenuItem) => narrow && item.phone === 'more';
-  const groups: ReactNode[][] = [
+  const forms = [
+    <Menu.Item key="print" leftSection={<IconPrinter size={16} stroke={1.6}/>} onClick={() => onExport('print')}>{t('Print')}</Menu.Item>,
+    <Menu.Item key="markdown" leftSection={<IconMarkdown size={16} stroke={1.6}/>} onClick={() => onExport('markdown')}>{t('Export as Markdown (.md)')}</Menu.Item>,
+    <Menu.Item key="html" leftSection={<IconFileExport size={16} stroke={1.6}/>} onClick={() => onExport('html')}>{t('Export as HTML (.html)')}</Menu.Item>,
+  ];
+  // A submenu opens under a mouse, not under a thumb: the sheet shows the second step in its own place.
+  const groups: ReactNode[][] = narrow && more ? [
+    [<Menu.Item key="back" leftSection={<IconArrowLeft size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(false)}>{t('Back')}</Menu.Item>],
+    own.filter(deeper).map(entry),
+    forms,
+  ].filter(group => group.length) : [
     [
       ...own.filter(item => item.first).map(entry),
       ...(narrow && actions?.onShare ? [<Menu.Item key="share" leftSection={<IconShare size={16} stroke={1.6}/>} onClick={() => actions.onShare?.(note.id)}>{t('Share')}</Menu.Item>] : []),
@@ -87,15 +98,12 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
       ...(actions?.onToggleFavorite ? [<Menu.Item key="favorite" leftSection={favorite ? <IconStarFilled size={16}/> : <IconStar size={16} stroke={1.6}/>} onClick={() => actions.onToggleFavorite?.(note.id)}>{favorite ? t('Remove from favorites') : t('Add to favorites')}</Menu.Item>] : []),
     ],
     own.filter(item => !item.first && item.tone !== 'danger' && !deeper(item)).map(entry),
-    [<Menu.Sub key="export" position={narrow ? 'bottom' : 'left-start'}>
-      <Menu.Sub.Target><Menu.Sub.Item leftSection={own.some(deeper) ? <IconDots size={16} stroke={1.6}/> : <IconDownload size={16} stroke={1.6}/>}>{t(own.some(deeper) ? 'More' : 'Print or export')}</Menu.Sub.Item></Menu.Sub.Target>
-      <Menu.Sub.Dropdown>
-        {own.filter(deeper).map(entry)}
-        <Menu.Item leftSection={<IconPrinter size={16} stroke={1.6}/>} onClick={() => onExport('print')}>{t('Print')}</Menu.Item>
-        <Menu.Item leftSection={<IconMarkdown size={16} stroke={1.6}/>} onClick={() => onExport('markdown')}>{t('Export as Markdown (.md)')}</Menu.Item>
-        <Menu.Item leftSection={<IconFileExport size={16} stroke={1.6}/>} onClick={() => onExport('html')}>{t('Export as HTML (.html)')}</Menu.Item>
-      </Menu.Sub.Dropdown>
-    </Menu.Sub>],
+    [narrow
+      ? <Menu.Item key="more" leftSection={<IconDots size={16} stroke={1.6}/>} rightSection={<IconChevronRight size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(true)}>{t('More')}</Menu.Item>
+      : <Menu.Sub key="export" position="left-start">
+        <Menu.Sub.Target><Menu.Sub.Item leftSection={<IconDownload size={16} stroke={1.6}/>}>{t('Print or export')}</Menu.Sub.Item></Menu.Sub.Target>
+        <Menu.Sub.Dropdown>{forms}</Menu.Sub.Dropdown>
+      </Menu.Sub>],
     own.filter(item => item.tone === 'danger').map(entry),
   ].filter(group => group.length);
   return <>
@@ -110,7 +118,7 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
       {!narrow && onAssistant && <Button size="compact-sm" variant="subtle" color="gray" leftSection={<IconSparkles size={16} stroke={1.6}/>} aria-label={t('AI assistant')} aria-expanded={panel === 'assistant'} onClick={onAssistant}>AI</Button>}
       {!narrow && <Tooltip label={t('Comments, history and info')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={panel === 'details'} onClick={onDetails}><IconLayoutSidebarRight size={18} stroke={1.6}/></ActionIcon></Tooltip>}
       {split && onSplit && <Tooltip label={t('Single pane')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Single pane')} onClick={onSplit}><IconLayoutColumns size={18} stroke={1.6}/></ActionIcon></Tooltip>}
-      <Menu position="bottom-end" withinPortal zIndex={1400} width={232} classNames={{ dropdown: 'note-sheet' }}>
+      <Menu position="bottom-end" withinPortal zIndex={1400} width={232} onClose={() => setMore(false)} classNames={{ dropdown: 'note-sheet' }}>
         <Menu.Target><ActionIcon variant="subtle" color="gray" size={narrow ? 44 : undefined} aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Menu.Target>
         <Menu.Dropdown>
           {groups.flatMap((group, index) => index ? [<Menu.Divider key={index}/>, ...group] : group)}

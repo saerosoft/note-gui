@@ -341,8 +341,8 @@ describe('the page of a note', () => {
     fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
     const names = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map(entry => entry.textContent);
     expect(names(await screen.findByRole('menu'))).toEqual(['Find', '공유', '댓글, 기록, 정보', '즐겨찾기에 추가', 'Subpage', '더 보기', 'Trash']);
-    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: '더 보기' }));
-    await waitFor(() => expect(screen.getAllByRole('menuitem').map(entry => entry.textContent)).toEqual(expect.arrayContaining(['Copy', 'Icon', '인쇄'])));
+    fireEvent.click(screen.getByRole('menuitem', { name: '더 보기' }));
+    expect(names(screen.getByRole('menu'))).toEqual(['뒤로', 'Copy', 'Icon', '인쇄', 'Markdown 내보내기 (.md)', 'HTML 내보내기 (.html)']);
   });
 
   it('says in an empty note how to begin, and only to those who may write', async () => {

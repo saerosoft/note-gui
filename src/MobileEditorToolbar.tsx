@@ -135,6 +135,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
         <button
           type="button"
           className={`${classes.btn} ${classes.btnPrimary}`}
+          data-primary
           aria-label={t('Insert block')}
           onClick={() => setSheetOpen(true)}
         >
