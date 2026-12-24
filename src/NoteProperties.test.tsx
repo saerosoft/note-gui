@@ -106,6 +106,17 @@ it('does not write over what somebody else put into the same property without sa
   expect(value.setProperties).toHaveBeenCalledOnce();
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Bob');
 });
+it('keeps the value that is being written when the host gives the property another id', async () => {
+  const value = fixture(), view = show(value);
+  fireEvent.click(await screen.findByRole('button', { name: /^Owner 바꾸기/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Owner' }), { target: { value: 'Bob' } });
+  value.properties.mockResolvedValue([{ ...value.property, id: 'from-server' }]);
+  view.rerender(<MantineProvider><NoteProperties api={value.api} note={{ ...value.note, revision: 5 }} dirty={false} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
+  await waitFor(() => expect(value.properties).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Bob'));
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Owner' }));
+  await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [expect.objectContaining({ key: 'Owner', value: 'Bob' })], 5));
+});
 it('adds a property from an empty line and refuses a name that is there already', async () => {
   const value = fixture(); show(value);
   fireEvent.click(await screen.findByRole('button', { name: '속성 추가' }));

@@ -8,8 +8,8 @@ import { ask } from './ask';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
 
-/** The line of a property that has no id yet. */
-const NEW = 'new';
+/** The line of a property that is not saved yet. The other lines go by their name: a host may give a property another id while it is written. */
+const NEW = '';
 const TYPES = { TEXT: 'Text', NUMBER: 'Number', BOOLEAN: 'Yes/No', DATE: 'Date' } as const;
 
 /** One line that is being written. `before` is the saved value it started from. */
@@ -127,7 +127,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
   async function remove(value: PropertyValue) {
     const sure = await ask({ title: t('Confirm property deletion'), text: t('Delete the “{{name}}” property? The note body and version history are kept.', { name: value.key }), confirm: t('Confirm delete'), danger: true });
     if (sure === null || !ownsTab()) return;
-    change(value.id!, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined);
+    change(value.key, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined);
   }
 
   const canWrite = note.canEdit && !dirty;
@@ -168,7 +168,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     {authorized && <>
       {!state.values.length && !state.edits[NEW] && !loading && <p className="context-muted">{t('No properties yet.')}</p>}
       {state.values.map(value => {
-        const key = value.id ?? value.key, edit = state.edits[key];
+        const { key } = value, edit = state.edits[key];
         if (edit && !edit.saving) return writing(key, edit);
         const now = edit?.value ?? value, open = () => setEdit(key, { value, before: value });
         return <div key={key} className="note-property" data-line={key} aria-busy={edit?.saving || undefined}>
