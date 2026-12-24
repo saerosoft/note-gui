@@ -268,7 +268,7 @@ tab and never on a narrow screen. The panel has the tabs comments, history and i
 - **Leaving**: `saveAll()` sends everything that is unsaved and resolves to `true` when it
   has arrived. `blocksLeaving()` is `true` only while text would be lost by leaving now.
 - **Host parts**: `noteActions` adds `onBack`, `getFacts`, `mountInfo` and `mountBelow`;
-  menu items accept `first`, `header` and `phone`. The host announces changes with the
+  menu items accept `first`, `header` and `phone` (`'more'` puts an entry one step deeper there). The host announces changes with the
   window events `note-moved`, `note-changed`, `note-host-controls-changed` and
   `note-host-files-changed`.
 

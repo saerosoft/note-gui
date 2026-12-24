@@ -330,6 +330,30 @@ describe('the page of a note', () => {
     expect(within(menu).getByRole('link', { name: '편집기 소스 코드 (AGPL)' }).getAttribute('href')).toMatch(/source\.html$/);
   });
 
+  it('keeps the menu of the phone at seven entries and puts the rest one step deeper', async () => {
+    phone = true;
+    const server = new Server(['a', 'Plan', 'One']);
+    const item = (id: string, label: string, more = {}) => ({ id, label, onSelect: vi.fn(), ...more });
+    await open(server, 'a', {}, { noteActions: {
+      onToggleFavorite: vi.fn(), onShare: vi.fn(),
+      getExtraMenuItems: () => [item('find', 'Find', { icon: 'find', first: true }), item('sub', 'Subpage'), item('copy', 'Copy', { phone: 'more' }), item('icon', 'Icon', { phone: 'more' }), item('trash', 'Trash', { tone: 'danger' })],
+    } });
+    fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
+    const names = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map(entry => entry.textContent);
+    expect(names(await screen.findByRole('menu'))).toEqual(['Find', '공유', '댓글, 기록, 정보', '즐겨찾기에 추가', 'Subpage', '더 보기', 'Trash']);
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: '더 보기' }));
+    await waitFor(() => expect(screen.getAllByRole('menuitem').map(entry => entry.textContent)).toEqual(expect.arrayContaining(['Copy', 'Icon', '인쇄'])));
+  });
+
+  it('says in an empty note how to begin, and only to those who may write', async () => {
+    const hint = () => document.querySelector('.ProseMirror:not(.page-title .ProseMirror) [data-placeholder]')?.getAttribute('data-placeholder');
+    const server = new Server();
+    await open(server, 'new:1');
+    expect(hint()).toBe('여기에 글을 쓰거나 / 를 눌러 블록을 넣으세요');
+    type('A');
+    expect(hint()).toBeUndefined();
+  });
+
   it('puts a dropped or pasted file into a new note after saving the note', async () => {
     const server = new Server();
     await open(server, 'new:1');

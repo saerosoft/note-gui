@@ -171,8 +171,8 @@ export interface NoteHeaderExtraMenuItem {
   first?: boolean;
   /** Document chrome: `false` leaves the item to the menu of a tab. */
   header?: boolean;
-  /** Document chrome: `false` leaves the item out on a narrow screen. */
-  phone?: boolean;
+  /** Document chrome: `more` puts the item one step deeper on a narrow screen, `false` leaves it out there. */
+  phone?: 'more' | false;
   disabled?: boolean;
   onSelect: (noteId: string) => void;
 }

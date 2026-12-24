@@ -66,7 +66,7 @@
 .note-folder-separator { flex-shrink: 0; padding: 0 2px; color: var(--n-line-strong); }
 [data-chrome="document"] .note-header-title-input { max-width: 560px; padding: 4px 6px; border-radius: var(--n-radius); color: var(--n-ink); font-family: inherit; text-overflow: ellipsis; }
 [data-chrome="document"] .note-header-title-input:hover:not(:read-only) { background: var(--n-hover); }
-[data-chrome="document"] .note-header-title-input:focus:not(:read-only) { border-color: var(--n-accent); background: var(--n-canvas); outline: none; }
+[data-chrome="document"] .note-header-title-input:focus:not(:read-only) { border-color: var(--n-line-strong); background: var(--n-canvas); caret-color: var(--n-accent); outline: none; }
 [data-chrome="document"] .note-page-actions { display: flex; align-items: center; gap: 4px; }
 [data-chrome="document"] .note-page-actions .mantine-Button-root { font-weight: 500; }
 .note-save-status { padding: 0 6px; font-size: 12px; white-space: nowrap; }

@@ -8,6 +8,8 @@ import { pageEditorAtom } from "./atoms/editor-atoms";
 import { editorExtensions } from "@knowledge/editor/extensions";
 import { normalizePastedHtml } from "@knowledge/editor/htmlPaste";
 import SlashCommand from "./extensions/slash-command";
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { docmostI18n } from "@knowledge/docmost/i18n";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
@@ -55,6 +57,8 @@ export interface PageEditorProps {
 }
 
 const bodyAttributes = (label: string) => ({ "aria-label": label, role: "textbox", "aria-multiline": "true", "data-note-editor": "body" });
+
+const EmptyNoteHint = Placeholder.configure({ placeholder: ({ editor }) => editor.isEmpty ? docmostI18n.t("Write here, or press / for blocks") : "" });
 
 export default function PageEditor({ editable, content, onChange, onInvalid, onOpenAssistant, onEditorReady, onFiles }: PageEditorProps) {
   const { t } = useTranslation();
@@ -105,7 +109,7 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
     setError("This note has unsupported content. Saving is stopped to protect the source.");
   }
   const editor = useEditor({
-    extensions: [...editorExtensions(), SlashCommand, UploadPlaces], content, editable,
+    extensions: [...editorExtensions(), EmptyNoteHint, SlashCommand, UploadPlaces], content, editable,
     immediatelyRender: true, shouldRerenderOnTransaction: false,
     enableContentCheck: true,
     onContentError: rejectContent,

@@ -78,6 +78,7 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
     const Icon = ICONS[item.icon ?? 'attach'];
     return <Menu.Item key={item.id} leftSection={item.icon && <Icon size={16} stroke={1.6}/>} color={item.tone === 'danger' ? 'red' : undefined} disabled={item.disabled} onClick={() => item.onSelect(note.id)}>{item.label}</Menu.Item>;
   };
+  const deeper = (item: NoteHeaderExtraMenuItem) => narrow && item.phone === 'more';
   const groups: ReactNode[][] = [
     [
       ...own.filter(item => item.first).map(entry),
@@ -85,10 +86,11 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
       ...(narrow ? [<Menu.Item key="details" leftSection={<IconMessage size={16} stroke={1.6}/>} onClick={onDetails}>{t('Comments, history and info')}</Menu.Item>] : []),
       ...(actions?.onToggleFavorite ? [<Menu.Item key="favorite" leftSection={favorite ? <IconStarFilled size={16}/> : <IconStar size={16} stroke={1.6}/>} onClick={() => actions.onToggleFavorite?.(note.id)}>{favorite ? t('Remove from favorites') : t('Add to favorites')}</Menu.Item>] : []),
     ],
-    own.filter(item => !item.first && item.tone !== 'danger').map(entry),
+    own.filter(item => !item.first && item.tone !== 'danger' && !deeper(item)).map(entry),
     [<Menu.Sub key="export" position={narrow ? 'bottom' : 'left-start'}>
-      <Menu.Sub.Target><Menu.Sub.Item leftSection={<IconDownload size={16} stroke={1.6}/>}>{t('Print or export')}</Menu.Sub.Item></Menu.Sub.Target>
+      <Menu.Sub.Target><Menu.Sub.Item leftSection={own.some(deeper) ? <IconDots size={16} stroke={1.6}/> : <IconDownload size={16} stroke={1.6}/>}>{t(own.some(deeper) ? 'More' : 'Print or export')}</Menu.Sub.Item></Menu.Sub.Target>
       <Menu.Sub.Dropdown>
+        {own.filter(deeper).map(entry)}
         <Menu.Item leftSection={<IconPrinter size={16} stroke={1.6}/>} onClick={() => onExport('print')}>{t('Print')}</Menu.Item>
         <Menu.Item leftSection={<IconMarkdown size={16} stroke={1.6}/>} onClick={() => onExport('markdown')}>{t('Export as Markdown (.md)')}</Menu.Item>
         <Menu.Item leftSection={<IconFileExport size={16} stroke={1.6}/>} onClick={() => onExport('html')}>{t('Export as HTML (.html)')}</Menu.Item>

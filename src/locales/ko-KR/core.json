@@ -1,4 +1,5 @@
 {
+  "Write here, or press / for blocks": "여기에 글을 쓰거나 / 를 눌러 블록을 넣으세요",
   "Unknown time": "시각 미상",
   "Insert diagram": "다이어그램 삽입",
   "Info box": "안내 상자",
@@ -19,6 +20,7 @@
   "Now": "지금",
   "Open beside": "옆에 나란히 열기",
   "Opening the note": "노트를 여는 중",
+  "More": "더 보기",
   "Print or export": "인쇄·내보내기",
   "Restore this version": "이 버전으로 되돌리기",
   "Restore this version? The text of now stays in the history.": "이 버전으로 되돌릴까요? 지금 글은 기록에 남습니다.",
