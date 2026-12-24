@@ -174,6 +174,8 @@
 .note-panel-content[hidden], .note-detail-panels[hidden], .note-knowledge-panels[hidden] { display: none; }
 .note-panels [role=tablist] { flex-wrap: wrap; }
 /* The drawer body is a bounded column: a detail panel scrolls inside it, so the comment composer stays inside the drawer. */
+.note-aside-root { padding: var(--mantine-spacing-md); }
+.note-aside-head { margin-bottom: var(--mantine-spacing-md); }
 .note-aside-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; }
 .note-aside-body > .note-detail-panels:not([hidden]), .note-detail-panels > .note-panels { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .note-panels > .note-panel-content:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
