@@ -7,7 +7,7 @@
   .note-gui-root, .note-gui-shell-wrap:not([hidden]), .note-gui-root #main-content, .note-gui-panes, .note-gui-pane-root, .note-gui-pane, .note-gui-page, .note-revision-view, .note-revision-text {
     display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; background: transparent !important;
   }
-  .note-gui-tabs, .note-notice, .note-connection, .note-closed-tab, .note-revision-bar, .note-host-below, .note-gui-page aside, .note-drawing-tools, .note-gui-pane > .mantine-Alert-root, .note-gui-page > .mantine-Alert-root, [data-print] :is(button, input[type="file"], [role="toolbar"], [data-fixed-toolbar]) { display: none !important; }
+  .note-gui-tabs, .note-notice, .note-connection, .note-closed-tab, .note-revision-bar, .note-host-below, .note-gui-page aside, .note-drawing-tools, .note-gui-pane > .mantine-Alert-root, .note-gui-page > .mantine-Alert-root, [data-print] :is(button:not(:has(img)), input[type="file"], [role="toolbar"], [data-fixed-toolbar]) { display: none !important; }
   .note-gui-panes:has([data-printing]) .note-gui-pane:not([data-printing]) { display: none !important; }
 
   [data-print] { max-width: none !important; padding: 0 !important; }
@@ -15,6 +15,8 @@
   [data-print] :is(h1, h2, h3, h4) { break-after: avoid; }
   [data-print] :is(tr, img, svg, pre, figure, .mantine-Card-root) { break-inside: avoid; }
   [data-print] pre, [data-print] pre code { overflow: visible !important; white-space: pre-wrap !important; overflow-wrap: anywhere; }
+  /* Numbers of two and more digits stand in the margin of the screen, which the paper does not have. */
+  [data-print] .ProseMirror :is(ol, ul:not([data-type="taskList"])) { padding-inline-start: 2.5em !important; }
   [data-print] :is(p, li) { orphans: 2; widows: 2; }
   /* The widths of the screen would cut a wide table at the edge of the paper. */
   [data-print] .tableWrapper { overflow: visible !important; }
