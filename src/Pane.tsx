@@ -874,7 +874,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }
   function exportNote(form: 'print' | 'markdown' | 'html') {
     if (!draft) return;
-    if (form === 'print') { window.print(); return; }
+    if (form === 'print') { printPane(); return; }
     const body = editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body;
     (form === 'markdown' ? exportNoteMarkdown : exportNoteHtml)(draft.title, body, t('Untitled'));
   }
@@ -890,6 +890,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     const observer = new ResizeObserver(([entry]) => setPaneWidth(entry.contentRect.width));
     observer.observe(paneRef.current);
     return () => observer.disconnect();
+  /** With two notes side by side only this one goes on the paper. */
+  function printPane() {
+    const pane = paneRef.current;
+    pane?.setAttribute('data-printing', '');
+    window.addEventListener('afterprint', () => pane?.removeAttribute('data-printing'), { once: true });
+    window.print();
+  }
   }, []);
 
   async function checkLatest() {
@@ -1099,7 +1106,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
             <Menu.Divider/>
             <Menu.Item leftSection={showToolbar ? <IconEyeOff size={16}/> : <IconEye size={16}/>} onClick={toggleToolbarVisibility}>{showToolbar ? t('Hide formatting toolbar') : t('Show formatting toolbar')}</Menu.Item>
             <Menu.Divider/>
-            <Menu.Item leftSection={<IconPrinter size={16}/>} onClick={() => { if (typeof window !== 'undefined') window.print(); }}>{t('Print')}</Menu.Item>
+            <Menu.Item leftSection={<IconPrinter size={16}/>} onClick={printPane}>{t('Print')}</Menu.Item>
             <Menu.Item leftSection={<IconMarkdown size={16}/>} onClick={() => exportNoteMarkdown(draft.title, editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body, t('Untitled'))}>{t('Export as Markdown (.md)')}</Menu.Item>
             <Menu.Item leftSection={<IconFileExport size={16}/>} onClick={() => exportNoteHtml(draft.title, editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.getJSON() : draft.body, t('Untitled'))}>{t('Export as HTML (.html)')}</Menu.Item>
             {(() => {

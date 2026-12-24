@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ActionIcon, Button, Menu, Tooltip } from '@mantine/core';
 import {
-  IconArrowLeft, IconChevronRight, IconCode, IconCopy, IconDots, IconDownload, IconFileExport, IconFilePlus, IconFolder, IconFolderShare, IconLayoutColumns,
+  IconArrowLeft, IconChevronRight, IconCode, IconCopy, IconDots, IconFileExport, IconFilePlus, IconFolder, IconFolderShare, IconLayoutColumns,
   IconLayoutSidebarRight, IconMarkdown, IconMessage, IconPalette, IconPaperclip, IconPin, IconPrinter, IconSearch, IconShare,
   IconSparkles, IconStar, IconStarFilled, IconTrash,
 } from '@tabler/icons-react';
@@ -88,7 +88,7 @@ export function DocumentHeader({ api, note, title, dirty, saveState, offline, ke
     <Menu.Item key="markdown" leftSection={<IconMarkdown size={16} stroke={1.6}/>} onClick={() => onExport('markdown')}>{t('Export as Markdown (.md)')}</Menu.Item>,
     <Menu.Item key="html" leftSection={<IconFileExport size={16} stroke={1.6}/>} onClick={() => onExport('html')}>{t('Export as HTML (.html)')}</Menu.Item>,
   ];
-  // A submenu opens under a mouse, not under a thumb: the sheet shows the second step in its own place.
+  // A submenu would open under the pointer: the sheet of the phone shows the second step in its own place.
   const groups: ReactNode[][] = narrow && more ? [
     [<Menu.Item key="back" leftSection={<IconArrowLeft size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(false)}>{t('Back')}</Menu.Item>],
     [...favorites, ...own.filter(deeper).map(entry)],
@@ -102,12 +102,9 @@ export function DocumentHeader({ api, note, title, dirty, saveState, offline, ke
       ...(narrow ? [] : favorites),
     ],
     own.filter(item => !item.first && item.tone !== 'danger' && !deeper(item)).map(entry),
-    [narrow
-      ? <Menu.Item key="more" leftSection={<IconDots size={16} stroke={1.6}/>} rightSection={<IconChevronRight size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(true)}>{t('More')}</Menu.Item>
-      : <Menu.Sub key="export" position="left-start">
-        <Menu.Sub.Target><Menu.Sub.Item leftSection={<IconDownload size={16} stroke={1.6}/>}>{t('Print or export')}</Menu.Sub.Item></Menu.Sub.Target>
-        <Menu.Sub.Dropdown>{forms}</Menu.Sub.Dropdown>
-      </Menu.Sub>],
+    narrow
+      ? [<Menu.Item key="more" leftSection={<IconDots size={16} stroke={1.6}/>} rightSection={<IconChevronRight size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(true)}>{t('More')}</Menu.Item>]
+      : forms,
     own.filter(item => item.tone === 'danger').map(entry),
   ].filter(group => group.length);
   return <>

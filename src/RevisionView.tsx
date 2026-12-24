@@ -25,7 +25,7 @@ export function RevisionView({ api, noteId, revision: { current, previous }, onR
       {onRestore && <Button size="compact-sm" variant="default" onClick={onRestore}>{t('Restore this version')}</Button>}
       <ActionIcon variant="subtle" color="gray" aria-label={t('Back to the note')} onClick={onClose}><IconX size={18} stroke={1.6}/></ActionIcon>
     </div>
-    <div className="note-revision-text"><div className={historyClasses.historyEditor}>
+    <div className="note-revision-text" data-print><div className={historyClasses.historyEditor}>
       <AttachmentContext.Provider value={{ api, noteId, editable: false }}>
         <HistoryEditor key={current.id} title={current.title} content={current.bodyJson} previousContent={previous?.bodyJson}/>
       </AttachmentContext.Provider>

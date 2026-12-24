@@ -11,6 +11,7 @@ import './vendor/docmost/client/styles/a11y-overrides.css';
 import { theme, mantineCssResolver } from './vendor/docmost/client/theme';
 import './integration.css';
 import './document.css';
+import './print.css';
 import { Workspace } from './Workspace';
 import { createNoteSession, NoteDirtyContext, NoteHostProvider, type NoteSession } from './hostRuntime';
 import { createNoteDateTimeFormatter, NoteDateTimeContext, NoteTimeZoneContext } from './dateTime';

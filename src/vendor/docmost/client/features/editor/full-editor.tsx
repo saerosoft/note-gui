@@ -166,11 +166,11 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
 
   return (
     <AttachmentContext.Provider value={{ api, noteId: pageId, editable, liveFileIds, notifyFileUploaded, reportUploadError: setUploadError }}>
-      <Container size={1020} className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
+      <Container size={1020} data-print className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
         {hideInlineTitle
           ? <h1 className="note-print-title">{title}</h1>
           : <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />}
-        {byline && <div className={classes.byline}>{byline}</div>}
+        {byline && <div className={classes.byline + " print-hide"}>{byline}</div>}
         <MemoizedPageEditor
           pageId={pageId}
           content={content}

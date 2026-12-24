@@ -1,0 +1,26 @@
+/* On paper: title and text, black on white, over as many pages as they need. The host hides its own parts around [data-print]. */
+@media print {
+  .note-gui-root.note-gui-root {
+    color-scheme: light !important; background: #fff !important; color: #000;
+    --mantine-color-text: #000; --mantine-color-body: #fff; --mantine-color-default-border: #d4d4d4;
+  }
+  .note-gui-root, .note-gui-shell-wrap:not([hidden]), .note-gui-root #main-content, .note-gui-panes, .note-gui-pane-root, .note-gui-pane, .note-gui-page, .note-revision-view, .note-revision-text {
+    display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; background: transparent !important;
+  }
+  .note-gui-tabs, .note-notice, .note-connection, .note-closed-tab, .note-revision-bar, .note-host-below, .note-gui-page aside, .note-drawing-tools, .note-gui-pane > .mantine-Alert-root, .note-gui-page > .mantine-Alert-root, [data-print] :is(button, input[type="file"], [role="toolbar"], [data-fixed-toolbar]) { display: none !important; }
+  .note-gui-panes:has([data-printing]) .note-gui-pane:not([data-printing]) { display: none !important; }
+
+  [data-print] { max-width: none !important; padding: 0 !important; }
+  [data-print] .ProseMirror { padding: 0 !important; color: #000 !important; }
+  [data-print] :is(h1, h2, h3, h4) { break-after: avoid; }
+  [data-print] :is(tr, img, svg, pre, figure, .mantine-Card-root) { break-inside: avoid; }
+  [data-print] pre, [data-print] pre code { overflow: visible !important; white-space: pre-wrap !important; overflow-wrap: anywhere; }
+  [data-print] :is(p, li) { orphans: 2; widows: 2; }
+  /* The widths of the screen would cut a wide table at the edge of the paper. */
+  [data-print] .tableWrapper { overflow: visible !important; }
+  [data-print] table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  [data-print] col { width: auto !important; min-width: 0 !important; }
+  [data-print] img { max-width: 100% !important; }
+  /* A drawing made for the dark theme has light lines. */
+  [data-mantine-color-scheme="dark"] [data-print] :is(.excalidraw-preview, .drawio-preview, [class*="mermaid"]) :is(img, svg) { background: #1a1f26; print-color-adjust: exact; }
+}
