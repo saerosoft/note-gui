@@ -7,7 +7,7 @@
   .note-gui-root, .note-gui-shell-wrap:not([hidden]), .note-gui-root #main-content, .note-gui-panes, .note-gui-pane-root, .note-gui-pane, .note-gui-page, .note-revision-view, .note-revision-text {
     display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; background: transparent !important;
   }
-  .note-gui-tabs, .note-notice, .note-connection, .note-closed-tab, .note-revision-bar, .note-host-below, .note-gui-page aside, .note-drawing-tools, .note-gui-pane > .mantine-Alert-root, .note-gui-page > .mantine-Alert-root, [data-print] :is(button:not(:has(img)), input[type="file"], [role="toolbar"], [data-fixed-toolbar]) { display: none !important; }
+  .note-gui-tabs, .note-notice, .note-connection, .note-closed-tab, .note-picture-viewer, .note-question, .note-revision-bar, .note-host-below, .note-gui-page aside, .note-drawing-tools, .note-gui-pane > .mantine-Alert-root, .note-gui-page > .mantine-Alert-root, [data-print] :is(button:not(:has(img)), input[type="file"], [role="toolbar"], [data-fixed-toolbar]) { display: none !important; }
   .note-gui-panes:has([data-printing]) .note-gui-pane:not([data-printing]) { display: none !important; }
 
   [data-print] { max-width: none !important; padding: 0 !important; }

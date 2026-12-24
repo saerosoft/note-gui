@@ -314,6 +314,9 @@ importers:
       jsdom:
         specifier: 31.2.0
         version: 31.2.0
+      katex:
+        specifier: 0.18.2
+        version: 0.18.2
       lowlight:
         specifier: 3.3.0
         version: 3.3.0

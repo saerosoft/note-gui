@@ -1,4 +1,9 @@
 import type { JSONContent } from '@tiptap/core';
+import { drawMath, loadMath } from '../editor/math';
+import { heldSource, UNKNOWN_BLOCK, UNKNOWN_INLINE } from '../editor/unknownContent';
+
+const latexOf = (node: JSONContent) => String(node.attrs?.latex ?? '').trim();
+const hasMath = (node: JSONContent): boolean => node.type === 'inlineMath' || node.type === 'blockMath' || Boolean(node.content?.some(hasMath));
 
 function escapeHtml(value: string): string {
   return value
@@ -29,6 +34,8 @@ function inlineToMarkdown(nodes?: JSONContent[]): string {
   if (!nodes?.length) return '';
   return nodes.map(node => {
     if (node.type === 'hardBreak') return '  \n';
+    if (node.type === 'inlineMath') return latexOf(node) ? `$${latexOf(node)}$` : '';
+    if (node.type === UNKNOWN_INLINE) return heldSource(node.attrs?.json).text;
     if (node.type === 'text') {
       let text = node.text ?? '';
       const marks = node.marks ?? [];
@@ -117,6 +124,12 @@ function blockToMarkdown(node: JSONContent, indent = ''): string {
       const source = typeof node.attrs?.source === 'string' ? node.attrs.source : '';
       return source ? `\`\`\`mermaid\n${source}\n\`\`\`` : '[Mermaid diagram]';
     }
+    case 'blockMath':
+      return latexOf(node) ? `$$\n${latexOf(node)}\n$$` : '';
+    case UNKNOWN_BLOCK: {
+      const { text, json } = heldSource(node.attrs?.json);
+      return `\`\`\`\n${text || json}\n\`\`\``;
+    }
     case 'excalidraw':
       return '[Excalidraw drawing]';
     case 'drawio':
@@ -136,10 +149,17 @@ export function noteToMarkdown(title: string, doc: JSONContent, fallbackTitle = 
   return `${heading}${body}\n`;
 }
 
+/** MathML needs no fonts or styles, so the file can be read anywhere. */
+function mathToHtml(node: JSONContent, display: boolean): string {
+  return drawMath(latexOf(node), display, 'mathml') ?? `<code>${escapeHtml(latexOf(node))}</code>`;
+}
+
 function inlineToHtml(nodes?: JSONContent[]): string {
   if (!nodes?.length) return '';
   return nodes.map(node => {
     if (node.type === 'hardBreak') return '<br />';
+    if (node.type === 'inlineMath') return mathToHtml(node, false);
+    if (node.type === UNKNOWN_INLINE) return escapeHtml(heldSource(node.attrs?.json).text);
     if (node.type === 'text') {
       let html = escapeHtml(node.text ?? '');
       for (const mark of node.marks ?? []) {
@@ -195,6 +215,12 @@ function blockToHtml(node: JSONContent): string {
       const source = typeof node.attrs?.source === 'string' ? node.attrs.source : '';
       return source ? `<pre><code>${escapeHtml(source)}</code></pre>` : '<div class="attachment">Mermaid diagram</div>';
     }
+    case 'blockMath':
+      return `<div class="formula">${mathToHtml(node, true)}</div>`;
+    case UNKNOWN_BLOCK: {
+      const { text, json } = heldSource(node.attrs?.json);
+      return `<pre><code>${escapeHtml(text || json)}</code></pre>`;
+    }
     case 'excalidraw':
       return '<div class="attachment">Excalidraw drawing</div>';
     case 'drawio':
@@ -226,6 +252,7 @@ export function noteToHtmlDocument(title: string, doc: JSONContent, fallbackTitl
   .task-list { list-style: none; padding-left: 0; }
   .task-item { display: flex; align-items: baseline; gap: 8px; }
   .task-item p { margin: 0.2em 0; }
+  .formula { margin: 1em 0; overflow-x: auto; text-align: center; }
   .attachment { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin: 0.7em 0; background: #fafaf9; font-size: 14px; }
   @media print { body { margin: 0; max-width: none; } }
 </style>
@@ -241,7 +268,9 @@ export function exportNoteMarkdown(title: string, doc: JSONContent, fallbackTitl
   downloadNoteFile(`${sanitizeFileBaseName(title)}.md`, noteToMarkdown(title, doc, fallbackTitle), 'text/markdown;charset=utf-8');
 }
 
-export function exportNoteHtml(title: string, doc: JSONContent, fallbackTitle?: string): void {
+export async function exportNoteHtml(title: string, doc: JSONContent, fallbackTitle?: string): Promise<void> {
+  // A formula that cannot be drawn is written down as its source.
+  if (hasMath(doc)) await loadMath().catch(() => {});
   downloadNoteFile(`${sanitizeFileBaseName(title)}.html`, noteToHtmlDocument(title, doc, fallbackTitle), 'text/html;charset=utf-8');
 }
 

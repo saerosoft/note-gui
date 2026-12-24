@@ -26,9 +26,16 @@ function excalidrawFonts(): Plugin {
   } };
 }
 
+/** Every supported browser reads woff2; the older copies of the formula fonts would only make the stylesheet larger. */
+function formulaFonts(): Plugin {
+  return { name: 'formula-fonts', enforce: 'pre', transform(code, id) {
+    if (/katex[^?]*\.css/.test(id)) return { code: code.replace(/,url\([^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, ''), map: null };
+  } };
+}
+
 export default defineConfig({
   base: process.env.NOTE_GUI_BASE_PATH || '/',
-  plugins: [react(), excalidrawFonts()],
+  plugins: [react(), excalidrawFonts(), formulaFonts()],
   define: { 'import.meta.env.VITE_WEB_PORT': JSON.stringify(webPort) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src/vendor/docmost/client', import.meta.url)), '@knowledge': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

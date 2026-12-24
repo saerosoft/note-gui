@@ -11,6 +11,9 @@ import { docmostI18n } from '../docmost/i18n';
 import { linkHref } from '../docmost/safeLinkUrl';
 import { isWhiteBackgroundNoise, normalizeCssColor, normalizeTextAlign } from './htmlPaste';
 import { normalizeImageSize, stopMediaNodeEvent } from './mediaNode';
+import MathView from './MathView';
+import UnknownView from './UnknownView';
+import { heldSource, UNKNOWN_BLOCK, UNKNOWN_INLINE } from './unknownContent';
 import CodeBlockView from '../vendor/docmost/client/features/editor/components/code-block/code-block-view';
 import { Attachment } from '../vendor/attachment/attachment';
 import { Callout } from '../vendor/callout/callout';
@@ -25,7 +28,7 @@ import MermaidView from '../vendor/docmost/client/features/editor/components/cod
 function diagram(name: string, view: typeof DrawioView) {
   return Node.create({
     name, group: 'block', atom: true, draggable: true,
-    addAttributes() { return { fileId: { default: null }, source: { default: '' } }; },
+    addAttributes() { return { fileId: { default: null }, source: { default: '' }, title: { default: null }, alt: { default: null } }; },
     parseHTML() { return [{ tag: `div[data-type="${name}"]` }]; },
     renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-type': name })]; },
     addNodeView() { return ReactNodeViewRenderer(view); },
@@ -38,6 +41,30 @@ const NoteLink = Node.create({
   parseHTML() { return [{ tag: 'a[data-note-id]' }]; },
   renderHTML({ node }) { return ['a', { href: `?note=${encodeURIComponent(String(node.attrs.noteId))}`, 'data-note-id': node.attrs.noteId }, docmostI18n.t('Linked note')]; },
 });
+
+function formula(name: 'inlineMath' | 'blockMath') {
+  const inline = name === 'inlineMath';
+  return Node.create({
+    name, group: inline ? 'inline' : 'block', inline, atom: true, draggable: true,
+    addAttributes() { return { latex: { default: '', parseHTML: element => element.getAttribute('data-latex') ?? '', renderHTML: ({ latex }) => ({ 'data-latex': latex }) } }; },
+    parseHTML() { return [{ tag: `[data-type="${name}"]` }]; },
+    renderHTML({ node, HTMLAttributes }) { return [inline ? 'span' : 'div', mergeAttributes(HTMLAttributes, { 'data-type': name }), inline ? `$${node.attrs.latex}$` : `$$${node.attrs.latex}$$`]; },
+    renderText({ node }) { return inline ? `$${node.attrs.latex}$` : `$$\n${node.attrs.latex}\n$$`; },
+    addNodeView() { return ReactNodeViewRenderer(MathView); },
+  });
+}
+
+function unknownContent(name: typeof UNKNOWN_BLOCK | typeof UNKNOWN_INLINE) {
+  const inline = name === UNKNOWN_INLINE;
+  return Node.create({
+    name, group: inline ? 'inline' : 'block', inline, atom: true, draggable: !inline,
+    addAttributes() { return { json: { default: '', parseHTML: element => element.getAttribute('data-json') ?? '', renderHTML: ({ json }) => ({ 'data-json': json }) } }; },
+    parseHTML() { return [{ tag: `[data-type="${name}"]` }]; },
+    renderHTML({ node, HTMLAttributes }) { return [inline ? 'span' : 'div', mergeAttributes(HTMLAttributes, { 'data-type': name }), heldSource(node.attrs.json).text]; },
+    renderText({ node }) { return heldSource(node.attrs.json).text; },
+    addNodeView() { return ReactNodeViewRenderer(UnknownView); },
+  });
+}
 
 const TextStyle = Mark.create({
   name: 'textStyle',
@@ -233,5 +260,6 @@ export function editorExtensions() {
     }).configure({ allowBase64: false }),
     Callout.configure({ view: CalloutView }), PageBreak,
     diagram('drawio', DrawioView), diagram('excalidraw', ExcalidrawView), diagram('mermaid', MermaidView), NoteLink,
+    formula('inlineMath'), formula('blockMath'), unknownContent(UNKNOWN_BLOCK), unknownContent(UNKNOWN_INLINE),
   ];
 }
