@@ -7,8 +7,8 @@ export interface AttachmentContextValue {
   noteId: string;
   editable: boolean;
   liveFileIds?: ReadonlySet<string> | null;
-  notifyFileUploaded?: (fileId: string) => void;
-  reportUploadError?: (message: string) => void;
+  /** Takes a file out of the note, with a chance to undo it. Missing when the person may not. */
+  removeFile?: (file: { id: string; name: string }) => void;
 }
 
 export const AttachmentContext = createContext<AttachmentContextValue | null>(null);

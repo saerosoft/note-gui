@@ -32,12 +32,14 @@ export interface FullEditorProps {
   /** Stands below the text. */
   below?: ReactNode;
   onTitleChange: (title: string) => void;
-  onChange: (content: JSONContent) => void;
+  onChange: (content: JSONContent, soon?: boolean) => void;
+  /** Takes a file out of the note, with a chance to undo it. */
+  onRemoveFile?: (file: { id: string; name: string }) => void;
   onInvalid: () => void;
   onEditorReady?: (editor: Editor | null) => void;
 }
 
-export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, below, onTitleChange, onChange, onInvalid, onEditorReady }: FullEditorProps) {
+export function FullEditor({ api, pageId, title, content, editable, showToolbar = false, showMobileToolbar = false, hideInlineTitle = false, onOpenAssistant, byline, below, onTitleChange, onChange, onInvalid, onEditorReady, onRemoveFile }: FullEditorProps) {
   const { t } = useTranslation();
   const host = useNoteHost();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
@@ -116,21 +118,25 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
         return next;
       });
     };
+    const onAdded = (event: Event) => { const { fileId } = (event as CustomEvent<{ fileId?: string }>).detail ?? {}; if (fileId) notifyFileUploaded(fileId); };
     window.addEventListener("note-attachment-deleted", onDeleted);
+    window.addEventListener("note-attachment-added", onAdded);
     return () => {
       active = false;
       sequence++;
       stopRefresh();
       window.removeEventListener("note-attachment-deleted", onDeleted);
+      window.removeEventListener("note-attachment-added", onAdded);
     };
-  }, [api, pageId, tracksLiveFiles, onAccessRefresh]);
+  }, [api, pageId, tracksLiveFiles, onAccessRefresh, notifyFileUploaded]);
 
   useEffect(() => {
     if (!editable) return;
     const onAttach = (event: Event) => {
-      const targetEditor = (event as CustomEvent<{ editor?: Editor }>).detail?.editor;
-      if (targetEditor && editorRef.current && targetEditor !== editorRef.current) return;
-      fileInputRef.current?.click();
+      const { editor: targetEditor, accept = "" } = (event as CustomEvent<{ editor?: Editor; accept?: string }>).detail ?? {};
+      if (!fileInputRef.current || (targetEditor && editorRef.current && targetEditor !== editorRef.current)) return;
+      fileInputRef.current.accept = accept;
+      fileInputRef.current.click();
     };
     window.addEventListener("note-gui-attach-file", onAttach);
     return () => window.removeEventListener("note-gui-attach-file", onAttach);
@@ -165,7 +171,7 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
   const showFixedToolbar = editable && showToolbar && !showMobileToolbar;
 
   return (
-    <AttachmentContext.Provider value={{ api, noteId: pageId, editable, liveFileIds, notifyFileUploaded, reportUploadError: setUploadError }}>
+    <AttachmentContext.Provider value={{ api, noteId: pageId, editable, liveFileIds, removeFile: onRemoveFile }}>
       <Container size={1020} data-print className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
         {hideInlineTitle
           ? <h1 className="note-print-title">{title}</h1>

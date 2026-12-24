@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openToolbar } from './nativeControls';
+import { answerQuestion, openToolbar } from './nativeControls';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 
@@ -201,11 +201,8 @@ test('protects a native diagram draft through cancelled navigation, explicit dis
   await source.press('Control+k');
   const search = page.getByRole('dialog', { name: '노트 검색', exact: true });
   await search.getByLabel('노트 제목', { exact: true }).fill('Other native navigation target');
-  const confirmations: string[] = [];
-  const dismiss = async (dialog: import('@playwright/test').Dialog) => { confirmations.push(dialog.message()); await dialog.dismiss(); };
-  page.on('dialog', dismiss);
   await search.getByRole('button', { name: 'Other native navigation target', exact: true }).click();
-  await expect.poll(() => confirmations.length).toBe(1);
+  await answerQuestion(page, '취소');
   await expect(source).toHaveValue('graph TD\n Preserve --> UnappliedDraft');
   await expect(page.getByRole('tab', { name: 'Native modal draft •', exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('note')).toBe(ids.diagram);
@@ -216,13 +213,11 @@ test('protects a native diagram draft through cancelled navigation, explicit dis
   await expect(page.getByRole('tab', { name: 'Native modal draft •', exact: true })).toBeVisible();
   const saved = await page.evaluate(id => window.noteExample.api.note(id), ids.diagram);
   expect(saved.revision).toBe(2); expect(JSON.stringify(saved.bodyJson)).not.toContain('UnappliedDraft');
-  page.off('dialog', dismiss);
   await source.press('Control+k'); await search.getByLabel('노트 제목', { exact: true }).fill('Other native navigation target');
-  page.once('dialog', async dialog => { confirmations.push(dialog.message()); await dialog.accept(); });
-  await search.getByRole('button', { name: 'Other native navigation target', exact: true }).click();
+  await search.getByRole('button', { name: 'Other native navigation target', exact: true }).click(); await answerQuestion(page, '버리기');
   const left = page.getByRole('region', { name: '왼쪽 편집 창', exact: true });
   await expect(left.getByRole('textbox', { name: '노트 본문', exact: true })).toHaveText('');
-  await expect(source).toHaveCount(0); expect(confirmations).toHaveLength(2);
+  await expect(source).toHaveCount(0);
   await expect(right).toHaveText('Independent right-pane draft.');
   await page.getByRole('treeitem', { name: 'Native modal draft', exact: true }).click();
   await left.getByRole('button', { name: '원본 편집', exact: true }).click();
@@ -304,7 +299,7 @@ test('renders Excalidraw canvas visibly while drawing and after reopening under 
   const drawnVisiblePixels = countNonWhitePngPixels(drawingShot, { x: 430, y: 330, width: 240, height: 160 });
   expect(drawnVisiblePixels).toBeGreaterThan(200);
 
-  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await page.locator('.excalidraw').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();

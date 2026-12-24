@@ -193,8 +193,9 @@ describe('editor links, attachments, and comments', () => {
         </MantineProvider>,
       );
 
+      // One picker for every way: that of the tools went away with them while the file was on its way, and with it every message.
       const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
-      expect(inputs.length).toBe(2); // FullEditor slash/context input + MobileEditorToolbar input
+      expect(inputs.length).toBe(1);
 
       const toolbar = screen.getByRole('toolbar', { name: '모바일 편집 툴바' });
       const expectAlertDockedAboveToolbar = (alert: HTMLElement) => {
@@ -213,7 +214,11 @@ describe('editor links, attachments, and comments', () => {
 
       // Mobile toolbar file input failure
       upload.mockRejectedValueOnce(new ApiError('업로드할 수 없는 파일 형식입니다.', 'INVALID_INPUT'));
-      fireEvent.change(inputs[1], { target: { files: [new File(['gif'], 'bad.gif', { type: 'image/gif' })] } });
+      const picked = vi.spyOn(inputs[0], 'click');
+      fireEvent.click(screen.getByRole('button', { name: '블록 추가' }));
+      fireEvent.click(await screen.findByRole('button', { name: '파일 첨부' }));
+      expect(picked).toHaveBeenCalledOnce();
+      fireEvent.change(inputs[0], { target: { files: [new File(['gif'], 'bad.gif', { type: 'image/gif' })] } });
       await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
       const mobileAlert = await screen.findByRole('alert');
       expect(mobileAlert.textContent).toContain('업로드할 수 없는 파일 형식입니다.');
@@ -224,7 +229,7 @@ describe('editor links, attachments, and comments', () => {
     }
   });
 
-  it.each(['desktop', 'mobile'] as const)('keeps every attachment when files are inserted one after another through each %s upload path', async toolbar => {
+  it.each(['desktop', 'mobile'] as const)('keeps every attachment when files are inserted one after another with the %s tools', async toolbar => {
     let next = 0;
     const upload = vi.fn(async (_noteId: string, file: File) => ({ attachmentId: `file-${++next}`, revision: 1, name: file.name, mimeType: file.type }));
     const api = makeApi({ upload });
@@ -241,14 +246,13 @@ describe('editor links, attachments, and comments', () => {
         </NoteHostProvider>
       </MantineProvider>,
     );
-    const [slash, toolbarInput] = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const [input] = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     const pdf = (name: string) => new File(['%PDF'], name, { type: 'application/pdf' });
     const png = (name: string) => new File(['png'], name, { type: 'image/png' });
     const blocks = () => (onChange.mock.lastCall?.[0]?.content ?? []).filter((node: { type: string }) => node.type === 'attachment' || node.type === 'image').map((node: { attrs: { fileId: string } }) => node.attrs.fileId);
-    const steps: [HTMLInputElement, File[]][] = [[slash, [pdf('a.pdf')]], [slash, [pdf('b.pdf')]], [slash, [png('c.png')]], [toolbarInput, [pdf('d.pdf')]], [toolbarInput, [png('e.png')]]];
-    if (toolbarInput.multiple) steps.push([toolbarInput, [pdf('f.pdf'), pdf('g.pdf')]]);
+    const steps = [[pdf('a.pdf')], [pdf('b.pdf')], [png('c.png')], [pdf('d.pdf'), pdf('e.pdf')]];
     let expected = 0;
-    for (const [input, files] of steps) {
+    for (const files of steps) {
       fireEvent.change(input, { target: { files } });
       expected += files.length;
       await waitFor(() => expect(blocks()).toHaveLength(expected));
@@ -277,7 +281,7 @@ describe('editor links, attachments, and comments', () => {
         </NoteHostProvider>
       </MantineProvider>,
     );
-    const toolbarInput = container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1];
+    const toolbarInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(toolbarInput.multiple).toBe(true);
     const files = [new File([], 'empty.txt', { type: 'text/plain' }), new File(['<p>'], 'sample.html', { type: 'text/html' }), new File(['jpg'], 'photo.jpg', { type: 'image/jpeg' }), new File(['memo'], 'memo.txt', { type: 'text/plain' })];
     fireEvent.change(toolbarInput, { target: { files } });
@@ -330,8 +334,6 @@ describe('editor links, attachments, and comments', () => {
     const access = createNoteAccess();
     const lost = vi.fn();
     access.onAccessLost(lost);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-
     render(
       <MantineProvider env="test">
         <NoteHostProvider api={api} host={{ access, destinations: {} }}>
@@ -345,6 +347,9 @@ describe('editor links, attachments, and comments', () => {
     fireEvent.click(await screen.findByRole('tab', { name: '첨부' }));
     const deleteBtn = await screen.findByRole('button', { name: '첨부 삭제' });
     fireEvent.click(deleteBtn);
+    expect(await screen.findByText(/^삭제함: /)).toBeTruthy();
+    // The time to undo is over at the latest when the page is left.
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('이 작업을 할 수 있는 권한이 없습니다.'));
     expect(lost).not.toHaveBeenCalled();
@@ -354,7 +359,8 @@ describe('editor links, attachments, and comments', () => {
 
     // Real identity loss (UNAUTHENTICATED) still revokes workspace access and retires content
     deleteAttachment.mockRejectedValueOnce(new ApiError('다시 로그인해 주세요.', 'UNAUTHENTICATED'));
-    fireEvent.click(deleteBtn);
+    fireEvent.click(await screen.findByRole('button', { name: '첨부 삭제' }));
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
     await waitFor(() => expect(screen.getByText('접근 권한을 확인해 주세요. 열린 노트가 삭제되었습니다.')).toBeTruthy());
     expect(screen.queryByRole('textbox', { name: '노트 본문' })).toBeNull();
   });

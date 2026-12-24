@@ -8,6 +8,8 @@ import { DocmostPaneProvider } from './DocmostPaneProvider';
 import { AttachmentContext } from '../editor/attachmentContext';
 import { HistoryEditor } from '../vendor/docmost/client/features/page-history/components/history-editor';
 import { docmostI18n } from './i18n';
+import { QuestionDialog } from '../ask';
+import { answer } from '../test/answer';
 
 const body = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const note: Note = { id: 'note', spaceId: 'space', title: 'Current', revision: 7, bodyOrigin: 'HUMAN', bodyJson: body('Current'), canEdit: true, visibility: 'PRIVATE', parentId: null };
@@ -22,7 +24,7 @@ function show(dirty = false) {
   const history = vi.fn().mockResolvedValue({ items: revisions, nextCursor: null });
   const restore = vi.fn().mockResolvedValue({ ...note, revision: 8 });
   const restored = vi.fn();
-  render(<DocmostPaneProvider><NotePanels api={{ ...api, history, restore, comments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }} note={note} dirty={dirty} onRestore={restored} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
+  render(<DocmostPaneProvider><NotePanels api={{ ...api, history, restore, comments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }} note={note} dirty={dirty} onRestore={restored} onOpen={vi.fn()} onRevision={vi.fn()}/><QuestionDialog/></DocmostPaneProvider>);
   fireEvent.click(screen.getByRole('tab', { name: '기록' }));
   return { history, restore, restored };
 }
@@ -63,7 +65,7 @@ it.each([
 });
 
 it('renders compact representative text diff inline and opens the read-only revision viewer in a modal on View details', async () => {
-  const value = show(); vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const value = show();
   const diffRegion = await screen.findByRole('region', { name: '주요 변경 내용' });
   expect(diffRegion.textContent).toContain('+ New body');
   expect(diffRegion.textContent).toContain('- Old body');
@@ -75,6 +77,7 @@ it('renders compact representative text diff inline and opens the read-only revi
   expect(editor.textContent).toContain('New body');
   expect(editor.getAttribute('contenteditable')).toBe('false');
   fireEvent.click(screen.getByRole('button', { name: '복원' }));
+  await answer('복원');
   await waitFor(() => expect(value.restore).toHaveBeenCalledExactlyOnceWith('note', 2, 7));
   expect(value.restored).toHaveBeenCalledWith(expect.objectContaining({ revision: 8 }));
 });

@@ -55,12 +55,12 @@ function PageCommentInput({ onSave, isLoading, draft, onDraftChange }: Pick<Prop
       submitting.current = false;
     }
   }
-  return <div style={{ flex: "0 0 auto", borderTop: "1px solid var(--mantine-color-default-border)", paddingTop: "var(--mantine-spacing-sm)", paddingBottom: 25, position: "relative" }}>
-    <Group wrap="nowrap" align="flex-start" gap="xs"><Avatar size="sm" style={{ flexShrink: 0, marginTop: 10 }}/><div style={{ flex: 1, minWidth: 0 }}>
+  return <div className="note-comment-input">
+    <Group wrap="nowrap" align="flex-start" gap="xs"><Avatar size="sm"/><div>
       <CommentEditor ref={commentEditorRef} defaultContent={content} onUpdate={body => { setLocalContent(body); onDraftChange?.(body); }} onSave={() => void handleSave()} editable={!isLoading} placeholder={t("Comment")} surface="muted"/>
+      <ActionIcon variant="filled" radius="xl" size="sm" aria-label={t("Post comment")} onClick={() => void handleSave()} onMouseDown={event => event.preventDefault()}
+        loading={isLoading} disabled={!content.trim() || content.length > 10000}><IconArrowUp size={16}/></ActionIcon>
     </div></Group>
     {content.length > 10000 && <Text role="alert" c="red">{t("Comments must be 10,000 characters or fewer.")}</Text>}
-    <ActionIcon variant="filled" radius="xl" size="sm" aria-label={t("Post comment")} onClick={() => void handleSave()} onMouseDown={event => event.preventDefault()}
-      loading={isLoading} disabled={!content.trim() || content.length > 10000} style={{ position: "absolute", right: 8, bottom: 30 }}><IconArrowUp size={16}/></ActionIcon>
   </div>;
 }

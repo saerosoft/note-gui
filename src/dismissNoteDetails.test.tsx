@@ -120,7 +120,7 @@ describe('MountedNoteGui.dismissNoteDetails', () => {
       expect(el!.hidden).toBe(false);
       return el!;
     });
-    expect(await within(aside).findByDisplayValue('status')).toBeTruthy();
+    expect(await within(aside).findByText('status')).toBeTruthy();
 
     // Place focus on an outside control so we can verify dismissNoteDetails preserves focus without stealing it to the editor.
     const outsideButton = document.createElement('button');
@@ -153,7 +153,8 @@ describe('MountedNoteGui.dismissNoteDetails', () => {
     await waitFor(() => expect(mounted?.getActiveDraft()?.noteId).toBe('note-1'));
     fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Properties' }));
-    const valueInput = await within(aside).findByLabelText('Value') as HTMLInputElement;
+    fireEvent.click(await within(aside).findByRole('button', { name: /^Change status/ }));
+    const valueInput = within(aside).getByRole<HTMLInputElement>('textbox', { name: 'status' });
     fireEvent.change(valueInput, { target: { value: 'in_progress' } });
     expect(valueInput.value).toBe('in_progress');
     expect(mounted!.hasUnsavedChanges()).toBe(true);
@@ -167,7 +168,8 @@ describe('MountedNoteGui.dismissNoteDetails', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Properties' }));
     expect(aside.hidden).toBe(false);
-    expect((within(aside).getByLabelText('Value') as HTMLInputElement).value).toBe('in_progress');
+    // The menu took the focus out of the line, which saves it.
+    await waitFor(() => expect(api.setProperties).toHaveBeenCalledWith('note-1', [expect.objectContaining({ key: 'status', value: 'in_progress' })], expect.any(Number)));
 
     outsideButton.remove();
     act(() => { mounted!.unmount(); });

@@ -69,8 +69,8 @@ test('persists shared-member rich edits, comments, properties, actual history ac
     await page.getByRole('button', { name: '속성 추가', exact: true }).click();
     await page.getByRole('textbox', { name: '속성 이름', exact: true }).fill('Real property');
     await page.getByLabel('값', { exact: true }).fill('Authoritative value');
-    await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-    await expect(page.getByText('속성 변경을 저장했습니다.', { exact: true })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Real property 바꾸기: Authoritative value', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: '이력', exact: true }).click();
     const history = await page.evaluate(id => window.realGui.api.history(id, null), noteId);
     expect(history.items.length).toBeGreaterThan(1);

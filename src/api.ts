@@ -174,6 +174,10 @@ export const api: NoteApi = {
     return { attachmentId: value.id, revision: value.revision, name: value.fileName, mimeType: file.type } as AttachmentRevision;
   },
   async attachment(id) { return (await request(`/api/files/${encodeURIComponent(id)}`)).blob(); },
+  async foreignAttachment(id) {
+    try { return await (await request(`/api/files/${encodeURIComponent(id)}`, {}, 'extension')).blob(); }
+    catch (failure) { throw failure instanceof ApiError && failure.code === 'ACCESS_DENIED' ? new ApiError(failure.message, 'NOT_FOUND') : failure; }
+  },
   async deleteAttachment(id) {
     const result = await graphql<{ deleteFile: boolean | null }>('mutation($id:UUID!){deleteFile(id:$id)}', { id }, 'extension');
     if (result.deleteFile !== true) throw new ApiError(docmostI18n.t('Could not confirm the attachment deletion.'), 'DELETE_NOT_ACKNOWLEDGED');

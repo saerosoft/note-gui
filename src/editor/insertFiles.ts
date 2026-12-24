@@ -8,6 +8,8 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 const IMAGES = ['image/png', 'image/jpeg', 'image/webp'];
 
 type Change = { add: { id: symbol; pos: number; name: string } } | { remove: symbol };
+/** Marks a change that no further typing follows, so it is saved at once. */
+export const COMPLETE_CHANGE = 'completeChange';
 const uploads = new PluginKey<DecorationSet>('fileUploads');
 
 function uploadingLine(name: string) {
@@ -92,7 +94,7 @@ export async function insertFiles(editor: Editor, files: File[], pos: number | n
     if (!fileId || !mark || !editor.isEditable) continue;
     onUploaded?.(fileId);
     const block: JSONContent = { type: IMAGES.includes(file.type) ? 'image' : 'attachment', attrs: { fileId, title: file.name, alt: file.name } };
-    editor.view.dispatch(editor.state.tr.insert(mark.from, editor.schema.nodeFromJSON(block)));
+    editor.view.dispatch(editor.state.tr.insert(mark.from, editor.schema.nodeFromJSON(block)).setMeta(COMPLETE_CHANGE, true));
   }
   const { doc, schema, tr } = editor.state;
   if (!doc.lastChild?.isTextblock) editor.view.dispatch(tr.insert(doc.content.size, schema.nodes.paragraph.create()));

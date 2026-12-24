@@ -183,28 +183,22 @@ it('invokes host.onOpenAttachment when clicking an attachment in NoteAttachments
   expect(value.attachment).not.toHaveBeenCalled();
 });
 
-it('deletes an attachment after confirmation and removes it from the list', async () => {
-  const deleteAttachment = vi.fn().mockResolvedValue(undefined);
+it('gives a file to the note for deletion, hides it meanwhile and shows it again when that is undone', async () => {
   const files = vi.fn().mockResolvedValue(page([file('old-doc', 1), file('keep-doc', 1)]));
-  const attachment = vi.fn();
-  const api = { files, attachment, deleteAttachment } as unknown as NoteApi;
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
-  const deletedEvents: string[] = [];
-  const onDeleted = (event: Event) => deletedEvents.push((event as CustomEvent<{ fileId: string }>).detail.fileId);
-  window.addEventListener('note-attachment-deleted', onDeleted);
-  try {
-    render(<NoteAttachments api={api} noteId="note" revision={1} canEdit={true}/>);
-    await screen.findByRole('link', { name: 'old-doc.pdf' });
-    const deleteButtons = screen.getAllByRole('button', { name: '첨부 삭제' });
-    expect(deleteButtons).toHaveLength(2);
-    fireEvent.click(deleteButtons[0]);
-    await waitFor(() => expect(deleteAttachment).toHaveBeenCalledWith('old-doc'));
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'old-doc.pdf' })).toBeNull());
-    expect(screen.getByRole('link', { name: 'keep-doc.pdf' })).toBeTruthy();
-    expect(deletedEvents).toEqual(['old-doc']);
-  } finally {
-    window.removeEventListener('note-attachment-deleted', onDeleted);
-  }
+  const api = { files, attachment: vi.fn(), deleteAttachment: vi.fn() } as unknown as NoteApi;
+  const onRemove = vi.fn();
+  const list = (removed?: string) => <NoteAttachments api={api} noteId="note" revision={1} canEdit onRemove={onRemove} removed={removed}/>;
+  const view = render(list());
+  await screen.findByRole('link', { name: 'old-doc.pdf' });
+  fireEvent.click(screen.getAllByRole('button', { name: '첨부 삭제' })[0]);
+  expect(onRemove).toHaveBeenCalledExactlyOnceWith({ id: 'old-doc', name: 'old-doc.pdf' });
+  view.rerender(list('old-doc'));
+  expect(screen.queryByRole('link', { name: 'old-doc.pdf' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'keep-doc.pdf' })).toBeTruthy();
+  view.rerender(list());
+  expect(screen.getByRole('link', { name: 'old-doc.pdf' })).toBeTruthy();
+  act(() => { window.dispatchEvent(new CustomEvent('note-attachment-deleted', { detail: { fileId: 'old-doc' } })); });
+  expect(screen.queryByRole('link', { name: 'old-doc.pdf' })).toBeNull();
 });
 
 it('hides the delete button only when NoteFile.canDelete is explicitly false', async () => {
@@ -216,7 +210,7 @@ it('hides the delete button only when NoteFile.canDelete is explicitly false', a
   ]));
   const attachment = vi.fn();
   const api = { files, attachment, deleteAttachment } as unknown as NoteApi;
-  render(<NoteAttachments api={api} noteId="note" revision={1} canEdit={true}/>);
+  render(<NoteAttachments api={api} noteId="note" revision={1} canEdit={true} onRemove={vi.fn()}/>);
   const adminArticle = (await screen.findByRole('link', { name: 'admin-only.pdf' })).closest('article')!;
   const memberArticle = screen.getByRole('link', { name: 'member-own.pdf' }).closest('article')!;
   const defaultArticle = screen.getByRole('link', { name: 'default-allowed.pdf' }).closest('article')!;

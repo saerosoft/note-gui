@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { account, fixture, graphql, response, role } from './realApi';
+import { answerQuestion } from './nativeControls';
 
 interface CurrentFixture {
   noteId: string; fileId: string; originalXml: string;
@@ -78,8 +79,7 @@ test('restores a human revision while retaining its independent current knowledg
     await page.goto(`./?space=${fixture!.space}&note=${current!.noteId}`);
     await expect(page.getByRole('region', { name: '현재 정리', exact: true }).locator('.current-knowledge-item')).toHaveCount(4);
     await page.getByRole('tab', { name: '이력', exact: true }).click();
-    page.once('dialog', dialog => void dialog.accept());
-    await page.getByRole('button', { name: '복원', exact: true }).click();
+    await page.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
     await expect.poll(async () => (await graphql<State>(owner.request, query, { id: current!.noteId })).knowledgeNote.revision).toBe(before.knowledgeNote.revision + 1);
     const after = await graphql<State>(owner.request, query, { id: current!.noteId });
     expect(after.knowledgeNote.richBody).toBe(before.knowledgeNote.richBody);

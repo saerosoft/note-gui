@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { resolve, sep } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { NoteCoreApi } from '../src/model';
+import { answerQuestion } from './nativeControls';
 
 const origin = 'https://127.0.0.1:18143';
 const initial = '<mxfile><diagram name="Native acceptance"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="Original native shape" vertex="1" parent="1"><mxGeometry x="20" y="20" width="180" height="80" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
@@ -102,7 +103,7 @@ test('keeps the actual native diagram read-only after effective edit permission 
   await frame.getByText('Original native shape', { exact: true }).dblclick();
   await expect(frame.locator('.mxCellEditor[contenteditable="true"]')).toHaveCount(0);
   await expect(frame.getByText('Save', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
 });
 
 test('restores a native diagram revision without replacing the other same-note pane draft', async ({ page }) => {
@@ -127,14 +128,13 @@ test('restores a native diagram revision without replacing the other same-note p
   await expect(left.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await left.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await left.getByRole('button', { name: /버전 2 · Same-note native panes/ }).click();
-  page.once('dialog', dialog => dialog.accept()); await left.getByRole('button', { name: '복원', exact: true }).click();
+  await left.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await expect(left.locator('.note-body-status')).toContainText('버전 4'); await expect(rightBody).toHaveText(rightDraft!);
   expect(await rightBody.evaluate((element, original) => element === original, originalEditor)).toBe(true);
   await left.getByRole('button', { name: '노트 상세 닫기', exact: true }).click(); await leftBody.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   await expect(frame.getByText('Original native shape', { exact: true })).toBeVisible();
   await page.screenshot({ path: '.tmp/native-drawio-pane-restore.png', fullPage: true });
-  page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click();
+  await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click(); await answerQuestion(page, '버리기');
   await right.getByRole('button', { name: '저장', exact: true }).click(); await expect(right.getByRole('alert')).toContainText('newer revision');
   await expect(rightBody).toHaveText(rightDraft!);
   const restored = await page.evaluate(async fixture => ({ note: await window.noteExample.api.note(fixture.id), bytes: await (await window.noteExample.api.attachment(fixture.original, 1)).text(), files: await window.noteExample.api.files(fixture.id, null) }), fixture);

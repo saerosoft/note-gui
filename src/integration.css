@@ -36,7 +36,7 @@
   margin-left: 4px;
 }
 .note-gui-tabs [role=tab] span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.note-gui-panes[data-split=true] .ProseMirror { padding-left: 1.5rem; padding-right: 1.5rem; }
+.note-gui-root:not([data-chrome="document"]) .note-gui-panes[data-split=true] :is(.page-title, [data-note-editor]).ProseMirror, .note-gui-root:not([data-chrome="document"]) .note-gui-panes[data-split=true] .page-title .ProseMirror { padding-left: 1.5rem; padding-right: 1.5rem; }
 .note-gui-panes[data-split=true] .note-body-status { margin-left: 0; }
 .note-gui-pane .empty { display: grid; place-content: center; justify-items: center; gap: 8px; flex: 1; padding: 48px 24px; text-align: center; color: var(--mantine-color-dimmed); }
 .note-gui-pane .empty h2 { margin: 0; font-size: var(--mantine-font-size-lg); font-weight: 600; color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-dark-0)); }
@@ -228,4 +228,51 @@
 @media (pointer: coarse) {
   .note-aside-close,
   .note-page-actions .mantine-ActionIcon-root { min-width: 44px; min-height: 44px; }
+}
+
+/* Comment field: as high as its button needs, with the button in it. */
+.note-comment-input { flex: 0 0 auto; padding: 12px 0; border-top: 1px solid var(--mantine-color-default-border); }
+.note-comment-input > .mantine-Group-root > .mantine-Avatar-root { flex-shrink: 0; margin-top: 5px; }
+.note-comment-input > .mantine-Group-root > div:last-child { position: relative; flex: 1; min-width: 0; }
+.note-comment-input .ProseMirror .ProseMirror { min-height: 36px; margin: 0; padding: 7px 38px 7px 10px; font-size: 14px; line-height: 22px; }
+.note-comment-input .mantine-ActionIcon-root { position: absolute; right: 7px; bottom: 7px; }
+@media (pointer: coarse) {
+  .note-comment-input > .mantine-Group-root > .mantine-Avatar-root { margin-top: 9px; }
+  .note-comment-input .ProseMirror .ProseMirror { min-height: 44px; padding: 11px 48px 11px 12px; }
+  .note-comment-input .mantine-ActionIcon-root { right: 6px; bottom: 6px; width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+  .note-comment-input .mantine-ActionIcon-root::before { content: ""; position: absolute; inset: -6px; }
+}
+
+/* Questions and pictures over the page */
+.note-question .mantine-Modal-title { font-weight: 600; }
+.note-question form > .mantine-Text-root { color: var(--mantine-color-text); line-height: 1.55; overflow-wrap: anywhere; }
+.note-picture-viewer { position: fixed; z-index: 1700; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 82%); cursor: zoom-out; }
+.note-picture-viewer > img { max-width: 100%; max-height: calc(100dvh - 48px); object-fit: contain; border-radius: 4px; background: #fff; cursor: default; }
+.note-picture-viewer > button { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; }
+.note-drawing-empty { margin: 0; padding: 24px 12px; color: var(--mantine-color-dimmed); font-size: 13px; text-align: center; }
+
+/* Properties: one line each, name and value */
+.note-properties { display: flex; flex-direction: column; gap: 2px; }
+.note-properties > p { margin: 0; }
+.note-property { display: grid; grid-template-columns: minmax(72px, 32%) minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 32px; font-size: 13px; }
+.note-property[data-writing] { grid-template-columns: minmax(72px, 32%) minmax(0, 1fr); align-items: start; padding: 4px 0; }
+.note-property[data-writing] > span.note-property-name { padding-top: 7px; }
+.note-property[aria-busy="true"] { opacity: .6; }
+.note-property :is(.note-property-name, .note-property-value):not(.mantine-TextInput-root) { min-width: 0; min-height: 28px; padding: 4px 6px 4px 0; border: 0; border-radius: 4px; background: transparent; color: var(--mantine-color-text); font: inherit; font-weight: 400; line-height: 20px; text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
+.note-property .note-property-name:not(.mantine-TextInput-root) { color: var(--mantine-color-dimmed); }
+.note-property button.note-property-value { padding-inline: 6px; margin-inline: -6px; cursor: text; }
+.note-property button.note-property-name { cursor: pointer; }
+.note-property button.note-property-value:hover, .note-property button.note-property-name:hover { background: var(--mantine-color-default-hover); }
+.note-property-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
+.note-property-field > .mantine-Switch-root { align-self: center; }
+.note-property-field > .mantine-NativeSelect-root { width: 88px; }
+.note-property .note-property-remove { border: 0; background: transparent; }
+@media (max-width: 47.99em) {
+  .note-property, .note-property :is(.note-property-name, .note-property-value):not(.mantine-TextInput-root), .note-property .note-property-remove { min-height: 44px; }
+  .note-property { font-size: 14px; }
+  .note-property .note-property-remove { min-width: 44px; }
+  .note-property button.note-property-value, .note-property button.note-property-name { padding-block: 12px; }
+  .note-property[data-writing] { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .note-property :is(input, select) { min-height: 44px; font-size: 16px; }
+  .note-properties .mantine-Button-root, .note-question .mantine-Button-root, .note-closed-tab .mantine-Button-root { min-height: 44px; }
 }

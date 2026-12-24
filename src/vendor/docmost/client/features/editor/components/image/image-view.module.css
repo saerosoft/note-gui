@@ -43,6 +43,9 @@
   outline-offset: -2px;
 }
 
+.imageReader { cursor: zoom-in; }
+.largeIcon { margin-right: 4px; }
+
 .image {
   display: block;
   width: 100%;

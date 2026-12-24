@@ -3,7 +3,7 @@ import type { NoteCoreApi } from '../src/model';
 import type { MountedNoteGui, NoteHost } from '../src/host';
 import type { NoteAccessController } from '../src/access';
 import { resolve, sep } from 'node:path';
-import { openToolbar } from './nativeControls';
+import { answerQuestion, openToolbar } from './nativeControls';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
@@ -129,8 +129,7 @@ for (const width of [1600, 390]) test(`retains edits made during a delayed histo
   await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await left.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await left.getByRole('button', { name: /버전 1 · Historical title/ }).click();
-  page.once('dialog', dialog => dialog.accept());
-  await left.getByRole('button', { name: '복원', exact: true }).click();
+  await left.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await page.waitForFunction(() => Reflect.get(window, 'restoreCommitted') === 3);
   await title.fill('Title typed while restoring');
   await body.fill('Body typed while restoring.');
@@ -150,8 +149,7 @@ for (const width of [1600, 390]) test(`retains edits made during a delayed histo
   await expect(left.getByRole('alert').filter({ hasText: '서버 버전 3 · Historical title.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: `.tmp/restore-draft-${width}.png`, fullPage: true });
-  page.once('dialog', dialog => dialog.accept());
-  await left.getByRole('button', { name: '서버 버전 열기', exact: true }).click();
+  await left.getByRole('button', { name: '서버 버전 열기', exact: true }).click(); await answerQuestion(page, '버리기');
   await expect(title).toHaveText('Historical title'); await expect(body).toHaveText('');
   await expect(left.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   if (width === 1600) await expect(right).toHaveText('Independent right draft.');
@@ -172,7 +170,7 @@ for (const closeTarget of [false, true]) test(`isolates a pending restore after 
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await page.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await page.getByRole('button', { name: /버전 1 · Historical original/ }).click();
-  page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: '복원', exact: true }).click();
+  await page.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await page.waitForFunction(() => Reflect.get(window, 'tabRestoreCommitted'));
   await page.getByRole('treeitem', { name: 'Independent active tab', exact: true }).click();
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true });
@@ -206,13 +204,13 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
   await page.getByRole('button', { name: '원본 편집', exact: true }).click();
   const mermaid = 'graph TD\n  Author --> Revision';
   await page.getByLabel('Mermaid 원본', { exact: true }).fill(mermaid);
-  await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await save(); await page.reload(); await expect(body.locator('svg')).toContainText('Author');
   await insert('drawio');
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   const xml = '<mxfile><diagram name="Local XML"><mxGraphModel><root><mxCell id="0"/></root></mxGraphModel></diagram></mxfile>';
   await page.getByLabel('Draw.io XML', { exact: true }).fill(xml);
-  await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await save(); await page.reload();
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(xml);
@@ -226,7 +224,7 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
   await page.mouse.move(bounds.x + bounds.width * .4, bounds.y + 220); await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * .4 + 160, bounds.y + 320, { steps: 8 }); await page.mouse.up();
   await expect(page.getByRole('dialog').getByRole('button', { name: /^(Undo|실행 취소)$/ })).toBeEnabled();
-  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click(); await save(); await page.reload();
+  await page.getByRole('button', { name: '저장', exact: true }).click(); await save(); await page.reload();
   const original = await page.evaluate(async id => {
     const note = await window.noteExample.api.note(id);
     const sceneId = String(note.bodyJson.content!.find(node => node.type === 'excalidraw')!.attrs!.fileId);
@@ -247,7 +245,7 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
   expect(await canvas.evaluate((element, previous) => element === previous, drawing)).toBe(true);
   await expect(undo).toBeEnabled();
   await page.screenshot({ path: '.tmp/native-excalidraw-1600.png', fullPage: true });
-  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click(); await save();
+  await page.getByRole('button', { name: '저장', exact: true }).click(); await save();
   const saved = await page.evaluate(async id => {
     const note = await window.noteExample.api.note(id);
     const files = await Promise.all(note.bodyJson.content!.filter(node => ['mermaid', 'drawio', 'excalidraw'].includes(node.type!)).map(async node => ({ type: node.type, fileId: String(node.attrs!.fileId), text: await (await window.noteExample.api.attachment(String(node.attrs!.fileId), 1)).text() })));
@@ -435,11 +433,9 @@ test('retains per-tab comments and their uncertain write identity while another 
   await comment.fill('Independent second-tab comment.');
   await page.getByRole('tab', { name: /^First discussion tab/ }).click();
   await expect(comment).toHaveText('Unsent first-tab comment.');
-  page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('link', { name: '홈', exact: true }).click();
+  await page.getByRole('link', { name: '홈', exact: true }).click(); await answerQuestion(page, '취소');
   expect(await page.evaluate(() => Reflect.get(window, 'tabCommentNavigation'))).toBe(false);
-  page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('button', { name: 'First discussion tab 탭 닫기', exact: true }).click();
+  await page.getByRole('button', { name: 'First discussion tab 탭 닫기', exact: true }).click(); await answerQuestion(page, '취소');
   await expect(comment).toHaveText('Unsent first-tab comment.');
   await page.getByRole('button', { name: '댓글 남기기', exact: true }).click();
   await page.waitForFunction(() => Reflect.get(window, 'tabCommentCommitted'));
@@ -482,25 +478,14 @@ test('retains tab-owned property drafts and retries accepted write readback with
   await page.getByRole('button', { name: '속성 추가', exact: true }).click();
   await page.getByRole('textbox', { name: '속성 이름', exact: true }).fill('Second property draft');
   await page.getByRole('tab', { name: /^First property tab/ }).click();
-  await expect(page.getByRole('textbox', { name: '속성 이름', exact: true })).toHaveValue('First property draft');
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('First value');
-  page.once('dialog', dialog => dialog.dismiss()); await page.getByRole('link', { name: '홈', exact: true }).click();
-  expect(await page.evaluate(() => Reflect.get(window, 'propertyNavigation'))).toBe(false);
-  await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Accepted property readback unavailable');
-  await page.getByRole('tab', { name: /^Second property tab/ }).click();
-  await expect(page.getByRole('textbox', { name: '속성 이름', exact: true })).toHaveValue('Second property draft');
-  await page.getByRole('tab', { name: /^First property tab/ }).click();
-  await expect(page.getByRole('button', { name: '속성 새로고침', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Accepted property readback unavailable');
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-properties')));
-  await page.getByRole('button', { name: '속성 새로고침', exact: true }).click();
-  await expect(page.getByText('속성 변경을 저장했습니다.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'First property draft 바꾸기: First value', exact: true })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, 'propertyWriteCount'))).toBe(1);
   const saved = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), properties: await window.noteExample.api.properties(id) }), first.id);
   expect(saved.note.revision).toBe(2); expect(saved.properties).toHaveLength(1); expect(saved.properties[0]).toMatchObject({ key: 'First property draft', value: 'First value' });
-  await page.getByRole('tab', { name: /^Second property tab/ }).click();
-  await expect(page.getByRole('textbox', { name: '속성 이름', exact: true })).toHaveValue('Second property draft');
-  expect((await page.evaluate(id => window.noteExample.api.properties(id), second.id))).toHaveLength(0);
+  expect((await page.evaluate(id => window.noteExample.api.properties(id), second.id))).toHaveLength(1);
 });
 
 test('retires an old property acknowledgement when its note tab is closed and reopened', async ({ page }) => {
@@ -520,9 +505,9 @@ test('retires an old property acknowledgement when its note tab is closed and re
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
   await page.getByRole('button', { name: '속성 추가', exact: true }).click();
   await page.getByRole('textbox', { name: '속성 이름', exact: true }).fill('Accepted old property');
-  await page.getByRole('button', { name: '이 속성 저장', exact: true }).click(); await page.waitForFunction(() => Reflect.get(window, 'retiredPropertyCommitted'));
+  await page.keyboard.press('Enter'); await page.waitForFunction(() => Reflect.get(window, 'retiredPropertyCommitted'));
   await page.getByRole('treeitem', { name: 'Other property owner', exact: true }).click();
-  page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Reopened property owner 탭 닫기', exact: true }).click();
+  await page.getByRole('button', { name: 'Reopened property owner 탭 닫기', exact: true }).click(); await answerQuestion(page, '버리기');
   await page.getByRole('treeitem', { name: 'Reopened property owner', exact: true }).click();
   await page.getByRole('button', { name: '속성 추가', exact: true }).click();
   await page.getByRole('textbox', { name: '속성 이름', exact: true }).last().fill('New independent property draft');
@@ -567,7 +552,7 @@ test('revalidates cached inactive-tab properties after the host access generatio
     window.noteExample = { api: client, access, host, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host }) };
   }, first.id);
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('Previously authorized property value');
+  await expect(page.getByRole('button', { name: 'Cached protected property 바꾸기: Previously authorized property value', exact: true })).toBeVisible();
   await page.getByRole('treeitem', { name: 'Other cached property authority', exact: true }).click();
   const refreshFailure = await page.evaluate(async () => {
     window.dispatchEvent(new Event('fixture-deny-cached-property'));
@@ -578,7 +563,7 @@ test('revalidates cached inactive-tab properties after the host access generatio
   await page.getByRole('tab', { name: /^Cached property authority/ }).click();
   await expect.poll(() => page.evaluate(() => Reflect.get(window, 'deniedCachedPropertyReads'))).toBeGreaterThan(0);
   await expect(page.getByRole('textbox', { name: '노트 본문', exact: true })).toHaveCount(0);
-  await expect(page.locator('input[value="Previously authorized property value"]')).toHaveCount(0);
+  await expect(page.getByText('Previously authorized property value', { exact: true })).toHaveCount(0);
 });
 
 test('keeps an acknowledged property revision when general read recovery follows a failed refresh', async ({ page }) => {
@@ -593,15 +578,14 @@ test('keeps an acknowledged property revision when general read recovery follows
     window.noteExample = { api: client, access, host, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host }) };
   });
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByLabel('값', { exact: true }).fill('2'); await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByRole('button', { name: '속성 새로고침', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 1', exact: true }).click(); await page.getByLabel('Revision guarded value', { exact: true }).fill('2'); await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Property readback unavailable during refresh');
   await page.evaluate(async () => { try { await window.noteExample.access.refresh(); } catch {} });
   await expect(page.getByRole('button', { name: '속성 다시 읽기', exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-accepted-property')));
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('2');
-  await page.getByLabel('값', { exact: true }).fill('3'); await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByText('속성 변경을 저장했습니다.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 2', exact: true }).click(); await page.getByLabel('Revision guarded value', { exact: true }).fill('3'); await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Revision guarded value 바꾸기: 3', exact: true })).toBeVisible();
   const saved = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), values: await window.noteExample.api.properties(id) }), note.id);
   expect(saved.note.revision).toBe(4); expect(saved.values[0].value).toBe('3');
 });
@@ -617,13 +601,12 @@ test('resolves a committed property mutation with a lost acknowledgement by read
   });
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
   await page.getByRole('button', { name: '속성 추가', exact: true }).click(); await page.getByRole('textbox', { name: '속성 이름', exact: true }).fill('Exact uncertain property');
-  await page.getByLabel('값', { exact: true }).fill('Observed committed value'); await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Property acknowledgement lost after commit');
-  await expect(page.getByRole('button', { name: '이 속성 저장', exact: true })).toBeDisabled();
+  await page.getByLabel('값', { exact: true }).fill('Observed committed value'); await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Property acknowledgement lost after commit');
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0); expect(await page.evaluate(() => Reflect.get(window, 'uncertainPropertyWrites'))).toBe(1);
-  await page.getByLabel('값', { exact: true }).fill('A deliberate next value'); await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByText('속성 변경을 저장했습니다.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Exact uncertain property 바꾸기: Observed committed value', exact: true }).click(); await page.getByLabel('Exact uncertain property', { exact: true }).fill('A deliberate next value'); await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Exact uncertain property 바꾸기: A deliberate next value', exact: true })).toBeVisible();
   const current = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), values: await window.noteExample.api.properties(id) }), note.id);
   expect(current.note.revision).toBe(3); expect(current.values).toHaveLength(1); expect(current.values[0].value).toBe('A deliberate next value');
   expect(await page.evaluate(() => Reflect.get(window, 'uncertainPropertyWrites'))).toBe(2);
@@ -644,11 +627,8 @@ test('withholds a property readback whose values and note revision straddle anot
     window.noteExample = { api: client, access, host, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host }) };
   });
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByLabel('값', { exact: true }).fill('Acknowledged own value'); await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('다시 읽');
-  await expect(page.getByRole('button', { name: '이 속성 저장', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: '속성 새로고침', exact: true }).click();
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('Concurrent committed value');
+  await page.getByRole('button', { name: 'Snapshot value 바꾸기: Before', exact: true }).click(); await page.getByLabel('Snapshot value', { exact: true }).fill('Acknowledged own value'); await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Snapshot value 바꾸기: Concurrent committed value', exact: true })).toBeVisible();
   expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(4);
 });
 
@@ -657,14 +637,13 @@ test('resolves only the conflicting property draft without discarding a separate
   await page.evaluate(async id => { await window.noteExample.api.setProperties(id, [{ key: 'Conflicting value', valueType: 'TEXT', value: 'Original baseline' }], 1); }, note.id);
   await open(page, note.id);
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByLabel('값', { exact: true }).fill('My preserved property draft');
+  await page.getByRole('button', { name: 'Conflicting value 바꾸기: Original baseline', exact: true }).click(); await page.getByLabel('Conflicting value', { exact: true }).fill('My preserved property draft');
   await page.evaluate(async id => { await window.noteExample.api.setProperties(id, [{ key: 'Conflicting value', valueType: 'TEXT', value: 'Concurrent authoritative property' }], 2); }, note.id);
-  await page.getByRole('button', { name: '이 속성 저장', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Enter'); await expect(page.getByText(/Concurrent authoritative property/)).toBeVisible();
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true }); await body.fill('Keep this independent authored body draft.');
-  await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('My preserved property draft');
-  page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: '조회한 속성으로 되돌리기', exact: true }).click();
-  await expect(page.getByLabel('값', { exact: true })).toHaveValue('Concurrent authoritative property');
+  await expect(page.getByLabel('Conflicting value', { exact: true })).toHaveValue('My preserved property draft');
+  await page.getByLabel('Conflicting value', { exact: true }).press('Escape');
+  await expect(page.getByRole('button', { name: 'Conflicting value 바꾸기: Concurrent authoritative property', exact: true })).toBeVisible();
   await expect(body).toHaveText('Keep this independent authored body draft.');
   expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(3);
 });
@@ -680,7 +659,7 @@ test('recovers a failed property read without an empty success or a draft-erasin
   });
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true }); await body.fill('Retain this body through property recovery.');
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Property projection unavailable');
+  await expect(page.getByRole('alert')).toContainText('Property projection unavailable');
   await expect(page.getByText('아직 속성이 없습니다.', { exact: true })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-property-read')));
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
@@ -882,7 +861,7 @@ test('preserves a configured iframe native document and pending autosave through
   await expect(input).toBeVisible(); await expect(input).toHaveValue(changed);
   expect(await nativeFrame.evaluate(() => ({ token: Reflect.get(window, 'nativeToken'), undo: Reflect.get(window, 'undoStack') }))).toEqual(state);
   expect(frameNavigations).toBe(1); await expect(iframe).toHaveAttribute('src', nativeBefore.src);
-  await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeHidden();
   await page.getByRole('button', { name: '저장', exact: true }).click(); await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   const saved = await page.evaluate(async id => {

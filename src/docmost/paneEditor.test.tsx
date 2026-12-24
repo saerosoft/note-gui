@@ -54,7 +54,7 @@ it('emits an empty body to the revision draft and retains editable content when 
   await waitFor(() => expect(editors.has('left')).toBe(true));
   const editor = editors.get('left')!.body;
   act(() => { editor.commands.clearContent(true); });
-  expect(changed).toHaveBeenLastCalledWith(editor.getJSON());
+  expect(changed.mock.lastCall?.[0]).toEqual(editor.getJSON());
   expect(editor.isEmpty).toBe(true);
   view.rerender(page('left', changed, vi.fn(), { type: 'doc', content: [{ type: 'paragraph' }] }, false));
   expect(editors.get('left')!.body).toBe(editor);
@@ -195,7 +195,11 @@ it('moves through the editor context menu with arrow keys without closing it and
   expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: '파일 첨부' }));
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
   expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Mermaid 다이어그램' }));
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });

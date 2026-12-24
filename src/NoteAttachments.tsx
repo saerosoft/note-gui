@@ -3,8 +3,11 @@ import type { NoteCoreApi, NoteFile, Page } from './model';
 import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
+import type { RemovedFile } from './useFileRemoval';
 
-interface Props { api: NoteCoreApi; noteId: string; revision: number; canEdit?: boolean }
+interface Props { api: NoteCoreApi; noteId: string; revision: number; canEdit?: boolean;
+  /** Takes a file out of the note and its text; `removed` is the one that can still be brought back. */
+  onRemove?: (file: RemovedFile) => void; removed?: string }
 const date = (value: string) => new Date(value).toLocaleString(activeNoteLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatByteSize(bytes: number): string {
@@ -24,17 +27,26 @@ export function formatByteSize(bytes: number): string {
   return `${rounded.toLocaleString(activeNoteLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${units[index]}`;
 }
 
-export function NoteAttachments({ api, noteId, revision, canEdit = true }: Props) {
-  return <AttachmentPage key={`${noteId}:${revision}`} api={api} noteId={noteId} canEdit={canEdit}/>;
+export function NoteAttachments({ revision, canEdit = true, ...props }: Props) {
+  return <AttachmentPage key={`${props.noteId}:${revision}`} canEdit={canEdit} {...props}/>;
 }
 
-function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
+function AttachmentPage({ api, noteId, canEdit, onRemove, removed }: Omit<Props, 'revision'>) {
   const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh, generation } = useNoteAccess();
   const host = useNoteHost();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const removable = (file: NoteFile) => Boolean(canEdit && onRemove && api.deleteAttachment && file.canDelete !== false);
+  const remove = (file: NoteFile) => onRemove?.({ id: file.id, name: file.fileName });
+  useEffect(() => {
+    const deleted = (event: Event) => {
+      const { fileId } = (event as CustomEvent<{ fileId?: string }>).detail ?? {};
+      setPage(current => current && { ...current, items: current.items.filter(item => item.id !== fileId) });
+    };
+    window.addEventListener('note-attachment-deleted', deleted);
+    return () => window.removeEventListener('note-attachment-deleted', deleted);
+  }, []);
   async function openOrDownload(file: NoteFile) {
     const epoch = generation;
     try {
@@ -45,6 +57,7 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
           mediaType: file.mediaType,
           byteSize: file.byteSize,
           revision: file.revision,
+          ...(removable(file) ? { onDelete: () => remove(file) } : {}),
         });
         if (handled) return;
       }
@@ -62,25 +75,6 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
       const link = document.createElement('a'); link.href = url; link.download = file.fileName; link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (failure) { if (alive.current && epoch === accessGeneration.current) setError((failure as Error).message); }
-  }
-  async function deleteFile(file: NoteFile) {
-    if (!api.deleteAttachment || file.canDelete === false || deletingId) return;
-    if (!window.confirm(t('Delete attachment {{name}}?', { name: file.fileName }))) return;
-    const epoch = generation;
-    setDeletingId(file.id);
-    setError('');
-    try {
-      await api.deleteAttachment(file.id);
-      if (!alive.current || epoch !== accessGeneration.current) return;
-      setPage(current => current ? { ...current, items: current.items.filter(item => item.id !== file.id) } : current);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('note-attachment-deleted', { detail: { fileId: file.id, noteId } }));
-      }
-    } catch (failure) {
-      if (alive.current && epoch === accessGeneration.current) setError((failure as Error).message);
-    } finally {
-      if (alive.current && epoch === accessGeneration.current) setDeletingId(null);
-    }
   }
   const accessGeneration = useRef(generation); accessGeneration.current = generation;
   const [cursor, setCursor] = useState<string | null>(null);
@@ -124,6 +118,7 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
     if (!previous.length) return;
     setCursor(previous[previous.length - 1]); setPrevious(values => values.slice(0, -1)); setPage(undefined);
   }
+  const items = page?.items.filter(file => file.id !== removed) ?? [];
   return <section className="context-card note-attachments" aria-label={t('Note attachments')}>
     <div className="context-actions"><h2>{t('Attached files')}</h2>
       <button type="button" disabled={revoked || (!page && !error)} onClick={reload}>{t('Refresh attachments')}</button>
@@ -132,22 +127,13 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
     {error && <div role="alert"><p>{error}</p>{!revoked && <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('Reload attachments')}</button>}</div>}
     {!page && !error && <p role="status">{t('Loading attachments…')}</p>}
     {page && <>
-      {!page.items.length && <p>{t('No attachments are currently visible.')}</p>}
-      {page.items.map(file => <article key={file.id}>
+      {!items.length && <p>{t('No attachments are currently visible.')}</p>}
+      {items.map(file => <article key={file.id}>
         <div className="context-actions">
           {!host.onOpenAttachment && host.attachmentUrl?.(file.id, 1)
             ? <a href={host.attachmentUrl(file.id, 1)} download={file.fileName}>{file.fileName}</a>
             : <button type="button" onClick={() => void openOrDownload(file)}>{file.fileName}</button>}
-          {canEdit && api.deleteAttachment && file.canDelete !== false && (
-            <button
-              type="button"
-              disabled={revoked || deletingId === file.id}
-              aria-label={t('Delete attachment')}
-              onClick={() => void deleteFile(file)}
-            >
-              {deletingId === file.id ? t('Deleting…') : t('Delete')}
-            </button>
-          )}
+          {removable(file) && <button type="button" disabled={revoked} aria-label={t('Delete attachment')} onClick={() => remove(file)}>{t('Delete')}</button>}
         </div>
         <p className="context-muted"><span className="note-file-technical">{t('Version {{revision}}', { revision: file.revision })} · {file.mediaType} · </span><span title={t('{{bytes}} bytes', { bytes: file.byteSize.toLocaleString(activeNoteLocale()) })}>{formatByteSize(file.byteSize)}</span></p>
         <time dateTime={file.createdAt}>{date(file.createdAt)}</time>
@@ -156,7 +142,7 @@ function AttachmentPage({ api, noteId, canEdit }: Omit<Props, 'revision'>) {
     </>}
     <nav className="context-pagination" aria-label={t('Attachment pages')} data-single={!previous.length && page?.nextCursor == null || undefined}>
       <button type="button" disabled={!page || !previous.length} onClick={back}>{t('Previous attachments')}</button>
-      <span>{t('Attachment page {{page}}', { page: previous.length + 1 })}{page ? ` · ${t('{{files}} files', { files: page.items.length })}` : ''}</span>
+      <span>{t('Attachment page {{page}}', { page: previous.length + 1 })}{page ? ` · ${t('{{files}} files', { files: items.length })}` : ''}</span>
       <button type="button" disabled={page?.nextCursor == null} onClick={next}>{t('Next attachments')}</button>
     </nav>
   </section>;

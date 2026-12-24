@@ -30,6 +30,7 @@ export type {
   NoteApplyRefusal,
   NoteApplyRefusalCode,
   NoteAttachmentOpenRequest,
+  NoteUploadLimits,
   NoteColorScheme,
   NoteCoreGuiOptions,
   NoteDestination,

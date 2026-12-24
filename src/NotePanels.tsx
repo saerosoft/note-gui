@@ -10,6 +10,8 @@ import { NoteAttachments } from './NoteAttachments';
 import type { AddComment, CommentPage, Note, NoteCoreApi, Page, Revision } from './model';
 import { useNoteAccess, useRelations, useNoteAssociations } from './hostRuntime';
 import { NoteAssociations } from './NoteAssociations';
+import { ask } from './ask';
+import type { RemovedFile } from './useFileRemoval';
 import { useShortDateTime } from './dateTime';
 import { HostInfo, InfoSection } from './NoteInfo';
 import { groupRevisions } from './revisionGroups';
@@ -17,10 +19,10 @@ import type { RevisionPair } from './RevisionView';
 
 export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations' | 'sources';
 export interface CommentDraft { body: string; busy: boolean; error?: string; pending?: { noteId: string; input: AddComment } }
-interface Props { api: NoteCoreApi; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
+interface Props { api: NoteCoreApi; removedFile?: string; onRemoveFile?: (file: RemovedFile) => void; note: Note; dirty: boolean; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
   /** Three tabs: comments, history, info. The versions of one sitting are one entry and open in the place of the text. */
   quiet?: { selected?: string; onSelect: (revision: RevisionPair) => void; knowledge?: ReactNode } }
-export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
+export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
   const { t } = useTranslation();
   const relations = useRelations();
   const associations = useNoteAssociations();
@@ -140,7 +142,7 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
       {tab === 'info' || visited.some(value => value !== 'comments' && value !== 'history') ? <div hidden={tab !== 'info'} className="note-panel-content note-info">
         <HostInfo spaceId={note.spaceId} noteId={note.id}/>
         <InfoSection title={t('Properties')} open><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></InfoSection>
-        <InfoSection title={t('Files')} open><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit}/></InfoSection>
+        <InfoSection title={t('Files')} open><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit} removed={removedFile} onRemove={onRemoveFile}/></InfoSection>
         {relations && <InfoSection title={t('Relations')} open={panel === 'relations'}><NoteRelations api={api} relations={relations} note={note} onOpen={onOpen} onRevision={onRevision}/></InfoSection>}
         {associations && <InfoSection title={t('Note links')} open={panel === 'associations'}><NoteAssociations api={associations} note={note} onOpen={onOpen}/></InfoSection>}
         {quiet.knowledge && <InfoSection title={t('Sources')} open={panel === 'sources'}>{quiet.knowledge}</InfoSection>}
@@ -157,11 +159,11 @@ export function NotePanels({ api, note, dirty, panel: selectedPanel, onPanelChan
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
       {dirty && <p>{t('Save your current changes before restoring.')}</p>}
       <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
-        onRestore={revision => { if (window.confirm(t('Restore version {{revision}} as a new version?', { revision: revision.revision }))) void perform(async () => onRestore(await api.restore(note.id, revision.revision, note.revision))); }}
+        onRestore={async revision => { if (await ask({ title: t('Restore version {{revision}} as a new version?', { revision: revision.revision }), confirm: t('Restore') }) !== null) void perform(async () => onRestore(await api.restore(note.id, revision.revision, note.revision))); }}
         onLoadMore={() => void perform(async () => { const page = await api.history(note.id, history.nextCursor); setHistory({ items: [...history.items, ...page.items].slice(-100), nextCursor: page.nextCursor }); })}/>
     </div>}
     {visited.includes('properties') && <div hidden={panel !== 'properties'} className="note-panel-content"><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></div>}
-    {visited.includes('attachments') && <div hidden={panel !== 'attachments'} className="note-panel-content"><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit}/></div>}
+    {visited.includes('attachments') && <div hidden={panel !== 'attachments'} className="note-panel-content"><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit} removed={removedFile} onRemove={onRemoveFile}/></div>}
       {visited.includes('relations') && relations && <div hidden={panel !== 'relations'} className="note-panel-content"><NoteRelations api={api} relations={relations} note={note} onOpen={onOpen} onRevision={onRevision}/></div>}
       {visited.includes('associations') && associations && <div hidden={panel !== 'associations'} className="note-panel-content"><NoteAssociations api={associations} note={note} onOpen={onOpen}/></div>}
   </aside>;

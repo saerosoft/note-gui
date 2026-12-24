@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import { ActionIcon, Badge, Button, Group, Image, Loader, Paper, Text } from "@mantine/core";
-import { IconPhotoOff, IconTrash } from "@tabler/icons-react";
+import { IconMaximize, IconPhotoOff, IconTrash } from "@tabler/icons-react";
 import clsx from "clsx";
 import classes from "./image-view.module.css";
 import { useAuthorizedFile } from "@knowledge/docmost/useAuthorizedFile";
 import { useAttachments } from "@knowledge/editor/attachmentContext";
+import { PictureViewer } from "@knowledge/PictureViewer";
+import { useNoteHost } from "@knowledge/hostRuntime";
 import {
   blurActiveEditableFocus,
   clampImageToolbarTop,
@@ -21,7 +23,9 @@ import { useTranslation } from "react-i18next";
 
 export default function ImageView(props: NodeViewProps) {
   const { t } = useTranslation();
-  const { editable: contextEditable } = useAttachments();
+  const host = useNoteHost();
+  const { editable: contextEditable, removeFile } = useAttachments();
+  const [large, setLarge] = useState(false);
   const { node, selected, editor } = props;
   const fileId = node.attrs.fileId ? String(node.attrs.fileId) : null;
   const file = useAuthorizedFile(fileId);
@@ -112,7 +116,22 @@ export default function ImageView(props: NodeViewProps) {
     event.stopPropagation();
     blurActiveEditableFocus(editor);
     if (!isEditable || isDeleted || !src) return;
+    if (event.detail === 2) { void openLarge(); return; }
     setControlsOpen(open => !open);
+  }
+
+  /** The viewer of the host knows its files; without one the picture is shown over the page. */
+  async function openLarge() {
+    if (!fileId || !src) return;
+    setControlsOpen(false);
+    const handled = await host.onOpenAttachment?.({
+      id: fileId,
+      fileName: String(node.attrs.title || alt || t("Image")),
+      mediaType: file.type,
+      byteSize: file.size,
+      ...(removeFile && isEditable ? { onDelete: () => removeFile({ id: fileId, name: String(node.attrs.title || alt || t("Image")) }) } : {}),
+    });
+    if (!handled) setLarge(true);
   }
 
   function handleReadOnlyTap(event: ReactMouseEvent<HTMLElement>) {
@@ -232,14 +251,9 @@ export default function ImageView(props: NodeViewProps) {
                   <Image radius="md" fit="contain" src={src} alt={alt} className={classes.image} />
                 </button>
               ) : (
-                <Image
-                  radius="md"
-                  fit="contain"
-                  src={src}
-                  alt={alt}
-                  className={classes.image}
-                  onClick={handleReadOnlyTap}
-                />
+                <button type="button" className={clsx(classes.imageButton, classes.imageReader)} aria-label={alt ? t("View larger: {{name}}", { name: alt }) : t("View larger")} onClick={event => { handleReadOnlyTap(event); void openLarge(); }}>
+                  <Image radius="md" fit="contain" src={src} alt={alt} className={classes.image} />
+                </button>
               )
             )}
             {!src && file.visible && !file.error && <Loader size={20} />}
@@ -294,6 +308,14 @@ export default function ImageView(props: NodeViewProps) {
               <div className={classes.toolbarDivider} aria-hidden="true" />
               <button
                 type="button"
+                className={classes.sizeButton}
+                onClick={event => { event.preventDefault(); event.stopPropagation(); void openLarge(); }}
+              >
+                <IconMaximize size={14} className={classes.largeIcon} />{t("View larger")}
+              </button>
+              <div className={classes.toolbarDivider} aria-hidden="true" />
+              <button
+                type="button"
                 className={clsx(classes.sizeButton, classes.removeButton)}
                 aria-label={t("Remove image")}
                 onClick={event => {
@@ -310,6 +332,7 @@ export default function ImageView(props: NodeViewProps) {
           )}
         </div>
       )}
+      {large && src && <PictureViewer src={src} name={alt} onClose={() => { setLarge(false); triggerRef.current?.focus({ preventScroll: true }); }} />}
     </NodeViewWrapper>
   );
 }

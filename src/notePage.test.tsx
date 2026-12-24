@@ -4,6 +4,7 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './access';
 import { createNoteAccess, mountNoteCoreGui, type MountedNoteGui, type Note, type NoteCoreApi, type SaveNote } from './index';
+import { answer, question } from './test/answer';
 
 vi.mock('./docmost/excalidraw', async importOriginal => ({ ...await importOriginal<typeof import('./docmost/excalidraw')>(), loadExcalidraw: vi.fn(), renderExcalidrawPreview: vi.fn() }));
 
@@ -98,6 +99,105 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(async () => { await close(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+describe('nothing hides, blocks or loses the rest of a note', () => {
+  const unknown = { type: 'timeline', attrs: { zoom: 2 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kick-off' }] }] };
+  const withBody = (server: Server, content: JSONContent[]) => server.write('a', () => ({ bodyJson: { type: 'doc', content } }));
+  const plain = (text: string) => doc(text).content![0];
+
+  it('shows formulas, and a block it does not know as a card, and saves the rest with the block unchanged', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    withBody(server, [{ type: 'paragraph', content: [{ type: 'text', text: 'Energy ' }, { type: 'inlineMath', attrs: { latex: 'E=mc^2' } }] }, { type: 'blockMath', attrs: { latex: '\\frac{a}{b}' } }, unknown, plain('End')]);
+    await open(server);
+    expect(screen.queryByText(/지원하지 않는 내용/)).toBeNull();
+    await waitFor(() => expect(document.querySelectorAll('.ProseMirror .katex')).toHaveLength(2));
+    expect(screen.getByText(/이 버전에서는 이 부분을 표시할 수 없습니다/)).toBeTruthy();
+    expect(screen.getByText('Kick-off')).toBeTruthy();
+    expect(mounted!.getActiveDraft()).toMatchObject({ dirty: false, editable: true });
+    expect(mounted!.getActiveDraft()!.body.content![2]).toEqual(unknown);
+    type(' and more');
+    await pass(20_100);
+    const saved = server.notes.get('a')!.bodyJson.content!;
+    expect(saved.map(node => node.type)).toEqual(['paragraph', 'blockMath', 'timeline', 'paragraph']);
+    expect(saved[2]).toEqual(unknown);
+    expect(saved[0].content![1]).toMatchObject({ type: 'inlineMath', attrs: { latex: 'E=mc^2' } });
+    expect(words(saved[3])).toBe('End and more');
+  });
+
+  it('copies a file that was pasted from another note to this note and saves the text', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    act(() => { editor().commands.insertContentAt(0, { type: 'attachment', attrs: { fileId: 'theirs', title: 'plan.pdf' } }); });
+    type(' and more');
+    await pass(20_100);
+    await pass(3_000);
+    expect(server.files).toEqual([['a', 'plan.pdf']]);
+    expect(server.text('a')).toBe('One and more');
+    expect(server.notes.get('a')!.bodyJson.content![0].attrs).toMatchObject({ fileId: 'file-1', title: 'plan.pdf' });
+    // The server refuses a body with a file of another note, so none was sent.
+    expect(JSON.stringify(server.requests)).not.toContain('theirs');
+    expect(state()).toBe('saved');
+  });
+
+  it('leaves out a pasted file that may not be read there, says so and saves the rest', async () => {
+    const server = new Server(['a', 'Plan', 'One']), api = server.api();
+    const read = vi.fn(async () => { throw new ApiError('찾을 수 없습니다.', 'NOT_FOUND'); });
+    await open(server, 'a', { api: { ...api, foreignAttachment: read } });
+    act(() => { editor().commands.insertContentAt(0, { type: 'image', attrs: { fileId: 'theirs' } }); });
+    type(' and more');
+    await pass(20_100);
+    await pass(3_000);
+    expect(read).toHaveBeenCalledWith('theirs');
+    expect(screen.getByText('붙여넣은 그림이나 파일 1개는 다른 노트에서 복사할 수 없어 뺐습니다.')).toBeTruthy();
+    expect(server.text('a')).toBe('One and more');
+    expect(JSON.stringify(editor().getJSON())).not.toContain('theirs');
+    expect(state()).toBe('saved');
+  });
+
+  it('takes a file that is deleted in the list out of the text too, and brings both back', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    withBody(server, [plain('One'), { type: 'attachment', attrs: { fileId: 'mine', title: 'plan.pdf' } }, plain('Two')]);
+    const deleteAttachment = vi.fn(async () => {}), file = { id: 'mine', fileName: 'plan.pdf', mediaType: 'application/pdf', byteSize: 3, checksum: 'c', revision: 1, previousId: null, createdAt: '2026-12-24T00:00:00Z' };
+    await open(server, 'a', { api: { ...server.api(), deleteAttachment, files: async () => ({ items: [file], nextCursor: null }) } as unknown as NoteCoreApi });
+    const kinds = () => editor().getJSON().content!.map(node => node.type);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 및 노트 상세' }));
+    fireEvent.click(await screen.findByRole('tab', { name: '정보' }));
+    fireEvent.click(await screen.findByRole('button', { name: '첨부 삭제' }));
+    expect(kinds()).toEqual(['paragraph', 'paragraph']);
+    fireEvent.click(screen.getByRole('button', { name: '실행 취소' }));
+    expect(kinds()).toEqual(['paragraph', 'attachment', 'paragraph']);
+    await pass(9_000);
+    expect(deleteAttachment).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: '첨부 삭제' }));
+    await pass(9_000);
+    expect(deleteAttachment).toHaveBeenCalledExactlyOnceWith('mine');
+    expect(server.text('a')).toBe('One\nTwo');
+    expect(screen.queryByRole('button', { name: '실행 취소' })).toBeNull();
+  });
+
+  it('refuses a file that is too large, empty or of another kind before it is sent', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server, 'a', {}, { uploadLimits: { maxBytes: 2 * 1024 ** 2, mediaTypes: ['image/png'] } });
+    const pick = async (file: File) => { await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); await vi.advanceTimersByTimeAsync(20); }); return screen.getByRole('alert').textContent; };
+    expect(await pick(new File([new Uint8Array(2 * 1024 ** 2 + 1)], 'big.png', { type: 'image/png' }))).toContain('파일이 너무 큽니다. 2MB까지 올릴 수 있습니다.');
+    expect(await pick(new File([], 'empty.png', { type: 'image/png' }))).toContain('빈 파일은 올릴 수 없습니다.');
+    expect(await pick(new File(['x'], 'a.gif', { type: 'image/gif' }))).toContain('이 형식의 파일은 올릴 수 없습니다.');
+    expect(server.files).toEqual([]);
+  });
+
+  it('saves with Ctrl+S wherever the page has the focus, and a finished change after a moment', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    await open(server);
+    type(' two');
+    act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+    expect(fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true })).toBe(false);
+    await pass(50);
+    expect(server.text('a')).toBe('One two');
+    type(' three');
+    await pass(1_600);
+    expect(server.text('a')).toBe('One two three');
+  });
+});
 
 describe('no word is lost', () => {
   it('shows what somebody else saved also when the page was looked at a moment ago', async () => {
@@ -538,27 +638,25 @@ describe('two notes side by side', () => {
   });
 
   it('saves the right note without a question when its side closes', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const server = new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']);
     await both(server);
     typeRight(' and more');
     fireEvent.click(oneWindow());
     await waitFor(() => expect(texts()).toEqual(['One']));
     expect(server.text('b')).toBe('Two and more');
-    expect(confirm).not.toHaveBeenCalled();
+    expect(question()).toBeNull();
   });
 
   it('asks before it closes a side whose text could not be stored', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const server = new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']);
     await both(server);
     server.answer = 'offline';
     typeRight(' and more');
     fireEvent.click(oneWindow());
-    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    await answer('취소');
     expect(texts()).toEqual(['One', 'Two and more']);
-    confirm.mockReturnValue(true);
     fireEvent.click(oneWindow());
+    await answer('버리기');
     await waitFor(() => expect(texts()).toEqual(['One']));
     expect(server.text('b')).toBe('Two');
   });

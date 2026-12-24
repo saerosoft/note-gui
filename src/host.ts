@@ -147,7 +147,12 @@ export interface NoteAttachmentOpenRequest {
   mediaType?: string;
   byteSize?: number;
   revision?: number;
+  /** Takes the file out of the note and out of its text, with a chance to undo it. Missing when the person may not. */
+  onDelete?: () => void;
 }
+
+/** What the server of the host takes. A file beyond it is refused before it is sent. */
+export interface NoteUploadLimits { maxBytes?: number; mediaTypes?: readonly string[] }
 
 export type NoteHeaderExtraMenuIcon =
   | 'find'
@@ -213,6 +218,7 @@ export interface NoteHost {
   onOpenAttachment?: (attachment: NoteAttachmentOpenRequest) => boolean | Promise<boolean>;
   /** Optional host-provided controls rendered in the note title bar action group and tab context menus. */
   noteActions?: NoteHostActions;
+  uploadLimits?: NoteUploadLimits;
   /** Optional authorized native download; otherwise the GUI reads bytes through core.attachment. */
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }

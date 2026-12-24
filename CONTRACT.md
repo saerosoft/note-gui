@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.21` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.21.1`). It adds the note-only layout `chrome: 'document'` with its host-owned address, automatic saving for everybody, and the joining of parallel changes. The 0.20 release added optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.21` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.21.2`). It adds the note-only layout `chrome: 'document'` with its host-owned address, automatic saving for everybody, and the joining of parallel changes. The 0.20 release added optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -242,6 +242,15 @@ untouched note opens clean, and an exact restore of the saved content is clean.
 - Image and attachment blocks without an uploaded `fileId` are never saved:
   pasting leaves them out with a notice, and a save removes any that remain (one
   undo step) and says how many.
+- Files, pictures and drawings pasted from another note are read with
+  `foreignAttachment(id)` (or `attachment(id, 1)` when it is missing) as the person who
+  pasted them, and uploaded to this note. A refusal concerns that file only: the block is
+  left out and one line says so. Without a connection the block stays, the text is saved
+  without it, and the copy is tried again.
+- `inlineMath` and `blockMath` with the attribute `latex` are formulas. They are drawn
+  with KaTeX, edited as source and exported as `$…$` and `$$…$$`.
+- A block, inline node or mark that this version does not know becomes a grey card with
+  its source. Its JSON goes back unchanged with every save.
 - Inserting a Mermaid, Draw.io or Excalidraw diagram from the slash menu opens
   its editor at once; closing that editor without content removes the empty
   block.
@@ -383,6 +392,7 @@ interface NoteCoreApi {
   files(id: string, cursor: string | null): Promise<Page<NoteFile>>;
   upload(id: string, file: File, previous?: AttachmentRevision): Promise<AttachmentRevision>;
   attachment(id: string, revision: number): Promise<Blob>;
+  foreignAttachment?(id: string): Promise<Blob>;
 }
 ```
 
@@ -552,8 +562,15 @@ interface NoteHost {
   onNavigate?: (href: string) => boolean;
   onOpenAttachment?: (attachment: NoteAttachmentOpenRequest) => boolean | Promise<boolean>;
   attachmentUrl?: (id: string, revision: number) => string | undefined;
+  uploadLimits?: { maxBytes?: number; mediaTypes?: readonly string[] };
 }
 ```
+
+`uploadLimits` names what the server of the host takes. The GUI says so before it sends
+a larger file, an empty file or a file of another kind; the server still decides.
+`onDelete` in the request of `onOpenAttachment` takes the file out of the note and out of
+its text at once and offers "Undo" for eight seconds before the server deletes it. It is
+missing when the person may not delete the file, so a viewer shows its button only then.
 
 `NoteDestination` is a discriminated union with these exact cases:
 

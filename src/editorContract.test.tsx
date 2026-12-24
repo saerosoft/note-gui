@@ -135,6 +135,7 @@ describe('image and attachment blocks without a file', () => {
 
   it('removes image and attachment blocks without a file before saving and says so', async () => {
     const noteApi = makeApi();
+    vi.mocked(noteApi.files).mockResolvedValue({ items: [{ id: 'file-1' }], nextCursor: null } as never);
     vi.mocked(noteApi.save).mockImplementation(async (_id, input) => ({ id: 'note-1', spaceId: 'space-1', title: input.title, bodyJson: input.bodyJson, visibility: 'SPACE', revision: 3, canEdit: true, updatedAt: '' }) as never);
     const { editor } = await mountGui(noteApi);
     act(() => { editor.commands.insertContentAt(editor.state.doc.content.size, [{ type: 'image', attrs: { fileId: null } }, { type: 'attachment', attrs: { fileId: 'file-1', title: 'kept.pdf' } }, { type: 'attachment', attrs: { title: 'lost.pdf' } }]); });
@@ -251,7 +252,7 @@ describe('diagram slash inserts', () => {
   it.each([
     ['mermaid', 'Mermaid 닫기'],
     ['drawio', 'Draw.io 닫기'],
-    ['excalidraw', '나가기'],
+    ['excalidraw', '취소'],
   ])('opens the %s editor at once and removes the empty block when it is closed without saving', async (kind, closeName) => {
     const editor = await renderEditor();
     act(() => { editor.commands.clearContent(); editor.commands.focus(); editor.commands.insertContent(`/${kind}`); });

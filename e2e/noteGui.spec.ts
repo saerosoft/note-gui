@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixture } from './realApi';
-import { noteWorkspace, openDetails, openKnowledge, openToolbar } from './nativeControls';
+import { answerQuestion, noteWorkspace, openDetails, openKnowledge, openToolbar } from './nativeControls';
 
 const created = new Set<string>();
 
@@ -92,8 +92,8 @@ test('saves structured notes with contextual KN-02 information and the native do
   await page.getByRole('button', { name: '속성 추가', exact: true }).click();
   await page.getByRole('textbox', { name: '속성 이름', exact: true }).fill('acceptance');
   await page.getByLabel('값', { exact: true }).fill('verified');
-  await page.getByRole('button', { name: '이 속성 저장', exact: true }).click();
-  await expect(page.getByText('속성 변경을 저장했습니다.', { exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'acceptance 바꾸기: verified', exact: true })).toBeVisible();
   await page.reload();
   await expect(body).toHaveText('Human-authored note. Bold detail.');
   await page.getByRole('button', { name: '댓글 및 노트 상세', exact: true }).click();
@@ -148,14 +148,12 @@ test('preserves tab drafts, isolates split panes, rejects stale saves and restor
   const current = await graphQL<{ knowledgeNote: { body: string } }>(page, 'query($id:UUID!){knowledgeNote(id:$id){body}}', { id });
   expect(current.knowledgeNote.body).toBe('First writer through the left pane.');
   await right.getByRole('button', { name: '최신 버전 확인', exact: true }).click();
-  page.once('dialog', dialog => dialog.accept());
-  await right.getByRole('button', { name: '서버 버전 열기', exact: true }).click();
+  await right.getByRole('button', { name: '서버 버전 열기', exact: true }).click(); await answerQuestion(page, '버리기');
   await expect(rightBody).toHaveText('First writer through the left pane.');
   await right.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await right.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await right.getByRole('button', { name: /버전 2 ·/ }).click();
-  page.once('dialog', dialog => dialog.accept());
-  await right.getByRole('button', { name: '복원', exact: true }).click();
+  await right.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await expect(rightBody).toHaveText('Draft retained across tabs.');
   await expect(body).toHaveText('First writer through the left pane.');
   const restored = await graphQL<{ knowledgeNote: { revision: number; body: string } }>(page, 'query($id:UUID!){knowledgeNote(id:$id){revision body}}', { id });
@@ -186,14 +184,14 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
   await insert('mermaid');
   await page.getByRole('button', { name: '원본 편집', exact: true }).click();
   await page.getByLabel('Mermaid 원본', { exact: true }).fill('graph TD\n  API --> Note');
-  await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await saveNote();
   await page.reload();
   await expect(body.locator('svg')).toContainText('API');
   await page.getByRole('button', { name: '원본 편집', exact: true }).click();
   await expect(page.getByLabel('Mermaid 원본', { exact: true })).toHaveValue('graph TD\n  API --> Note');
   await page.getByLabel('Mermaid 원본', { exact: true }).fill('graph TD\n  API --> Note --> History');
-  await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await saveNote();
   await insert('drawio');
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
@@ -221,7 +219,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
     await page.reload();
   } else {
     await page.getByLabel('Draw.io XML', { exact: true }).fill(xml);
-    await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+    await page.getByRole('button', { name: '저장', exact: true }).click();
     await saveNote();
     await page.reload();
   }
@@ -243,7 +241,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
     await expect(page.getByRole('dialog')).toHaveCount(0);
   } else {
     await page.getByLabel('Draw.io XML', { exact: true }).fill(updatedXml);
-    await page.getByRole('button', { name: '첨부 버전 저장 후 노트에 적용', exact: true }).click();
+    await page.getByRole('button', { name: '저장', exact: true }).click();
   }
   await insert('excalidraw');
   await page.getByRole('button', { name: '드로잉 편집', exact: true }).click();
@@ -258,7 +256,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
   await page.mouse.move(bounds.x + bounds.width * .45 + 220, bounds.y + 340, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByRole('dialog').getByRole('button', { name: /^(Undo|실행 취소)$/ })).toBeEnabled();
-  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await saveNote();
   await page.reload();
   await page.getByRole('button', { name: '드로잉 편집', exact: true }).click();
@@ -273,7 +271,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
   await page.mouse.move(reopenedBounds.x + reopenedBounds.width * .65 + 120, reopenedBounds.y + 460, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByRole('dialog').getByRole('button', { name: /^(Undo|실행 취소)$/ })).toBeEnabled();
-  await page.getByRole('button', { name: '저장 후 나가기', exact: true }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
   await saveNote();
   await page.reload();
   const note = await graphQL<{ knowledgeNote: { richBody: string } }>(page, 'query($id:UUID!){knowledgeNote(id:$id){richBody}}', { id });

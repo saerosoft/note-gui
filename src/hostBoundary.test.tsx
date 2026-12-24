@@ -15,6 +15,8 @@ import type { Note, NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi } fro
 import { useDiagramUnload } from './docmost/useDiagramUnload';
 import type { JSONContent } from '@tiptap/core';
 import type { NoteContentAccess, NoteAssociationsApi } from './collaboration';
+import { QuestionDialog } from './ask';
+import { answer, question } from './test/answer';
 
 function NativeDraftProbe() { useDiagramUnload(true); return <p>Unapplied native fixture</p>; }
 vi.mock('./vendor/docmost/client/pages/page/page', () => ({ default: ({ header, editor, panels }: { header: React.ReactNode; editor: { title: string; content?: JSONContent; onTitleChange: (title: string) => void; byline: React.ReactNode }; panels: React.ReactNode }) => <>{header}<input aria-label="Draft title" value={editor.title} onChange={event => editor.onTitleChange(event.target.value)}/>{editor.content?.content?.some(node => node.type === 'mermaid') && <NativeDraftProbe/>}{editor.byline}{panels}</> }));
@@ -43,7 +45,7 @@ function show(knowledgeContext?: NoteKnowledgeContextApi, relations?: NoteRelati
   const client = core();
   const host = { access, destinations: {} };
   const view = render(<MantineProvider env="test"><NoteHostProvider api={client} host={host} knowledgeContext={knowledgeContext} relations={relations} associations={associations}>
-    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/>
+    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/><QuestionDialog/>
   </NoteHostProvider></MantineProvider>);
   return { access, client, ...view };
 }
@@ -63,15 +65,16 @@ it('cancels closure of a tab with only an unapplied native draft and unregisters
   const access = createNoteAccess(); const client = core(); const onLocation = vi.fn();
   client.note = async () => ({ ...note, bodyJson: { type: 'doc', content: [{ type: 'mermaid', attrs: { source: 'graph TD; A --> B' } }] } });
   render(<MantineProvider env="test"><NoteHostProvider api={client} host={{ access, destinations: {} }}>
-    <Pane api={client} paneId="Independent" requestedId="note" onLocation={onLocation} onDirty={() => {}} onActivate={() => {}}/>
+    <Pane api={client} paneId="Independent" requestedId="note" onLocation={onLocation} onDirty={() => {}} onActivate={() => {}}/><QuestionDialog/>
   </NoteHostProvider></MantineProvider>);
   await screen.findByRole('tab', { name: 'Independent document •' });
-  onLocation.mockClear(); const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  onLocation.mockClear();
   fireEvent.click(screen.getByRole('button', { name: 'Independent document 탭 닫기' }));
-  expect(confirm).toHaveBeenCalledOnce(); expect(onLocation).not.toHaveBeenCalled();
+  await answer('취소'); expect(onLocation).not.toHaveBeenCalled();
   expect(screen.getByText('Unapplied native fixture')).toBeTruthy();
   const before = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(before); expect(before.defaultPrevented).toBe(true);
-  confirm.mockReturnValue(true); fireEvent.click(screen.getByRole('button', { name: 'Independent document 탭 닫기' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Independent document 탭 닫기' }));
+  await answer('버리기');
   await waitFor(() => expect(screen.queryByText('Unapplied native fixture')).toBeNull());
   expect(onLocation).toHaveBeenLastCalledWith(null);
   const after = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(after); expect(after.defaultPrevented).toBe(false);
@@ -84,14 +87,14 @@ it.each([false, true])('accepts a delayed restore without discarding a later dra
   const restore = vi.fn(() => new Promise<Note>(resolve => { finish = resolve; }));
   client.restore = restore;
   render(<MantineProvider env="test"><NoteHostProvider api={client} host={{ access, destinations: {} }}>
-    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/>
+    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/><QuestionDialog/>
   </NoteHostProvider></MantineProvider>);
   await screen.findByDisplayValue('Independent document');
   fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '페이지 이력' }));
   await screen.findByRole('button', { name: '자세히 보기' });
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(screen.getByRole('button', { name: /^복원$/ }));
+  await answer('복원');
   await waitFor(() => expect(restore).toHaveBeenCalledExactlyOnceWith('note', 1, 1));
   if (edited) fireEvent.change(screen.getByLabelText('Draft title'), { target: { value: 'Written while restoring' } });
   await act(async () => finish(restored));
@@ -116,8 +119,7 @@ it('uses only supplied host destinations and preserves dirty/native navigation b
   expect(document.querySelector('a[href*="/spaces/"]')).toBeNull();
   await screen.findByDisplayValue('Independent document');
   fireEvent.change(screen.getByLabelText('Draft title'), { target: { value: 'Unsaved' } });
-  vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(home); expect(navigate).not.toHaveBeenCalled();
+  fireEvent.click(home); await answer('취소'); expect(navigate).not.toHaveBeenCalled();
   window.addEventListener('click', event => event.preventDefault(), { once: true });
   fireEvent.click(home, { ctrlKey: true }); expect(navigate).not.toHaveBeenCalled();
 });
@@ -500,11 +502,11 @@ it('subscribes before a same-stack core mount can be revoked', async () => {
   } finally { act(() => mounted.unmount()); container.remove(); }
 });
 it('does not treat a logo without a home destination as navigation', async () => {
-  const access = createNoteAccess(); const api = core(); const navigate = vi.fn(() => true); const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const access = createNoteAccess(); const api = core(); const navigate = vi.fn(() => true);
   render(<MantineProvider env="test"><NoteHostProvider api={api} host={{ access, destinations: {}, onNavigate: navigate }}><Workspace api={api}/></NoteHostProvider></MantineProvider>);
   fireEvent.change(await screen.findByDisplayValue('Independent document'), { target: { value: 'Dirty logo draft' } });
   fireEvent.click(screen.getByLabelText('Knowledge Engine 홈'));
-  expect(confirm).not.toHaveBeenCalled(); expect(navigate).not.toHaveBeenCalled();
+  expect(question()).toBeNull(); expect(navigate).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue('Dirty logo draft')).toBeTruthy();
 });
 it.each(['context', 'files', 'relations', 'relationTargets'] as const)('awaits the actual %s projection before completing host refresh', async kind => {
@@ -630,7 +632,7 @@ it('uses unified KMS space-visibility and version labels in pane status and menu
   const access = createNoteAccess();
   const client = { ...core(), note: async () => ({ ...note, visibility: 'SPACE' as const, revision: 3 }) };
   render(<MantineProvider env="test"><NoteHostProvider api={client} host={{ access, destinations: {} }}>
-    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/>
+    <Pane api={client} paneId="Independent" requestedId="note" onLocation={() => {}} onDirty={() => {}} onActivate={() => {}}/><QuestionDialog/>
   </NoteHostProvider></MantineProvider>);
   await screen.findByDisplayValue('Independent document');
   expect(document.querySelector('.note-body-status')?.textContent).toBe('워크스페이스 구성원 · 버전 3');

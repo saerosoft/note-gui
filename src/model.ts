@@ -93,6 +93,8 @@ export interface NoteCoreApi {
   files(id: string, cursor: string | null): Promise<Page<NoteFile>>;
   upload(id: string, file: File, previous?: AttachmentRevision): Promise<AttachmentRevision>;
   attachment(id: string, revision: number): Promise<Blob>;
+  /** Reads a file that was pasted from another note. A refusal is about this file only and says NOT_FOUND. */
+  foreignAttachment?(id: string): Promise<Blob>;
   deleteAttachment?(id: string): Promise<void>;
 }
 export interface NoteKnowledgeContextApi {

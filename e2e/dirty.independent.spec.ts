@@ -38,7 +38,6 @@ test('reports body, comment and property drafts across panes until the last draf
   await right.getByRole('button', { name: '댓글 남기기', exact: true }).click();
   await expect(right.getByText('Retained comment', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.noteExample.mounted.hasUnsavedChanges())).toBe(true);
-  await left.getByRole('button', { name: '이 속성 저장', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.noteExample.mounted.hasUnsavedChanges())).toBe(false);
   expect(await page.evaluate(() => window.dirtyEvents)).toEqual([true, false]);
 });

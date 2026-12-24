@@ -11,7 +11,7 @@ import { useNoteHost } from "@knowledge/hostRuntime";
 export default function AttachmentView(props: NodeViewProps) {
   const { t } = useTranslation();
   const host = useNoteHost();
-  const { liveFileIds, editable: contextEditable } = useAttachments();
+  const { liveFileIds, editable: contextEditable, removeFile } = useAttachments();
   const { node, editor } = props;
   const fileId = node.attrs.fileId ? String(node.attrs.fileId) : null;
   const name = String(node.attrs.title || t("attachment"));
@@ -46,6 +46,7 @@ export default function AttachmentView(props: NodeViewProps) {
       id: fileId,
       fileName: name,
       byteSize: file.size,
+      ...(removeFile && isEditable ? { onDelete: () => removeFile({ id: fileId, name }) } : {}),
     });
   }
 

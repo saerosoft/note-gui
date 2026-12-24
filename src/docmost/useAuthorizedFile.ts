@@ -10,6 +10,7 @@ export function useAuthorizedFile(fileId: string | null) {
   const container = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState<string>();
   const [size, setSize] = useState<number>();
+  const [type, setType] = useState<string>();
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [visible, setVisible] = useNearScreen(container, Boolean(fileId) && !url && !error);
@@ -33,7 +34,7 @@ export function useAuthorizedFile(fileId: string | null) {
       try {
         const blob = await api.attachment(fileId, 1);
         if (!active || !authorized.current || sequence !== request.current || epoch !== access.generation) return;
-        const objectUrl = URL.createObjectURL(blob); currentUrl.current = objectUrl; setUrl(objectUrl); setSize(blob.size);
+        const objectUrl = URL.createObjectURL(blob); currentUrl.current = objectUrl; setUrl(objectUrl); setSize(blob.size); setType(blob.type);
       } catch (failure) {
         if (active && authorized.current && sequence === request.current && epoch === access.generation) {
           setNotFound(failure instanceof ApiError && failure.code === 'NOT_FOUND');
@@ -45,5 +46,5 @@ export function useAuthorizedFile(fileId: string | null) {
     const stop = access.onAccessRefresh(load);
     return () => { active = false; request.current++; stop(); if (currentUrl.current) URL.revokeObjectURL(currentUrl.current); currentUrl.current = undefined; };
   }, [api, fileId, visible, access]);
-  return { container, url, size, error, notFound, visible, load: () => setVisible(true) };
+  return { container, url, size, type, error, notFound, visible, load: () => setVisible(true) };
 }

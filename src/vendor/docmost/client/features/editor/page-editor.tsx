@@ -11,33 +11,35 @@ import SlashCommand from "./extensions/slash-command";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { docmostI18n } from "@knowledge/docmost/i18n";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
-import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
+import { insertAndOpen } from "@knowledge/docmost/diagramOpenRequest";
 import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
 import { hasActiveEditorSelection, isTouchContextMenuEvent, readCursorBeforeKey, syncNativeSelection, writeAtEnd } from "@knowledge/editor/nativeSelection";
 import { Alert } from "@mantine/core";
 import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
 import { replaceContent } from "@knowledge/editor/replaceContent";
-import { fileDropPoint, pastedFiles, showFileDropPlace, UploadPlaces } from "@knowledge/editor/insertFiles";
+import { COMPLETE_CHANGE, fileDropPoint, pastedFiles, showFileDropPlace, UploadPlaces } from "@knowledge/editor/insertFiles";
 import { EditorBubbleMenu } from './components/bubble-menu/bubble-menu';
 import TableMenu from './components/table/table-menu';
 import CalloutMenu from './components/callout/callout-menu';
 import { EditorLinkMenu } from './components/link/link-menu';
 import {
   IconBold,
+  IconBrush,
+  IconChartDots,
   IconCheckbox,
   IconClipboard,
   IconCode,
   IconCopy,
   IconEraser,
-  IconGitFork,
   IconH2,
   IconItalic,
   IconList,
   IconListNumbers,
+  IconMath,
   IconPaperclip,
   IconScissors,
-  IconShape,
+  IconSitemap,
   IconSparkles,
   IconStrikethrough,
   IconTable,
@@ -48,7 +50,7 @@ export interface PageEditorProps {
   pageId: string;
   editable: boolean;
   content: JSONContent;
-  onChange: (content: JSONContent) => void;
+  onChange: (content: JSONContent, soon?: boolean) => void;
   onInvalid: () => void;
   onOpenAssistant?: () => void;
   onEditorReady?: (editor: Editor | null) => void;
@@ -58,7 +60,7 @@ export interface PageEditorProps {
 
 const bodyAttributes = (label: string) => ({ "aria-label": label, role: "textbox", "aria-multiline": "true", "data-note-editor": "body" });
 
-const EmptyNoteHint = Placeholder.configure({ placeholder: ({ editor }) => editor.isEmpty ? docmostI18n.t("Write here, or press / for blocks") : "" });
+const EmptyNoteHint = Placeholder.configure({ placeholder: ({ editor, node }) => editor.isEmpty ? docmostI18n.t("Write here, or press / for blocks") : node.type.name === "paragraph" ? docmostI18n.t("Press / for blocks") : "" });
 
 export default function PageEditor({ editable, content, onChange, onInvalid, onOpenAssistant, onEditorReady, onFiles }: PageEditorProps) {
   const { t } = useTranslation();
@@ -119,11 +121,12 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
       const text = state.selection instanceof NodeSelection ? Selection.findFrom(state.doc.resolve(0), 1, true) : null;
       if (text) editor.view.dispatch(state.tr.setSelection(text));
     },
-    onUpdate({ editor }) {
+    onUpdate({ editor, transaction }) {
       if (invalid.current) return;
       const body = editor.getJSON();
       emitted.current.add(body);
-      change.current(body);
+      // Somebody who is not typing has finished this change: a picture, a drawing, a tick, a file that arrived.
+      change.current(body, !editor.view.hasFocus() || transaction.getMeta(COMPLETE_CHANGE) === true);
     },
     editorProps: {
       scrollThreshold: 80, scrollMargin: 80,
@@ -156,6 +159,11 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
         keydown: (view, event) => {
           readCursorBeforeKey(view);
           if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === "KeyS" || event.key.toLowerCase() === "s")) { event.preventDefault(); return true; }
+          if (event.altKey && event.key === "F10") {
+            event.preventDefault();
+            view.dom.closest(".note-gui-pane")?.querySelector<HTMLElement>("[data-note-tools] button:not(:disabled)")?.focus();
+            return true;
+          }
           return false;
         },
         click: (_view, event) => {
@@ -315,7 +323,7 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
               <IconH2 size={15} /><span>{t("Heading 2")}</span>
             </button>
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().toggleTaskList().run(); }}>
-              <IconCheckbox size={15} /><span>{t("Task list")}</span>
+              <IconCheckbox size={15} /><span>{t("To-do list")}</span>
             </button>
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().toggleBulletList().run(); }}>
               <IconList size={15} /><span>{t("Bullet list")}</span>
@@ -329,11 +337,17 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>
               <IconTable size={15} /><span>{t("Table")}</span>
             </button>
-            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "mermaid" }).command(continueAfterInsertedBlock).run(); }}>
-              <IconGitFork size={15} /><span>{t("Mermaid diagram")}</span>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); insertAndOpen(editor, "mermaid"); }}>
+              <IconChartDots size={15} /><span>{t("Mermaid diagram")}</span>
             </button>
-            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); editor.chain().focus().insertContent({ type: "drawio" }).command(continueAfterInsertedBlock).run(); }}>
-              <IconShape size={15} /><span>{t("Draw.io diagram")}</span>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); insertAndOpen(editor, "drawio"); }}>
+              <IconSitemap size={15} /><span>{t("Draw.io diagram")}</span>
+            </button>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); insertAndOpen(editor, "excalidraw"); }}>
+              <IconBrush size={15} /><span>{t("Excalidraw drawing")}</span>
+            </button>
+            <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); insertAndOpen(editor, "blockMath"); }}>
+              <IconMath size={15} /><span>{t("Formula")}</span>
             </button>
             <button type="button" role="menuitem" className="note-context-menu-item" onClick={() => { setBodyMenu(null); window.dispatchEvent(new CustomEvent("note-gui-attach-file", { detail: { editor } })); }}>
               <IconPaperclip size={15} /><span>{t("Attach file")}</span>

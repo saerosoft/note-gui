@@ -24,6 +24,7 @@ export interface NoteSaverHost {
   onLost: (id: string) => void;
 }
 
+const SOON = 1_500;
 const RETRIES = [2_000, 5_000, 15_000, 30_000, 60_000];
 const DENIED = ['FORBIDDEN', 'ACCESS_DENIED', 'NOT_FOUND'];
 const codeOf = (failure: unknown) => failure instanceof ApiError ? failure.code : '';
@@ -39,21 +40,26 @@ export class NoteSaver {
   #idle = new Map<string, ReturnType<typeof setTimeout>>();
   #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; count: number }>();
   #failed = new Set<string>();
+  #soon = new Set<string>();
   #disposed = false;
 
   constructor(readonly host: NoteSaverHost) {}
 
-  /** Call after every letter. */
-  edited(id: string) {
-    clearTimeout(this.#idle.get(id));
+  /** Call after every change. One that is not typing (a picture, a drawing, a tick) is complete and is saved `soon`. */
+  edited(id: string, soon = false) {
     const delay = this.host.delay();
-    if (delay === null || this.#disposed) return;
-    this.#idle.set(id, setTimeout(() => { void this.save(id); }, delay));
+    if (delay === null || this.#disposed) { this.#still(id); return; }
+    // The next letter does not put off what was about to be saved.
+    if (!soon && this.#soon.has(id)) return;
+    this.#still(id);
+    if (soon) this.#soon.add(id);
+    this.#idle.set(id, setTimeout(() => { void this.save(id); }, soon ? Math.min(SOON, delay) : delay));
   }
+  #still(id: string) { clearTimeout(this.#idle.get(id)); this.#idle.delete(id); this.#soon.delete(id); }
 
   /** True when the server has the text of this moment, or a newer one. */
   save(id: string): Promise<boolean> {
-    clearTimeout(this.#idle.get(id)); this.#idle.delete(id);
+    this.#still(id);
     clearTimeout(this.#retry.get(id)?.timer);
     const running = this.#jobs.get(id);
     if (running) {
@@ -74,7 +80,7 @@ export class NoteSaver {
   retry() { for (const id of [...this.#failed]) void this.save(id); }
 
   forget(id: string) {
-    clearTimeout(this.#idle.get(id)); this.#idle.delete(id);
+    this.#still(id);
     clearTimeout(this.#retry.get(id)?.timer); this.#retry.delete(id);
     this.#failed.delete(id);
   }

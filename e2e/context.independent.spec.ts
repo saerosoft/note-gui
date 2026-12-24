@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { CurrentKnowledgeItem, Note, NoteAccumulation, NoteKnowledgeContextApi, NoteRelationsApi, Relation, RelationEvidence } from '../src/model';
+import { answerQuestion } from './nativeControls';
 
 for (const width of [1600, 390]) test(`keeps supplied current items separate from an empty authored document and human history restore at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
@@ -45,8 +46,7 @@ for (const width of [1600, 390]) test(`keeps supplied current items separate fro
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await page.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await page.getByRole('button', { name: /버전 2 · Independent current note/ }).click();
-  page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: '복원', exact: true }).click();
+  await page.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await expect(body.locator('strong')).toHaveText('First authored version.');
   await expect(page.locator('.note-body-status')).toContainText('버전 4');
   await page.getByRole('button', { name: '지식 정보', exact: true }).click();
@@ -203,7 +203,7 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   await page.getByRole('button', { name: '관계 더 보기', exact: true }).click();
   const incoming = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 20' }); await expect(incoming).toContainText('연결된 노트 → 이 노트');
   const proposed = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 01' });
-  page.once('dialog', dialog => dialog.accept('Checked fixture source')); await proposed.getByRole('button', { name: '관계 확정', exact: true }).click();
+  await proposed.getByRole('button', { name: '관계 확정', exact: true }).click(); await answerQuestion(page, '관계 확정', 'Checked fixture source');
   await expect(proposed).toContainText('확정');
   expect(await page.evaluate(() => Reflect.get(window, 'controlledContextDecisions'))).toEqual([{ id: 'edge-1', revision: 1, decision: 'ACCEPTED', reason: 'Checked fixture source' }]);
   await expect(body).toHaveText('Keep this independent authored draft.');
