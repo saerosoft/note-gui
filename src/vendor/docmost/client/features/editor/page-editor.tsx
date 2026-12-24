@@ -13,7 +13,7 @@ import { docmostI18n } from "@knowledge/docmost/i18n";
 import { validateDocument } from "@knowledge/docmost/validateDocument";
 import { continueAfterInsertedBlock } from "@knowledge/editor/continueAfterInsertedBlock";
 import { withoutUnboundFiles } from "@knowledge/editor/unboundFiles";
-import { hasActiveEditorSelection, isTouchContextMenuEvent, syncNativeSelection } from "@knowledge/editor/nativeSelection";
+import { hasActiveEditorSelection, isTouchContextMenuEvent, readCursorBeforeKey, syncNativeSelection } from "@knowledge/editor/nativeSelection";
 import { Alert } from "@mantine/core";
 import { safeLinkUrl } from "@knowledge/docmost/safeLinkUrl";
 import { useTranslation } from "react-i18next";
@@ -153,7 +153,8 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
       handleDOMEvents: {
         dragover: (view, event) => { if (view.editable) showFileDropPlace(view, event); return false; },
         dragleave: (view, event) => { showFileDropPlace(view, event); return false; },
-        keydown: (_view, event) => {
+        keydown: (view, event) => {
+          readCursorBeforeKey(view);
           if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === "KeyS" || event.key.toLowerCase() === "s")) { event.preventDefault(); return true; }
           return false;
         },

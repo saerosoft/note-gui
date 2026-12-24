@@ -103,6 +103,7 @@
 [data-chrome="document"] [data-note-tools] [data-primary] { background: var(--n-primary); color: var(--n-primary-ink); }
 [data-chrome="document"] [data-note-tools] [data-ai] { background: transparent; color: var(--n-soft); }
 [data-chrome="document"] [data-fixed-toolbar] { border-color: var(--n-line); }
+[data-chrome="document"] [data-fixed-toolbar] > div { flex-wrap: wrap; }
 
 /* Version in the place of the text */
 .note-revision-view { display: flex; flex: 1; min-width: 0; flex-direction: column; }
@@ -115,6 +116,21 @@
 
 /* Panel at the side */
 [data-chrome="document"] .note-gui-page aside { border-color: var(--n-line); background: var(--n-canvas); }
+/* How a drawing is edited is said when somebody is about to do it. */
+[data-chrome="document"] .mantine-Card-root:has(:is(.excalidraw-preview, .drawio-preview) :is(img, iframe)) > .note-drawing-tools {
+  position: absolute; z-index: 1; inset: auto 8px 8px auto; gap: 4px; padding: 2px 10px 2px 4px; border: 1px solid var(--n-line); border-radius: 6px; background: var(--n-canvas); opacity: 0; transition: opacity .15s;
+}
+[data-chrome="document"] .mantine-Card-root.mantine-Card-root:is(:hover, :focus-within, .ProseMirror-selectednode) > .note-drawing-tools { opacity: 1; }
+[data-chrome="document"] .note-drawing-tools .mantine-Text-root { font-size: 12px; }
+@media (hover: none) {
+  [data-chrome="document"] .mantine-Card-root.mantine-Card-root.mantine-Card-root > .note-drawing-tools { opacity: 1; padding: 0; }
+  [data-chrome="document"] .mantine-Card-root:has(:is(.excalidraw-preview, .drawio-preview) :is(img, iframe)) > .note-drawing-tools .mantine-Text-root { display: none; }
+}
+
+/* Beside the text and never over it: the host gives up its own side bar where both do not fit. */
+@media (min-width: 48em) {
+  [data-chrome="document"] .note-gui-panes[data-split="false"] .note-gui-page aside { position: relative; box-shadow: none; }
+}
 [data-chrome="document"] .note-aside-root { position: relative; padding: 0; }
 [data-chrome="document"] .note-aside-head { margin: 0; padding: 0 8px 0 16px; min-height: 44px; border-bottom: 1px solid var(--n-line); }
 [data-chrome="document"] .note-aside-head[data-bare] { position: absolute; z-index: 1; top: 0; right: 0; min-height: 40px; padding: 0 8px; border: 0; }

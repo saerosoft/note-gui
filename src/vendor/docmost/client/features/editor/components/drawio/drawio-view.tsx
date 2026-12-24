@@ -150,7 +150,7 @@ export default function DrawioView(props: NodeViewProps) {
     </Modal.Root>
     <Card radius="md" onClick={event => event.detail === 2 && handleOpen()} p="xs" withBorder className={clsx(props.selected && "ProseMirror-selectednode")}>
       <DrawioPreview source={stored.loaded ? stored.source : undefined} origin={origin}/>
-      <Group justify="center"><ActionIcon variant="transparent" color="gray" aria-label={t("Edit diagram")} onClick={handleOpen} disabled={!stored.loaded}><IconEdit size={18}/></ActionIcon>
+      <Group justify="center" className="note-drawing-tools"><ActionIcon variant="transparent" color="gray" aria-label={t("Edit diagram")} onClick={handleOpen} disabled={!stored.loaded}><IconEdit size={18}/></ActionIcon>
         <Text component="span" size="lg" c="dimmed">{t("Double-click to edit Draw.io diagram")}</Text>
       </Group>
       {stored.error && <Text role="alert" c="red">{stored.error}</Text>}

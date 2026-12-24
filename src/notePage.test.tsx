@@ -344,15 +344,15 @@ describe('the page of a note', () => {
     phone = true;
     const server = new Server(['a', 'Plan', 'One']);
     const item = (id: string, label: string, more = {}) => ({ id, label, onSelect: vi.fn(), ...more });
-    await open(server, 'a', {}, { noteActions: {
+    await open(server, 'a', { assistant: { mountDocumentAssistant: () => () => {} } }, { noteActions: {
       onToggleFavorite: vi.fn(), onShare: vi.fn(),
       getExtraMenuItems: () => [item('find', 'Find', { icon: 'find', first: true }), item('sub', 'Subpage'), item('copy', 'Copy', { phone: 'more' }), item('icon', 'Icon', { phone: 'more' }), item('trash', 'Trash', { tone: 'danger' })],
     } });
     fireEvent.click(screen.getByRole('button', { name: '페이지 메뉴' }));
     const names = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map(entry => entry.textContent);
-    expect(names(await screen.findByRole('menu'))).toEqual(['Find', '공유', '댓글, 기록, 정보', '즐겨찾기에 추가', 'Subpage', '더 보기', 'Trash']);
+    expect(names(await screen.findByRole('menu'))).toEqual(['Find', 'AI 작성 보조', '공유', '댓글, 기록, 정보', 'Subpage', '더 보기', 'Trash']);
     fireEvent.click(screen.getByRole('menuitem', { name: '더 보기' }));
-    expect(names(screen.getByRole('menu'))).toEqual(['뒤로', 'Copy', 'Icon', '인쇄', 'Markdown 내보내기 (.md)', 'HTML 내보내기 (.html)']);
+    expect(names(screen.getByRole('menu'))).toEqual(['뒤로', '즐겨찾기에 추가', 'Copy', 'Icon', '인쇄', 'Markdown 내보내기 (.md)', 'HTML 내보내기 (.html)']);
   });
 
   it('says in an empty note how to begin, and only to those who may write', async () => {
@@ -373,6 +373,17 @@ describe('the page of a note', () => {
     await waitFor(() => expect(server.files).toEqual([['real-1', 'shot.png']]));
     await waitFor(() => expect(editor().getJSON().content!.map(node => [node.type, node.attrs?.fileId ?? null])).toEqual([['paragraph', null], ['image', 'file-1'], ['paragraph', null]]));
     expect(words(editor().getJSON())).toBe('Before');
+  });
+
+  it('writes at the place of the click also when the key comes before the editor heard of the click', async () => {
+    const server = new Server(['a', 'Plan', 'One', 'Two', 'Three']);
+    await open(server);
+    const { view } = editor();
+    act(() => { view.focus(); });
+    const second = view.dom.querySelectorAll('p')[1];
+    window.getSelection()!.collapse(second.firstChild, 3);
+    fireEvent.keyDown(view.dom, { key: 'Enter', code: 'Enter' });
+    expect(editor().getJSON().content!.map(node => words(node))).toEqual(['One', 'Two', '', 'Three']);
   });
 
   it('does not call a pasted picture left out when it was inserted', async () => {

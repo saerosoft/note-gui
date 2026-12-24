@@ -969,7 +969,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   });
   const effectiveShowMobileToolbar = Boolean(narrow && showToolbar);
   const effectiveShowDesktopToolbar = Boolean(!narrow && showToolbar);
-  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section ref={paneRef} className="pane note-gui-pane" data-writing={writing} aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
+  return <NativeDraftContext.Provider value={reportNativeDraft}><DocmostPaneProvider><section ref={paneRef} className="pane note-gui-pane" data-writing={writing} data-panel={quiet && details ? details : undefined} aria-label={t('{{pane}} editor pane', { pane: t(paneId) })} onFocusCapture={onActivate} onPointerDownCapture={onActivate} onKeyDown={event => {
     if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
       event.preventDefault();
       if (!event.repeat) void save();

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 
 type ContextMenuLikeEvent = MouseEvent & {
   pointerType?: string;
@@ -55,4 +56,13 @@ export function syncNativeSelection(editor: Editor): boolean {
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)));
     return true;
   } catch { return false; }
+}
+
+/**
+ * The browser reports a moved cursor a moment later, on a busy page after the next key. Without this the key would act at the
+ * old place of the cursor, which is the top of a note that was just clicked.
+ */
+export function readCursorBeforeKey(view: EditorView): void {
+  if (view.composing) return;
+  (view as unknown as { domObserver: { flush: () => void } }).domObserver.flush();
 }

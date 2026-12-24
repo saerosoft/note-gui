@@ -80,6 +80,7 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
   };
   const [more, setMore] = useState(false);
   const deeper = (item: NoteHeaderExtraMenuItem) => narrow && item.phone === 'more';
+  const favorites = actions?.onToggleFavorite ? [<Menu.Item key="favorite" leftSection={favorite ? <IconStarFilled size={16}/> : <IconStar size={16} stroke={1.6}/>} onClick={() => actions.onToggleFavorite?.(note.id)}>{favorite ? t('Remove from favorites') : t('Add to favorites')}</Menu.Item>] : [];
   const forms = [
     <Menu.Item key="print" leftSection={<IconPrinter size={16} stroke={1.6}/>} onClick={() => onExport('print')}>{t('Print')}</Menu.Item>,
     <Menu.Item key="markdown" leftSection={<IconMarkdown size={16} stroke={1.6}/>} onClick={() => onExport('markdown')}>{t('Export as Markdown (.md)')}</Menu.Item>,
@@ -88,14 +89,15 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
   // A submenu opens under a mouse, not under a thumb: the sheet shows the second step in its own place.
   const groups: ReactNode[][] = narrow && more ? [
     [<Menu.Item key="back" leftSection={<IconArrowLeft size={16} stroke={1.6}/>} closeMenuOnClick={false} onClick={() => setMore(false)}>{t('Back')}</Menu.Item>],
-    own.filter(deeper).map(entry),
+    [...favorites, ...own.filter(deeper).map(entry)],
     forms,
   ].filter(group => group.length) : [
     [
       ...own.filter(item => item.first).map(entry),
+      ...(narrow && onAssistant ? [<Menu.Item key="assistant" leftSection={<IconSparkles size={16} stroke={1.6}/>} onClick={onAssistant}>{t('AI assistant')}</Menu.Item>] : []),
       ...(narrow && actions?.onShare ? [<Menu.Item key="share" leftSection={<IconShare size={16} stroke={1.6}/>} onClick={() => actions.onShare?.(note.id)}>{t('Share')}</Menu.Item>] : []),
       ...(narrow ? [<Menu.Item key="details" leftSection={<IconMessage size={16} stroke={1.6}/>} onClick={onDetails}>{t('Comments, history and info')}</Menu.Item>] : []),
-      ...(actions?.onToggleFavorite ? [<Menu.Item key="favorite" leftSection={favorite ? <IconStarFilled size={16}/> : <IconStar size={16} stroke={1.6}/>} onClick={() => actions.onToggleFavorite?.(note.id)}>{favorite ? t('Remove from favorites') : t('Add to favorites')}</Menu.Item>] : []),
+      ...(narrow ? [] : favorites),
     ],
     own.filter(item => !item.first && item.tone !== 'danger' && !deeper(item)).map(entry),
     [narrow

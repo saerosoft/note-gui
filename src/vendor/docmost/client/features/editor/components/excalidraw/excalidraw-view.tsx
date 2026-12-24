@@ -188,7 +188,7 @@ export default function ExcalidrawView(props: NodeViewProps) {
     </Modal.Root>
     <Card radius="md" onClick={event => event.detail === 2 && void handleOpen()} p="xs" withBorder className={clsx(props.selected && "ProseMirror-selectednode")}>
       <ExcalidrawPreview source={stored.loaded ? stored.source : undefined} theme={computedColorScheme}/>
-      <Group justify="center"><ActionIcon variant="transparent" color="gray" aria-label={t(stored.editable ? "Edit drawing" : "View drawing")} onClick={() => void handleOpen()} disabled={!stored.loaded || opening}><IconEdit size={18}/></ActionIcon>
+      <Group justify="center" className="note-drawing-tools"><ActionIcon variant="transparent" color="gray" aria-label={t(stored.editable ? "Edit drawing" : "View drawing")} onClick={() => void handleOpen()} disabled={!stored.loaded || opening}><IconEdit size={18}/></ActionIcon>
         <Text component="span" size="lg" c="dimmed">{t(stored.editable ? "Double-click to edit Excalidraw diagram" : "Double-click to view Excalidraw diagram")}</Text>
       </Group>
       {(stored.error || loadError) && <Text role="alert" c="red">{stored.error || loadError}</Text>}
