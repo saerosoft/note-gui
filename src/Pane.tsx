@@ -335,7 +335,16 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     window.addEventListener('note-moved', moved);
     return () => { stop(); window.removeEventListener('note-moved', moved); };
   }, [api, onLocation, quiet]);
-  useEffect(() => { if (requestedId) void open(requestedId, request); }, [requestedId, request?.sequence]);
+  const handledRequest = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!requestedId) return;
+    // The address of a new note changes with its first save. That is no new wish for the title or a place in the text.
+    const repeated = request !== undefined && handledRequest.current === request.sequence;
+    handledRequest.current = request?.sequence;
+    // Letters typed until the wanted note is there must not end up in the one that is still shown.
+    if (activeRef.current !== requestedId && document.activeElement instanceof HTMLElement && document.activeElement.closest('.note-gui-pane [data-note-editor], .note-header-title-input')) document.activeElement.blur();
+    void open(requestedId, repeated ? undefined : request);
+  }, [requestedId, request?.sequence]);
   useEffect(() => { setMissing(undefined); }, [active, requestedId, request?.sequence]);
   useEffect(() => {
     if (!missing || (missing.failure instanceof ApiError && noteLossCodes.includes(missing.failure.code))) return;
@@ -907,7 +916,11 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
                   onKeyDown={event => {
                     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      editorRef.current?.commands.focus('start');
+                      const editor = editorRef.current;
+                      if (!editor) return;
+                      editor.commands.setTextSelection(1);
+                      // At once: letters typed right after Enter belong to the text.
+                      editor.view.focus();
                     }
                   }}
                 />
@@ -1016,7 +1029,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         <Tooltip label={t('Check latest version')} position="bottom">
           <ActionIcon variant="subtle" color="gray" aria-label={t('Check latest version')} disabled={busy} style={{ display: paneWidth < 620 ? 'none' : undefined }} onClick={checkLatest}><IconRefresh size={18}/></ActionIcon>
         </Tooltip>
-        <SaveStatus dirty={draft.dirty} state={saveState} automatic={autoSavePref.enabled} disabled={!canEdit || busy || !!invalid[active]} onSave={() => void save()}/>
+        <SaveStatus fresh={!draft.note.revision} dirty={draft.dirty} state={saveState} automatic={autoSavePref.enabled} disabled={!canEdit || busy || !!invalid[active]} onSave={() => void save()}/>
         {headerActions.map(action => paneWidth >= action.minWidth && (
           <Tooltip key={action.label} label={action.tooltip ?? action.label} position="bottom">
             <ActionIcon variant={action.expanded ? 'light' : 'subtle'} color={action.color ?? 'gray'}

@@ -263,6 +263,32 @@ describe('the page of a note', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '페이지 제목' })));
   });
 
+  it('keeps the cursor in the text when the first save gives a new note its address', async () => {
+    const server = new Server(['a', 'Plan', 'One']);
+    const onLocationChange = await open(server);
+    await act(async () => { mounted!.openNote('new:2', { tab: 'current', focus: 'title' }); await vi.advanceTimersByTimeAsync(100); });
+    const title = screen.getByRole('textbox', { name: '페이지 제목' });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(document.querySelector('.note-save-status')).toBeNull();
+    act(() => { fireEvent.change(title, { target: { value: 'Ideas' } }); fireEvent.keyDown(title, { key: 'Enter' }); });
+    expect(document.activeElement).toBe(editor().view.dom);
+    type('First');
+    await pass(20_100);
+    await waitFor(() => expect(onLocationChange).toHaveBeenLastCalledWith({ spaceId: 'space', noteId: 'real-2', rightNoteId: null }));
+    act(() => { mounted!.openNote('real-2', { tab: 'current' }); });
+    await pass(500);
+    expect(document.activeElement).toBe(editor().view.dom);
+  });
+
+  it('takes the cursor out of the note that is left', async () => {
+    const server = new Server(['a', 'Plan', 'One'], ['b', 'Notes', 'Two']);
+    await open(server);
+    act(() => { editor().view.focus(); });
+    expect(document.activeElement).toBe(editor().view.dom);
+    act(() => { mounted!.openNote('b', { tab: 'current' }); });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('shows the row of tabs from the second one on, and never on the phone', async () => {
     const server = new Server(['a', 'Plan', 'One'], ['b', 'Other', 'Two']);
     await open(server);

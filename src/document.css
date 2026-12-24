@@ -78,7 +78,7 @@
 
 /* Row of tabs */
 [data-chrome="document"] .note-gui-tabs { padding: 4px 12px 0; overflow-x: auto; scrollbar-width: thin; border-color: var(--n-line); background: var(--n-panel); }
-[data-chrome="document"] .note-gui-tabs-scroll { overflow: visible; }
+[data-chrome="document"] .note-gui-tabs-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 [data-chrome="document"] .note-gui-tab-item { flex: 0 0 auto; min-width: 0; max-width: 220px; border-radius: var(--n-radius) var(--n-radius) 0 0; }
 [data-chrome="document"] .note-gui-tab-item:has([data-active]) { background: var(--n-canvas); box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-1px -1px 0 -1px); }
 [data-chrome="document"] .note-gui-tabs [role=tab] { max-width: 180px; padding: 6px 8px 6px 12px; border: 0; color: var(--n-muted); font-size: 12px; }
@@ -150,3 +150,4 @@
   [data-chrome="document"] .mantine-Menu-item { min-height: 48px; font-size: 15px; }
   .note-source-offer { min-height: 44px; font-size: 12px; }
 }
+[data-chrome="document"] .ProseMirror a:not([class*="mention" i]) { color: var(--n-accent); border-bottom-color: color-mix(in srgb, var(--n-accent) 35%, transparent); }

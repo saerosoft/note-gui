@@ -103,7 +103,7 @@ export function DocumentHeader({ api, note, title, dirty, saveState, automatic, 
       {title}
     </div>
     <div className="note-page-actions" data-narrow={narrow || undefined}>
-      {(note.canEdit || saveState) && <SaveStatus dirty={dirty} state={saveState} automatic={automatic} disabled={!canSave} onSave={onSave}/>}
+      {(note.canEdit || saveState) && <SaveStatus fresh={!note.revision} dirty={dirty} state={saveState} automatic={automatic} disabled={!canSave} onSave={onSave}/>}
       {!narrow && actions?.onShare && <Button size="compact-sm" variant="subtle" color="gray" onClick={() => actions.onShare?.(note.id)}>{t('Share')}</Button>}
       {!narrow && onAssistant && <Button size="compact-sm" variant="subtle" color="gray" leftSection={<IconSparkles size={16} stroke={1.6}/>} aria-label={t('AI assistant')} aria-expanded={panel === 'assistant'} onClick={onAssistant}>AI</Button>}
       {!narrow && <Tooltip label={t('Comments, history and info')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Comments and note details')} aria-expanded={panel === 'details'} onClick={onDetails}><IconLayoutSidebarRight size={18} stroke={1.6}/></ActionIcon></Tooltip>}
