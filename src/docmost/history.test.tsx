@@ -198,3 +198,18 @@ it('keeps the latest rapid history selection and cancels pending work on unmount
     expect(errors.mock.calls.flat().map(String).join('\n')).not.toContain('flushSync was called from inside a lifecycle method');
   } finally { errors.mockRestore(); }
 });
+
+it('shows whole Korean words and folds a long unchanged part until the reader opens it', async () => {
+  const lines = (changed: string) => ({ type: 'doc', content: ['하나', '둘', '셋', '넷', changed].map(text => body(text).content[0]) });
+  const content = lines('회의는 목요일에 합니다'), previous = lines('회의는 금요일에 합니다');
+  render(<DocmostPaneProvider><AttachmentContext.Provider value={{ api, noteId: 'history-note', editable: false }}>
+    <HistoryEditor title="Words" content={content} previousContent={previous}/>
+  </AttachmentContext.Provider></DocmostPaneProvider>);
+  const fold = await screen.findByRole('button', { name: '바뀌지 않은 단락 3개 보기' });
+  const marked = (name: string) => [...document.querySelectorAll(`.history-diff-${name}`)].map(node => node.textContent);
+  expect([marked('deleted'), marked('added')]).toEqual([['금요일에'], ['목요일에']]);
+  expect([...document.querySelectorAll('.note-unchanged')].map(node => node.textContent)).toEqual(['하나', '둘', '셋']);
+  fireEvent.click(fold);
+  await waitFor(() => expect(document.querySelector('.note-unchanged')).toBeNull());
+  expect([marked('deleted'), marked('added')]).toEqual([['금요일에'], ['목요일에']]);
+});

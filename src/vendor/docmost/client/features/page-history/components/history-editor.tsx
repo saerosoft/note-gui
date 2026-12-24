@@ -10,7 +10,8 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import historyClasses from "./css/history.module.css";
 import { recreateTransform } from "../../../../editor-ext/recreate-transform";
 import { DOMSerializer, Node } from "@tiptap/pm/model";
-import { ChangeSet, simplifyChanges } from "@tiptap/pm/changeset";
+import { ChangeSet } from "@tiptap/pm/changeset";
+import { unchangedRuns, wordChanges } from "@knowledge/editor/wordChanges";
 import { useAtom } from "jotai";
 import {
   diffCountsAtom,
@@ -30,6 +31,7 @@ export function HistoryEditor({
 }: HistoryEditorProps) {
   const { t } = useTranslation();
   const [error, setError] = useState("");
+  const [unfolded, setUnfolded] = useState<{ content: JSONContent; runs: readonly number[] }>({ content, runs: [] });
   const [highlightChanges] = useAtom(highlightChangesAtom);
   const [, setDiffCounts] = useAtom(diffCountsAtom);
 
@@ -71,7 +73,7 @@ export function HistoryEditor({
             tr.mapping.maps,
             [],
           );
-          const changes = simplifyChanges(changeSet.changes, newContent);
+          const changes = wordChanges(changeSet.changes, oldContent, newContent);
 
           editor.commands.setContent(content);
 
@@ -165,6 +167,20 @@ export function HistoryEditor({
             }
           }
 
+          for (const { from, blocks } of unchangedRuns(changes, newContent)) {
+            if (unfolded.content === content && unfolded.runs.includes(from)) continue;
+            decorations.push(
+              Decoration.widget(from, () => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "note-unchanged-fold";
+                button.textContent = t("Show {{count}} unchanged paragraphs", { count: blocks.length });
+                button.onclick = () => setUnfolded(value => ({ content, runs: value.content === content ? [...value.runs, from] : [from] }));
+                return button;
+              }, { side: -1, stopEvent: () => true }),
+              ...blocks.map(block => Decoration.node(block.from, block.to, { class: "note-unchanged" })),
+            );
+          }
           decorationSet = DecorationSet.create(newContent, decorations);
         } catch {
           setError("Could not show the version comparison. The selected source is unchanged.");
@@ -193,6 +209,8 @@ export function HistoryEditor({
     previousContent,
     highlightChanges,
     setDiffCounts,
+    unfolded,
+    t,
   ]);
 
   return (

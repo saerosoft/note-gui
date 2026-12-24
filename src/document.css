@@ -125,6 +125,10 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 /* How a drawing is edited is said when somebody is about to do it. */
 [data-chrome="document"] .mantine-Card-root:has(:is(.excalidraw-preview, .drawio-preview) :is(img, iframe)) > .note-drawing-tools {
   position: absolute; z-index: 1; inset: auto 8px 8px auto; gap: 4px; padding: 2px 10px 2px 4px; border: 1px solid var(--n-line); border-radius: 6px; background: var(--n-canvas); opacity: 0; transition: opacity .15s;
+.note-unchanged { display: none !important; }
+.note-unchanged-fold { display: block; width: 100%; margin: 12px 0; padding: 6px 10px; border: 0; border-block: 1px solid var(--mantine-color-default-border); background: transparent; color: var(--mantine-color-dimmed); font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
+.note-unchanged-fold:hover { color: var(--mantine-color-text); }
+
 }
 [data-chrome="document"] .mantine-Card-root.mantine-Card-root:is(:hover, :focus-within, .ProseMirror-selectednode) > .note-drawing-tools { opacity: 1; }
 [data-chrome="document"] .note-drawing-tools .mantine-Text-root { font-size: 12px; }
