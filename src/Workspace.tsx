@@ -15,6 +15,9 @@ import GlobalAppShell from './vendor/docmost/client/components/layouts/global/gl
 import SidebarToggle from './vendor/docmost/client/components/ui/sidebar-toggle-button';
 import { SpaceSidebar } from './vendor/docmost/client/features/space/components/sidebar/space-sidebar';
 
+// Route ids become keys of plain draft maps, so inherited Object members such as __proto__ are not valid ids.
+const routeId = (value: string | null) => value !== null && !(value in Object.prototype) ? value : null;
+
 export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   const { t } = useTranslation();
   const api = useNoteCore(suppliedApi);
@@ -28,12 +31,12 @@ export function Workspace({ api: suppliedApi }: { api: NoteCoreApi }) {
   const params = new URLSearchParams(window.location.search);
   const access = useSpaceAccess(api);
   const { spaces } = access;
-  const [spaceId, setSpaceId] = useState<string | null>(params.get('space'));
-  const [left, setLeft] = useState<string | null>(params.get('note'));
-  const [right, setRight] = useState<string | null>(params.get('right'));
+  const [spaceId, setSpaceId] = useState<string | null>(routeId(params.get('space')));
+  const [left, setLeft] = useState<string | null>(routeId(params.get('note')));
+  const [right, setRight] = useState<string | null>(routeId(params.get('right')));
   const [leftSeq, setLeftSeq] = useState(0);
   const [rightSeq, setRightSeq] = useState(0);
-  const [split, setSplit] = useState(params.has('right'));
+  const [split, setSplit] = useState(routeId(params.get('right')) !== null);
   const [target, setTarget] = useState('left');
   const [searchOpened, setSearchOpened] = useState(false);
   const [error, setError] = useState('');

@@ -161,3 +161,10 @@ it('withholds portaled search content while authority revalidation is unavailabl
   view.rerender(<MantineProvider env="test"><App/></MantineProvider>);
   expect((screen.getByLabelText('Left draft') as HTMLInputElement).value).toBe('Retain while checking access');
 });
+
+it('ignores URL note ids that name inherited Object members', () => {
+  window.history.replaceState(null, '', '/?space=space&note=__proto__&right=constructor');
+  show();
+  expect(screen.getByLabelText('Left editing pane').textContent).toBe('Left: ');
+  expect(screen.queryByLabelText('Right editing pane')).toBeNull();
+});
