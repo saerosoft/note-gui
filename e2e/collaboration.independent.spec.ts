@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { SetNoteAssociation, NoteContentAccess } from '../src/collaboration';
+import { manualSave } from './nativeControls';
 
 declare global { interface Window { collaborationWrites: SetNoteAssociation[]; nextPolicy: NoteContentAccess; releasePolicySave: () => void } }
 
@@ -33,7 +34,7 @@ for (const width of [1600, 390]) test(`offers shared creation and bounded associ
   await expect(pane.locator('.note-body-status')).toContainText('조직 구성원 공유');
   await expect(pane.locator('.note-body-status')).not.toContainText('나만 보기');
   await pane.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
-  await pane.getByRole('menuitem', { name: '노트 연결', exact: true }).click();
+  await page.getByRole('menuitem', { name: '노트 연결', exact: true }).click();
   const panel = pane.getByRole('region', { name: '노트 연결', exact: true });
   await expect(panel.getByRole('button', { name: '대상 다음', exact: true })).toBeEnabled();
   await panel.getByRole('button', { name: '대상 다음', exact: true }).click();
@@ -53,6 +54,7 @@ test('fences a delayed save across an opaque policy epoch change without replaci
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
   const id = await page.evaluate(async () => (await window.noteExample.api.create({ spaceId: 'local', title: 'Policy epoch document', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() })).id);
   await page.goto(`?space=local&note=${id}`); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, host, mounted } = window.noteExample; mounted.unmount();

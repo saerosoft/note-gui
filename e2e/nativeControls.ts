@@ -1,9 +1,25 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export function noteWorkspace(page: Page) { return page.locator('[data-note-gui-host], #root'); }
 
+/** Switches the page into manual-save mode for tests that explicitly assert unsaved drafts or manual save retries. */
+export async function manualSave(page: Page) {
+  await page.evaluate(async () => {
+    const entry = '/note-gui/note-gui.js';
+    const gui: typeof import('../src/index') = await import(entry);
+    gui.writeAutoSavePreference({ enabled: false });
+  });
+}
+
+/** Triggers an immediate save in default auto-save mode and waits for the saved indicator. */
+export async function saveNote(page: Page, scope: Page | Locator = page) {
+  await page.keyboard.press('Control+s');
+  await expect(scope.locator('.note-save-status')).toHaveText('저장됨');
+}
+
 export async function openToolbar(page: Page) {
   if (await page.getByRole('toolbar', { name: '편집기 도구 모음', exact: true }).isVisible()) return;
+  if (await page.getByRole('toolbar', { name: '모바일 편집 툴바', exact: true }).isVisible()) return;
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
   await page.getByRole('menuitem', { name: '서식 도구 모음 표시', exact: true }).click();
 }

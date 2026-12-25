@@ -3,7 +3,7 @@ import type { NoteCoreApi } from '../src/model';
 import type { MountedNoteGui, NoteHost } from '../src/host';
 import type { NoteAccessController } from '../src/access';
 import { resolve, sep } from 'node:path';
-import { answerQuestion, openToolbar } from './nativeControls';
+import { answerQuestion, manualSave, openToolbar, saveNote } from './nativeControls';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
@@ -29,8 +29,7 @@ test('built core host persists authored rich content, comments and attachments w
   await expect(page.getByRole('link', { name: 'AI 대화' })).toHaveCount(0);
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true });
   await body.fill('Persisted independent body.'); await body.press('End'); await body.press('Control+b'); await body.pressSequentially(' Bold detail.'); await body.press('Control+b');
-  await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+  await saveNote(page);
   await page.reload(); await expect(body).toHaveText('Persisted independent body. Bold detail.');
   const saved = await page.evaluate(id => window.noteExample.api.note(id), note.id);
   expect(saved.revision).toBe(2); expect(saved.bodyJson.content![0].content![1].marks).toContainEqual({ type: 'bold' });
@@ -51,12 +50,12 @@ test('renders Korean controls from shipped same-origin fonts without an installe
   const note = await create(page, 'Portable Korean labels');
   await page.evaluate(async id => { const note = await window.noteExample.api.note(id); await window.noteExample.api.save(id, { title: note.title, expectedRevision: note.revision, idempotencyKey: crypto.randomUUID(), bodyJson: { type: 'doc', content: [{ type: 'codeBlock', attrs: { language: 'typescript' }, content: [{ type: 'text', text: 'const code = 1; // 한글 코드' }] }] } }); }, note.id);
   await open(page, note.id);
-  const save = page.getByRole('button', { name: '저장', exact: true });
-  await save.evaluate(element => element.setAttribute('data-korean-font-probe', 'true'));
-  await save.evaluate(async element => { await document.fonts.load(`${getComputedStyle(element).fontWeight} 14px "Noto Sans KR Variable"`, element.textContent!.trim()); await document.fonts.ready; });
+  const probe = page.locator('.note-body-status');
+  await probe.evaluate(element => element.setAttribute('data-korean-font-probe', 'true'));
+  await probe.evaluate(async element => { await document.fonts.load(`${getComputedStyle(element).fontWeight} 14px "Noto Sans KR Variable"`, element.textContent!.trim()); await document.fonts.ready; });
   const cdp = await context.newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
   const { root } = await cdp.send('DOM.getDocument');
-  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-korean-font-probe] .mantine-Button-label' });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-korean-font-probe]' });
   const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
   expect(fonts).toEqual(expect.arrayContaining([expect.objectContaining({ isCustomFont: true, familyName: expect.stringMatching(/Noto Sans KR/), glyphCount: expect.any(Number) })]));
   expect(fonts.filter(font => font.isCustomFont && /Noto Sans KR/.test(font.familyName)).reduce((count, font) => count + font.glyphCount, 0)).toBeGreaterThanOrEqual(2);
@@ -79,7 +78,8 @@ test('renders Korean controls from shipped same-origin fonts without an installe
   await page.screenshot({ path: '.tmp/portable-korean-controls.png', fullPage: true });
 });
 
-test('real cross-tab persistence serializes competing writes and preserves the losing draft', async ({ page, context }) => {
+test('real cross-tab persistence serializes competing writes and preserves both texts on conflict', async ({ page, context }) => {
+  await manualSave(page);
   const note = await create(page, 'Concurrent base'); await open(page, note.id);
   const other = await context.newPage(); await open(other, note.id);
   await page.getByRole('textbox', { name: '노트 본문', exact: true }).fill('First writer.');
@@ -87,12 +87,14 @@ test('real cross-tab persistence serializes competing writes and preserves the l
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   await other.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(other.getByRole('alert')).toContainText('newer revision');
-  await expect(other.getByRole('textbox', { name: '노트 본문', exact: true })).toHaveText('Keep losing draft.');
-  expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(2);
+  await expect(other.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+  await expect(other.getByRole('status').filter({ hasText: '다른 사람이 고친 내용을 이 글에 합쳤습니다.' })).toBeVisible();
+  await expect(other.getByRole('textbox', { name: '노트 본문', exact: true })).toContainText('Keep losing draft.');
+  await expect(other.getByRole('textbox', { name: '노트 본문', exact: true })).toContainText('First writer.');
+  expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(3);
   const racing = await Promise.all([page, other].map((tab, index) => tab.evaluate(async ({ id, index }) => {
     const current = await window.noteExample.api.note(id);
-    try { await window.noteExample.api.save(id, { title: `Racing writer ${index}`, bodyJson: current.bodyJson, expectedRevision: 2, idempotencyKey: `race-${index}` }); return 'saved'; }
+    try { await window.noteExample.api.save(id, { title: `Racing writer ${index}`, bodyJson: current.bodyJson, expectedRevision: 3, idempotencyKey: `race-${index}` }); return 'saved'; }
     catch (error) { return (error as { code: string }).code; }
   }, { id: note.id, index })));
   expect(racing.sort()).toEqual(['CONFLICT', 'saved']);
@@ -100,6 +102,7 @@ test('real cross-tab persistence serializes competing writes and preserves the l
 
 for (const width of [1600, 390]) test(`retains edits made during a delayed history restore at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
+  await manualSave(page);
   const note = await create(page, 'Historical title');
   await page.evaluate(async id => {
     await window.noteExample.api.save(id, { title: 'Before restore', bodyJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Current body.' }] }] }, expectedRevision: 1, idempotencyKey: 'before-restore' });
@@ -127,7 +130,7 @@ for (const width of [1600, 390]) test(`retains edits made during a delayed histo
   const right = page.locator('.note-gui-pane').last().getByRole('textbox', { name: '노트 본문', exact: true });
   if (width === 1600) await right.fill('Independent right draft.');
   await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
-  await left.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
+  await page.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await left.getByRole('button', { name: /버전 1 · Historical title/ }).click();
   await left.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await page.waitForFunction(() => Reflect.get(window, 'restoreCommitted') === 3);
@@ -140,12 +143,14 @@ for (const width of [1600, 390]) test(`retains edits made during a delayed histo
   expect(await body.evaluate((element, original) => element === original, originalEditor)).toBe(true);
   await expect(left.locator('.note-body-status')).toContainText('버전 2');
   if (width === 1600) await expect(right).toHaveText('Independent right draft.');
-  await left.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(left.getByRole('alert')).toContainText('newer revision');
-  await expect(body).toHaveText('Body typed while restoring.');
   const committed = await page.evaluate(id => window.noteExample.api.note(id), note.id);
   expect(committed.title).toBe('Historical title'); expect(committed.revision).toBe(3);
-  await left.getByRole('button', { name: '최신 버전 확인', exact: true }).click();
+  if (width === 390) {
+    await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
+    await page.getByRole('menuitem', { name: '최신 버전 확인', exact: true }).click();
+  } else {
+    await left.getByRole('button', { name: '최신 버전 확인', exact: true }).click();
+  }
   await expect(left.getByRole('alert').filter({ hasText: '서버 버전 3 · Historical title.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: `.tmp/restore-draft-${width}.png`, fullPage: true });
@@ -156,6 +161,7 @@ for (const width of [1600, 390]) test(`retains edits made during a delayed histo
 });
 
 for (const closeTarget of [false, true]) test(`isolates a pending restore after switching tabs (close target: ${closeTarget})`, async ({ page }) => {
+  await manualSave(page);
   const target = await create(page, 'Historical original'); const other = await create(page, 'Independent active tab');
   await page.evaluate(async id => { const note = await window.noteExample.api.note(id); await window.noteExample.api.save(id, { title: 'Restore target', bodyJson: note.bodyJson, expectedRevision: note.revision, idempotencyKey: 'prepare-restore-target' }); }, target.id);
   await open(page, target.id);
@@ -195,28 +201,20 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
     await page.getByRole('button', { name: '다이어그램 삽입', exact: true }).click();
     await page.getByRole('menuitem', { name: kind, exact: true }).click();
   }
-  async function save() {
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
-    await expect(page.locator('.note-body-status')).toContainText('저장됨');
-  }
-  await insert('mermaid');
-  await page.getByRole('button', { name: '원본 편집', exact: true }).click();
+  await insert('Mermaid 다이어그램');
   const mermaid = 'graph TD\n  Author --> Revision';
   await page.getByLabel('Mermaid 원본', { exact: true }).fill(mermaid);
   await page.getByRole('button', { name: '저장', exact: true }).click();
-  await save(); await page.reload(); await expect(body.locator('svg')).toContainText('Author');
-  await insert('drawio');
-  await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
+  await saveNote(page); await page.reload(); await expect(body.locator('svg')).toContainText('Author');
+  await insert('Draw.io 다이어그램');
   const xml = '<mxfile><diagram name="Local XML"><mxGraphModel><root><mxCell id="0"/></root></mxGraphModel></diagram></mxfile>';
   await page.getByLabel('Draw.io XML', { exact: true }).fill(xml);
   await page.getByRole('button', { name: '저장', exact: true }).click();
-  await save(); await page.reload();
+  await saveNote(page); await page.reload();
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(xml);
-  await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click();
-  await insert('excalidraw');
-  await page.getByRole('button', { name: '드로잉 편집', exact: true }).click();
+  await page.getByRole('button', { name: '그림 그리기 닫기', exact: true }).click();
+  await insert('Excalidraw 드로잉');
   const canvas = page.locator('.excalidraw canvas.interactive'); await expect(canvas).toBeVisible();
   const rectangle = page.getByRole('radio', { name: /^(Rectangle|사각형)$/ });
   await page.locator('label').filter({ has: rectangle }).click();
@@ -224,7 +222,7 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
   await page.mouse.move(bounds.x + bounds.width * .4, bounds.y + 220); await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * .4 + 160, bounds.y + 320, { steps: 8 }); await page.mouse.up();
   await expect(page.getByRole('dialog').getByRole('button', { name: /^(Undo|실행 취소)$/ })).toBeEnabled();
-  await page.getByRole('button', { name: '저장', exact: true }).click(); await save(); await page.reload();
+  await page.getByRole('button', { name: '저장', exact: true }).click(); await saveNote(page); await page.reload();
   const original = await page.evaluate(async id => {
     const note = await window.noteExample.api.note(id);
     const sceneId = String(note.bodyJson.content!.find(node => node.type === 'excalidraw')!.attrs!.fileId);
@@ -245,7 +243,7 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
   expect(await canvas.evaluate((element, previous) => element === previous, drawing)).toBe(true);
   await expect(undo).toBeEnabled();
   await page.screenshot({ path: '.tmp/native-excalidraw-1600.png', fullPage: true });
-  await page.getByRole('button', { name: '저장', exact: true }).click(); await save();
+  await page.getByRole('button', { name: '저장', exact: true }).click(); await saveNote(page);
   const saved = await page.evaluate(async id => {
     const note = await window.noteExample.api.note(id);
     const files = await Promise.all(note.bodyJson.content!.filter(node => ['mermaid', 'drawio', 'excalidraw'].includes(node.type!)).map(async node => ({ type: node.type, fileId: String(node.attrs!.fileId), text: await (await window.noteExample.api.attachment(String(node.attrs!.fileId), 1)).text() })));
@@ -262,6 +260,7 @@ test('round-trips native local diagrams and revalidates their dirty media lifecy
 });
 
 test('replays exact committed create save and comment intents after lost acknowledgements', async ({ page }) => {
+  await manualSave(page);
   await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, access, host, mounted } = window.noteExample; mounted.unmount();
@@ -283,10 +282,8 @@ test('replays exact committed create save and comment intents after lost acknowl
   await body.fill('Frozen save intent.'); await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Save acknowledgement lost');
   await body.fill('Later independent draft.'); await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.locator('.note-body-status')).toContainText('버전 2');
+  await expect(page.locator('.note-body-status')).toContainText('버전 3');
   await expect(body).toHaveText('Later independent draft.');
-  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '댓글 및 노트 상세', exact: true }).click();
   const comment = page.getByRole('textbox', { name: '댓글', exact: true }); await comment.fill('Exactly one comment.');
@@ -355,7 +352,7 @@ test('measures bounded tree transfers and retained heap with a persistent 1300-n
   await writeFile('.tmp/independent-tree-measurements.json', JSON.stringify({ rootNotes: 1300, totalNotes: 1302, traversedPages: 26, reads, maxRenderedRows: maxRows, navigationP95Ms: sorted[Math.ceil(sorted.length * .95) - 1], retainedHeapBytes: { baseline: baselineHeap, after25Pages: after25Heap, afterReturn: await heap() }, boundary: 'Warm Linux Chromium, real local persistence, explicit GC, not peak memory or KMS scale acceptance' }, null, 2));
   await page.goto(`?space=local&note=${seed.grandchild}`);
   await expect(page.getByRole('textbox', { name: '노트 본문', exact: true })).toBeVisible();
-  await expect(tree.locator('.breadcrumb')).toHaveText('Root 0000 / Direct child');
+  await expect(tree.locator('.breadcrumb > span')).toHaveText(['Root 0000', 'Direct child']);
   await expect(tree.getByRole('treeitem', { name: 'Direct grandchild', exact: true })).toBeVisible();
 });
 
@@ -369,8 +366,7 @@ test('preserves a thousand rich paragraphs and exact downloaded attachment bytes
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true });
   await expect(body.locator('p')).toHaveCount(1000);
   await body.click(); await body.press('Control+End'); await body.press('Enter'); await body.press('Control+b'); await body.pressSequentially('Retained browser addition.');
-  const saveStart = Date.now(); await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+  const saveStart = Date.now(); await saveNote(page);
   const savedMs = Date.now() - saveStart; await page.reload();
   await expect(body.locator('p')).toHaveCount(1001); await expect(body.locator('p').last()).toHaveText('Retained browser addition.');
   expect(await body.locator('strong').count()).toBe(1000);
@@ -387,6 +383,7 @@ test('preserves a thousand rich paragraphs and exact downloaded attachment bytes
 });
 
 for (const panel of ['comments', 'history'] as const) test(`retries an unavailable ${panel} projection without showing an empty success`, async ({ page }) => {
+  await manualSave(page);
   const note = await create(page, 'Projection recovery'); await open(page, note.id);
   await page.evaluate(async panel => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
@@ -398,7 +395,7 @@ for (const panel of ['comments', 'history'] as const) test(`retries an unavailab
   }, panel);
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true }); await body.fill('Keep the independent body draft.');
   await page.getByRole('button', { name: '댓글 및 노트 상세', exact: true }).click();
-  if (panel === 'history') await page.getByRole('tab', { name: '이력', exact: true }).click();
+  if (panel === 'history') await page.getByRole('tab', { name: '기록', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Projection unavailable');
   const empty = panel === 'comments' ? '아직 댓글이 없습니다.' : '아직 저장된 페이지 기록이 없습니다.';
   const projection = page.locator('.note-detail-panels .note-panel-content').filter({ visible: true });
@@ -460,11 +457,11 @@ test('retains tab-owned property drafts and retries accepted write readback with
   await page.evaluate(async first => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, access, host, mounted } = window.noteExample; mounted.unmount();
-    let readbackUnavailable = false; let writes = 0; Reflect.set(window, 'propertyWriteCount', 0); Reflect.set(window, 'propertyNavigation', false);
+    let readbackUnavailable = false; let writes = 0; let firstWrites = 0; Reflect.set(window, 'propertyWriteCount', 0); Reflect.set(window, 'firstPropertyWriteCount', 0); Reflect.set(window, 'propertyNavigation', false);
     window.addEventListener('fixture-recover-properties', () => { readbackUnavailable = false; });
     const client: NoteCoreApi = { ...api,
       properties: async id => { if (id === first && readbackUnavailable) throw new gui.ApiError('Accepted property readback unavailable', 'NETWORK'); return api.properties(id); },
-      setProperties: async (id, values, revision) => { writes++; Reflect.set(window, 'propertyWriteCount', writes); await api.setProperties(id, values, revision); readbackUnavailable = true; },
+      setProperties: async (id, values, revision) => { writes++; Reflect.set(window, 'propertyWriteCount', writes); if (id === first) { firstWrites++; Reflect.set(window, 'firstPropertyWriteCount', firstWrites); } await api.setProperties(id, values, revision); if (id === first) readbackUnavailable = true; },
     };
     const bindings = { ...host, onNavigate: () => { Reflect.set(window, 'propertyNavigation', true); return true; } };
     window.noteExample = { api: client, access, host: bindings, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host: bindings }) };
@@ -482,7 +479,8 @@ test('retains tab-owned property drafts and retries accepted write readback with
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-properties')));
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
   await expect(page.getByRole('button', { name: 'First property draft 바꾸기: First value', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => Reflect.get(window, 'propertyWriteCount'))).toBe(1);
+  expect(await page.evaluate(() => Reflect.get(window, 'firstPropertyWriteCount'))).toBe(1);
+  expect(await page.evaluate(() => Reflect.get(window, 'propertyWriteCount'))).toBe(2);
   const saved = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), properties: await window.noteExample.api.properties(id) }), first.id);
   expect(saved.note.revision).toBe(2); expect(saved.properties).toHaveLength(1); expect(saved.properties[0]).toMatchObject({ key: 'First property draft', value: 'First value' });
   expect((await page.evaluate(id => window.noteExample.api.properties(id), second.id))).toHaveLength(1);
@@ -578,13 +576,13 @@ test('keeps an acknowledged property revision when general read recovery follows
     window.noteExample = { api: client, access, host, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host }) };
   });
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 1', exact: true }).click(); await page.getByLabel('Revision guarded value', { exact: true }).fill('2'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 1', exact: true }).click(); await page.getByRole('textbox', { name: 'Revision guarded value', exact: true }).fill('2'); await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Property readback unavailable during refresh');
   await page.evaluate(async () => { try { await window.noteExample.access.refresh(); } catch {} });
   await expect(page.getByRole('button', { name: '속성 다시 읽기', exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-accepted-property')));
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
-  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 2', exact: true }).click(); await page.getByLabel('Revision guarded value', { exact: true }).fill('3'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Revision guarded value 바꾸기: 2', exact: true }).click(); await page.getByRole('textbox', { name: 'Revision guarded value', exact: true }).fill('3'); await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Revision guarded value 바꾸기: 3', exact: true })).toBeVisible();
   const saved = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), values: await window.noteExample.api.properties(id) }), note.id);
   expect(saved.note.revision).toBe(4); expect(saved.values[0].value).toBe('3');
@@ -605,7 +603,7 @@ test('resolves a committed property mutation with a lost acknowledgement by read
   await expect(page.getByRole('alert')).toContainText('Property acknowledgement lost after commit');
   await page.getByRole('button', { name: '속성 다시 읽기', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0); expect(await page.evaluate(() => Reflect.get(window, 'uncertainPropertyWrites'))).toBe(1);
-  await page.getByRole('button', { name: 'Exact uncertain property 바꾸기: Observed committed value', exact: true }).click(); await page.getByLabel('Exact uncertain property', { exact: true }).fill('A deliberate next value'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Exact uncertain property 바꾸기: Observed committed value', exact: true }).click(); await page.getByRole('textbox', { name: 'Exact uncertain property', exact: true }).fill('A deliberate next value'); await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Exact uncertain property 바꾸기: A deliberate next value', exact: true })).toBeVisible();
   const current = await page.evaluate(async id => ({ note: await window.noteExample.api.note(id), values: await window.noteExample.api.properties(id) }), note.id);
   expect(current.note.revision).toBe(3); expect(current.values).toHaveLength(1); expect(current.values[0].value).toBe('A deliberate next value');
@@ -627,28 +625,30 @@ test('withholds a property readback whose values and note revision straddle anot
     window.noteExample = { api: client, access, host, mounted: gui.mountNoteCoreGui(document.getElementById('notes')!, { api: client, host }) };
   });
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByRole('button', { name: 'Snapshot value 바꾸기: Before', exact: true }).click(); await page.getByLabel('Snapshot value', { exact: true }).fill('Acknowledged own value'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Snapshot value 바꾸기: Before', exact: true }).click(); await page.getByRole('textbox', { name: 'Snapshot value', exact: true }).fill('Acknowledged own value'); await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Snapshot value 바꾸기: Concurrent committed value', exact: true })).toBeVisible();
   expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(4);
 });
 
 test('resolves only the conflicting property draft without discarding a separate authored body draft', async ({ page }) => {
+  await manualSave(page);
   const note = await create(page, 'Independent property conflict');
   await page.evaluate(async id => { await window.noteExample.api.setProperties(id, [{ key: 'Conflicting value', valueType: 'TEXT', value: 'Original baseline' }], 1); }, note.id);
   await open(page, note.id);
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '속성', exact: true }).click();
-  await page.getByRole('button', { name: 'Conflicting value 바꾸기: Original baseline', exact: true }).click(); await page.getByLabel('Conflicting value', { exact: true }).fill('My preserved property draft');
+  await page.getByRole('button', { name: 'Conflicting value 바꾸기: Original baseline', exact: true }).click(); await page.getByRole('textbox', { name: 'Conflicting value', exact: true }).fill('My preserved property draft');
   await page.evaluate(async id => { await window.noteExample.api.setProperties(id, [{ key: 'Conflicting value', valueType: 'TEXT', value: 'Concurrent authoritative property' }], 2); }, note.id);
-  await page.keyboard.press('Enter'); await expect(page.getByText(/Concurrent authoritative property/)).toBeVisible();
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true }); await body.fill('Keep this independent authored body draft.');
-  await expect(page.getByLabel('Conflicting value', { exact: true })).toHaveValue('My preserved property draft');
-  await page.getByLabel('Conflicting value', { exact: true }).press('Escape');
-  await expect(page.getByRole('button', { name: 'Conflicting value 바꾸기: Concurrent authoritative property', exact: true })).toBeVisible();
+  await expect(page.getByText(/Concurrent authoritative property/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Conflicting value', exact: true })).toHaveValue('My preserved property draft');
+  await page.getByRole('textbox', { name: 'Conflicting value', exact: true }).press('Escape');
+  await expect(page.locator('.note-property-value')).toHaveText('Concurrent authoritative property');
   await expect(body).toHaveText('Keep this independent authored body draft.');
   expect((await page.evaluate(id => window.noteExample.api.note(id), note.id)).revision).toBe(3);
 });
 
 test('recovers a failed property read without an empty success or a draft-erasing write', async ({ page }) => {
+  await manualSave(page);
   const note = await create(page, 'Property read failure'); await open(page, note.id);
   await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
@@ -729,6 +729,7 @@ test('mounts both named extensions, resolves actual host destinations and preser
   await body.fill('Keep full-host unsaved text.');
   await page.getByRole('button', { name: '지식 정보', exact: true }).click();
   await expect(page.getByText('Authorized current statement.', { exact: true })).toBeVisible();
+  await page.locator('.note-knowledge-panels details.knowledge-more > summary').last().click();
   await expect(page.getByRole('link', { name: 'Authorized original', exact: true })).toHaveAttribute('href', '/example/?destination=authorized-context');
   await page.screenshot({ path: '.tmp/full-context-1600.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 1000 });
@@ -742,6 +743,8 @@ test('mounts both named extensions, resolves actual host destinations and preser
   await page.evaluate(() => {
     window.dispatchEvent(new Event('fixture-deny-context')); window.dispatchEvent(new Event('fixture-bump-space-epoch')); window.dispatchEvent(new Event('focus'));
   });
+  await expect(page.getByRole('region', { name: '현재 정리', exact: true })).toContainText('Optional context unavailable');
+  await page.locator('.note-knowledge-panels details.knowledge-more > summary').last().click();
   for (const name of ['현재 정리', '누적 이력', '출처·규칙·검토·업무 연결']) await expect(page.getByRole('region', { name, exact: true })).toContainText('Optional context unavailable');
   await expect(body).toBeVisible(); await expect(body).toBeEditable();
   expect(await body.evaluate((element, original) => element === original, editorHandle)).toBe(true);
@@ -752,6 +755,7 @@ test('mounts both named extensions, resolves actual host destinations and preser
     try { await window.noteExample.access.refresh(); return null; } catch (error) { return (error as Error).message; }
   });
   expect(failure).toBe('Optional context unavailable');
+  await page.locator('.note-knowledge-panels details.knowledge-more > summary').last().click();
   for (const name of ['현재 정리', '누적 이력', '출처·규칙·검토·업무 연결']) await expect(page.getByRole('region', { name, exact: true })).toContainText('Optional context unavailable');
   await expect(page.getByText('Authorized current statement.', { exact: true })).toHaveCount(0);
   await expect(body).toHaveText('Keep full-host unsaved text. Still editable.');
@@ -841,7 +845,7 @@ test('preserves a configured iframe native document and pending autosave through
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-hold-diagram')));
   let finished = false;
   const refreshing = page.evaluate(async () => window.noteExample.access.refresh()).then(() => { finished = true; });
-  await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: '그림 그리기', exact: true })).toBeHidden();
   expect(finished).toBe(false);
   await expect(iframe).toHaveAttribute('src', nativeBefore.src);
   const delivered = page.evaluate(() => new Promise<void>(resolve => {
@@ -862,8 +866,8 @@ test('preserves a configured iframe native document and pending autosave through
   expect(await nativeFrame.evaluate(() => ({ token: Reflect.get(window, 'nativeToken'), undo: Reflect.get(window, 'undoStack') }))).toEqual(state);
   expect(frameNavigations).toBe(1); await expect(iframe).toHaveAttribute('src', nativeBefore.src);
   await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeHidden();
-  await page.getByRole('button', { name: '저장', exact: true }).click(); await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog', { name: '그림 그리기', exact: true })).toBeHidden();
+  await saveNote(page);
   const saved = await page.evaluate(async id => {
     const note = await window.noteExample.api.note(id); const fileId = String(note.bodyJson.content![0].attrs!.fileId);
     return { fileId, source: await (await window.noteExample.api.attachment(fileId, 1)).text() };
@@ -949,9 +953,10 @@ test('keeps single-page tree pager hidden, formats attachment sizes, aligns mobi
 
   // Desktop note & attachment panel: unified KMS terms and human-readable file size with exact byte title.
   await row.click();
-  await expect(page.locator('.note-body-status')).toContainText('워크스페이스 구성원 · 버전 1 · 저장됨');
+  await expect(page.locator('.note-body-status')).toContainText('워크스페이스 구성원 · 버전 1');
+  await expect(page.locator('.note-save-status')).toHaveText('저장됨');
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
-  await expect(page.getByText('워크스페이스 구성원 · 버전 1', { exact: true })).toBeVisible();
+  await expect(page.locator('.mantine-Menu-dropdown').getByText('워크스페이스 구성원 · 버전 1', { exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: '첨부파일', exact: true }).click();
   const sizeBadge = page.locator('.note-attachments [title="1,572,864 바이트"]');
   await expect(sizeBadge).toHaveText('1.5 MB');

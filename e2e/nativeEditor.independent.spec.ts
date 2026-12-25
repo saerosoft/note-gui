@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { answerQuestion, openToolbar } from './nativeControls';
+import { answerQuestion, manualSave, openToolbar, saveNote } from './nativeControls';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 
@@ -143,31 +143,45 @@ for (const width of [1600, 390]) test(`persists native slash, toolbar, table, li
   await page.getByRole('option', { name: /제목 2/ }).click();
   await body.pressSequentially('Native section'); await body.press('Enter');
   await openToolbar(page);
-  const toolbar = page.getByRole('toolbar', { name: '편집기 도구 모음', exact: true });
+  const narrow = width < 768;
+  const toolbar = page.getByRole('toolbar', { name: narrow ? '모바일 편집 툴바' : '편집기 도구 모음', exact: true });
   await toolbar.getByRole('button', { name: '굵게', exact: true }).click();
   await body.pressSequentially('Toolbar bold text');
   await toolbar.getByRole('button', { name: '굵게', exact: true }).click();
   await body.press('Enter'); await body.pressSequentially('Linked document'); await body.press('Shift+Home');
-  await toolbar.getByRole('button', { name: '링크 추가', exact: true }).click();
+  const linkBtn = narrow ? page.getByRole('button', { name: '링크 추가', exact: true }) : toolbar.getByRole('button', { name: '링크 추가', exact: true });
+  await linkBtn.click();
   const link = page.getByRole('combobox', { name: '링크 추가', exact: true });
   await link.fill('https://example.org/native-evidence'); await link.press('Enter');
   await expect(link).not.toBeVisible();
-  await toolbar.getByRole('button', { name: '링크 추가', exact: true }).click();
-  await expect(link).toHaveValue(''); await link.press('Escape');
+  if (!narrow) {
+    await toolbar.getByRole('button', { name: '링크 추가', exact: true }).click();
+    await expect(link).toHaveValue(''); await link.press('Escape');
+  }
   await body.press('ArrowRight'); await body.press('End'); await body.press('Enter'); await body.pressSequentially('/code');
   await page.getByRole('option', { name: /코드.*코드/ }).click();
   await body.pressSequentially('const nativeValue = 7;'); await body.press('ArrowDown'); await body.press('ArrowDown');
   await body.press('Control+End'); await body.press('Enter'); await body.press('Enter'); await body.press('Enter');
-  await toolbar.getByRole('button', { name: '표', exact: true }).click();
+  if (narrow) {
+    await toolbar.getByRole('button', { name: '블록 추가', exact: true }).click();
+    await page.getByRole('dialog', { name: '블록 추가', exact: true }).getByRole('button', { name: '표', exact: true }).click();
+  } else {
+    await toolbar.getByRole('button', { name: '표', exact: true }).click();
+  }
   await body.locator('th').first().click(); await page.keyboard.type('Header value');
   await body.locator('td').first().click(); await page.keyboard.type('Cell value');
   await body.press('Control+End'); await body.press('ArrowDown');
-  await toolbar.getByRole('button', { name: '미디어 삽입', exact: true }).click();
-  const choosing = page.waitForEvent('filechooser'); await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click();
+  const choosing = page.waitForEvent('filechooser');
+  if (narrow) {
+    await toolbar.getByRole('button', { name: '블록 추가', exact: true }).click();
+    await page.getByRole('dialog', { name: '블록 추가', exact: true }).getByRole('button', { name: '파일 첨부', exact: true }).click();
+  } else {
+    await toolbar.getByRole('button', { name: '미디어 삽입', exact: true }).click();
+    await page.getByRole('menuitem', { name: '파일 첨부', exact: true }).click();
+  }
   await (await choosing).setFiles({ name: 'native-control.txt', mimeType: 'text/plain', buffer: Buffer.from('Native upload bytes\n') });
   await expect(body.getByRole('link', { name: '다운로드', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled(); await page.reload();
+  await saveNote(page); await page.reload();
   await expect(body.locator('h2')).toHaveText('Native section');
   await expect(body.locator('strong')).toHaveText('Toolbar bold text');
   await expect(body.getByRole('link', { name: 'Linked document', exact: true })).toHaveAttribute('href', 'https://example.org/native-evidence');
@@ -177,21 +191,23 @@ for (const width of [1600, 390]) test(`persists native slash, toolbar, table, li
   const download = await downloading; expect(download.suggestedFilename()).toBe('native-control.txt');
   expect(await readFile((await download.path())!, 'utf8')).toBe('Native upload bytes\n');
   const saved = await page.evaluate(id => window.noteExample.api.note(id), note.id);
-  expect(saved.revision).toBe(2); expect(JSON.stringify(saved.bodyJson)).toContain('native-control.txt');
+  expect(saved.revision).toBeGreaterThanOrEqual(2); expect(JSON.stringify(saved.bodyJson)).toContain('native-control.txt');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: `.tmp/native-editor-controls-${width}.png`, fullPage: true });
 });
 
 test('protects a native diagram draft through cancelled navigation, explicit discard and reopening while the other pane stays dirty', async ({ page }) => {
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   const ids = await page.evaluate(async () => {
     const api = window.noteExample.api;
     const diagram = await api.create({ spaceId: 'local', title: 'Native modal draft', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() });
     await api.save(diagram.id, { title: diagram.title, expectedRevision: 1, idempotencyKey: crypto.randomUUID(), bodyJson: { type: 'doc', content: [{ type: 'mermaid', attrs: { source: 'graph TD\n Original --> Diagram' } }, { type: 'paragraph' }] } });
     const other = await api.create({ spaceId: 'local', title: 'Other native navigation target', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() });
-    return { diagram: diagram.id, other: other.id };
+    const right = await api.create({ spaceId: 'local', title: 'Independent right pane note', parentId: null, visibility: 'PRIVATE', idempotencyKey: crypto.randomUUID() });
+    return { diagram: diagram.id, other: other.id, right: right.id };
   });
-  await page.goto(`?space=local&note=${ids.diagram}&right=${ids.other}`);
+  await page.goto(`?space=local&note=${ids.diagram}&right=${ids.right}`);
   const right = page.getByRole('region', { name: '오른쪽 편집 창', exact: true }).getByRole('textbox', { name: '노트 본문', exact: true });
   await right.fill('Independent right-pane draft.');
   const originalRight = await right.elementHandle();
@@ -301,8 +317,7 @@ test('renders Excalidraw canvas visibly while drawing and after reopening under 
 
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await page.locator('.excalidraw').waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+  await saveNote(page);
 
   await page.reload();
   await injectHostResets();

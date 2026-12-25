@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { NoteCoreApi } from '../src/model';
+import { manualSave } from './nativeControls';
 
 test('uses real nested pages, keyboard focus, multiselect subtree moves and native root drops without losing a draft', async ({ page }) => {
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   const fixture = await page.evaluate(async () => {
     const { api, access, host, mounted } = window.noteExample; mounted.unmount();
     const create = (title: string, parentId: string | null = null) => api.create({ spaceId: 'local', title, parentId, visibility: 'SPACE', idempotencyKey: crypto.randomUUID() });
@@ -27,7 +29,7 @@ test('uses real nested pages, keyboard focus, multiselect subtree moves and nati
     return { first: first.id, second: second.id, child: children[0].id, moved: [children[50].id, children[51].id], dragged: children[52].id, movedDeep: movedDeep.id, active: active.id, sibling: sibling.id };
   });
   const tree = page.getByRole('navigation', { name: '노트 트리', exact: true });
-  await expect(tree.locator('.breadcrumb')).toHaveText('Parent A / A child 00');
+  await expect(tree.locator('.breadcrumb > span')).toHaveText(['Parent A', 'A child 00']);
   await expect(tree.getByRole('treeitem', { name: 'Direct nested location', exact: true })).toBeVisible();
   const direct = await page.evaluate(() => Reflect.get(window, 'nestedTreeReads') as { parent: string | null; rows: number }[]);
   expect(direct).toHaveLength(1); expect(direct[0]).toMatchObject({ parent: fixture.child, rows: 1 });

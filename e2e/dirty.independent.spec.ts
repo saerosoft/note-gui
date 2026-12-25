@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MountedNoteGui } from '../src/host';
+import { manualSave } from './nativeControls';
 
 declare global { interface Window { dirtyEvents: boolean[]; otherMount: MountedNoteGui } }
 
@@ -13,6 +14,7 @@ test('reports body, comment and property drafts across panes until the last draf
   });
   await page.goto(`?space=local&note=${ids.left}&right=${ids.right}`);
   await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, host, mounted } = window.noteExample; mounted.unmount(); window.dirtyEvents = [];
@@ -31,13 +33,14 @@ test('reports body, comment and property drafts across panes until the last draf
   await expect(left.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.noteExample.mounted.hasUnsavedChanges())).toBe(true);
   await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click();
-  await left.getByRole('menuitem', { name: '속성', exact: true }).click();
+  await page.getByRole('menuitem', { name: '속성', exact: true }).click();
   await left.getByRole('button', { name: '속성 추가', exact: true }).click();
   await left.getByRole('textbox', { name: '속성 이름', exact: true }).fill('Pending property');
   await left.getByLabel('값', { exact: true }).fill('Retained value');
   await right.getByRole('button', { name: '댓글 남기기', exact: true }).click();
   await expect(right.getByText('Retained comment', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.noteExample.mounted.hasUnsavedChanges())).toBe(true);
+  await left.getByLabel('값', { exact: true }).press('Enter');
   await expect.poll(() => page.evaluate(() => window.noteExample.mounted.hasUnsavedChanges())).toBe(false);
   expect(await page.evaluate(() => window.dirtyEvents)).toEqual([true, false]);
 });

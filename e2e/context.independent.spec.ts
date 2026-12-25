@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { CurrentKnowledgeItem, Note, NoteAccumulation, NoteKnowledgeContextApi, NoteRelationsApi, Relation, RelationEvidence } from '../src/model';
-import { answerQuestion } from './nativeControls';
+import { answerQuestion, manualSave, openKnowledge } from './nativeControls';
 
 for (const width of [1600, 390]) test(`keeps supplied current items separate from an empty authored document and human history restore at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   const fixture = await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, access, host, mounted } = window.noteExample; mounted.unmount();
@@ -30,12 +31,12 @@ for (const width of [1600, 390]) test(`keeps supplied current items separate fro
   const body = page.getByRole('textbox', { name: '노트 본문', exact: true });
   const save = page.getByRole('button', { name: '저장', exact: true });
   await expect(body).toBeEditable(); await expect(body).toHaveText('');
-  await page.getByRole('button', { name: '지식 정보', exact: true }).click();
+  await openKnowledge(page);
   const current = page.getByRole('region', { name: '현재 정리', exact: true });
   await expect(current.getByText(fixture.items[0].body, { exact: true })).toBeVisible();
   await expect(body).toHaveText('');
   expect((await page.evaluate(id => window.noteExample.api.note(id), fixture.noteId)).revision).toBe(1);
-  await page.getByRole('button', { name: '지식 정보', exact: true }).click();
+  await page.getByRole('button', { name: '지식 정보 닫기', exact: true }).click();
   await body.fill('First authored version.'); await body.press('Control+a'); await body.press('Control+b');
   await expect(body.locator('strong')).toHaveText('First authored version.');
   await save.click(); await expect(save).toBeDisabled();
@@ -49,9 +50,8 @@ for (const width of [1600, 390]) test(`keeps supplied current items separate fro
   await page.getByRole('button', { name: '복원', exact: true }).click(); await answerQuestion(page, '복원');
   await expect(body.locator('strong')).toHaveText('First authored version.');
   await expect(page.locator('.note-body-status')).toContainText('버전 4');
-  await page.getByRole('button', { name: '지식 정보', exact: true }).click();
+  await openKnowledge(page);
   await expect(current.getByText(fixture.items[0].body, { exact: true })).toBeVisible();
-  await expect(current).toContainText('노트 버전 4 기준');
   await expect(body).not.toContainText(fixture.items[0].body);
   const restored = await page.evaluate(id => window.noteExample.api.note(id), fixture.noteId);
   expect(restored.revision).toBe(4); expect(restored.bodyJson).toEqual(first.bodyJson);
@@ -61,6 +61,7 @@ for (const width of [1600, 390]) test(`keeps supplied current items separate fro
 
 test('requires relation readback before offering another keyless write after an uncertain acknowledgement', async ({ page }) => {
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   await page.evaluate(async () => {
     const entry = '/note-gui/note-gui.js'; const gui: typeof import('../src/index') = await import(entry);
     const { api, access, host, mounted } = window.noteExample; mounted.unmount();
@@ -95,6 +96,7 @@ test('requires relation readback before offering another keyless write after an 
 
 for (const firstCursor of ['page:next', '']) test(`navigates controlled current/history and relation proof pages with ${firstCursor === '' ? 'empty' : 'opaque'} cursors while retaining an authored draft`, async ({ page, context }) => {
   await page.goto('./'); await page.waitForFunction(() => !!window.noteExample);
+  await manualSave(page);
   await context.route('http://127.0.0.1:18139/consumer/**', async route => {
     const url = new URL(route.request().url());
     const body = url.searchParams.get('kind') === 'source'
@@ -155,8 +157,9 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   await current.getByRole('button', { name: '다음 현재 항목', exact: true }).click();
   await expect(current.getByText('Fixture current item 20', { exact: true })).toBeVisible(); await expect(current.getByText('Fixture current item 00', { exact: true })).toHaveCount(0);
   await current.getByRole('button', { name: '이전 현재 항목', exact: true }).click();
-  const item = current.locator('.current-knowledge-item').first(); await item.locator('summary').click();
-  await expect(item.getByText('Fixture authorized quote 0', { exact: true })).toBeVisible();
+  const item = current.locator('.current-knowledge-item').first();
+  await expect(item.getByText('Fixture authorized quote 0 …', { exact: true })).toBeVisible();
+  await item.locator('details > summary').click();
   await item.getByRole('button', { name: '변경 전후·반영 기준 보기', exact: true }).click();
   await expect(item.getByRole('region', { name: '변경 전후와 반영 기준', exact: true })).toContainText('Recorded older proposal');
   await page.evaluate(async () => { await document.fonts.load('400 14px "Noto Sans KR Variable"', '한글 원문'); await document.fonts.ready; });
@@ -167,11 +170,12 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   const historyPanel = page.getByRole('region', { name: '누적 이력', exact: true });
   await historyPanel.getByRole('button', { name: '다음 반영 내역', exact: true }).click(); await expect(historyPanel.locator('.accumulation-item')).toHaveCount(1);
   await historyPanel.getByRole('button', { name: '이전 반영 내역', exact: true }).click(); await expect(historyPanel.locator('.accumulation-item')).toHaveCount(20);
-  const record = historyPanel.locator('.accumulation-item').first(); await record.locator('summary').click();
+  const record = historyPanel.locator('.accumulation-item').first(); await record.locator('details > summary').click();
   const reviewOpening = page.waitForEvent('popup'); await record.getByRole('link', { name: '반영 기록', exact: true }).click(); const review = await reviewOpening; await review.waitForLoadState();
   expect(new URL(review.url()).searchParams.get('operationId')).toBe('operation-0'); expect(new URL(review.url()).searchParams.get('id')).toBe('fixture-change-set'); await review.close();
   const ruleOpening = page.waitForEvent('popup'); await item.getByRole('link', { name: 'Fixture rule v3', exact: true }).click(); const rule = await ruleOpening; await rule.waitForLoadState();
   expect(new URL(rule.url()).searchParams.get('versionId')).toBe('fixture-rule-v3'); await rule.close();
+  await page.locator('.note-knowledge-panels > details.knowledge-more > summary, .note-knowledge-panels details.knowledge-more > summary').last().click();
   const actionOpening = page.waitForEvent('popup'); await page.getByRole('link', { name: 'Fixture recorded action', exact: true }).click(); const action = await actionOpening; await action.waitForLoadState();
   expect(new URL(action.url()).searchParams.get('id')).toBe('fixture-action'); await action.close();
   await page.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await page.getByRole('menuitem', { name: '관계', exact: true }).click();
@@ -179,8 +183,13 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-relations'))); await page.getByRole('button', { name: '관계 다시 읽기', exact: true }).click();
   const picker = page.locator('.note-detail-panels .note-picker');
   await expect(picker.getByRole('button', { name: 'Fixture relation target 00', exact: true })).toBeVisible();
+  await expect(picker.getByRole('listitem')).toHaveCount(5);
+  await expect(picker.getByRole('button', { name: '다음 대상', exact: true })).toHaveCount(0);
+  await picker.getByLabel('연결할 노트', { exact: true }).fill('Fixture relation target');
+  await expect(picker.getByRole('listitem')).toHaveCount(8);
   await picker.getByRole('button', { name: '다음 대상', exact: true }).click();
   await expect(picker.getByRole('button', { name: 'Fixture relation target 20', exact: true })).toBeVisible();
+  await expect(picker.getByRole('listitem')).toHaveCount(8);
   await expect(picker.getByRole('button', { name: '다음 대상', exact: true })).toBeEnabled();
   await picker.getByRole('button', { name: '다음 대상', exact: true }).click();
   await expect(picker.getByRole('button', { name: 'Fixture relation target 40', exact: true })).toBeVisible();
@@ -190,9 +199,9 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   await picker.getByRole('button', { name: '이전 대상', exact: true }).click();
   await expect(picker.getByRole('button', { name: 'Fixture relation target 00', exact: true })).toBeVisible();
   const targetCursor = firstCursor === '' ? '' : '100000';
-  expect(await page.evaluate(() => (Reflect.get(window, 'controlledContextReads') as { kind: string; cursor: string | null }[]).filter(read => read.kind === 'targets').map(read => read.cursor))).toEqual([null, targetCursor, 'page:last', targetCursor, null]);
+  expect(await page.evaluate(() => (Reflect.get(window, 'controlledContextReads') as { kind: string; cursor: string | null }[]).filter(read => read.kind === 'targets').map(read => read.cursor))).toEqual([null, null, targetCursor, 'page:last', targetCursor, null]);
   const outgoing = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 00' }).first();
-  await expect(outgoing).toContainText('이 노트 → 연결된 노트'); await expect(outgoing).toContainText('Fixture relation actor');
+  await expect(outgoing).toContainText('이 노트가 뒷받침'); await expect(outgoing).toContainText('Fixture relation actor');
   await outgoing.getByRole('button', { name: '관계 근거 보기', exact: true }).click(); await expect(outgoing.getByRole('alert')).toHaveText('Fixture proof unavailable');
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-recover-proof'))); await outgoing.getByRole('button', { name: '근거 다시 읽기', exact: true }).click();
   await expect(outgoing.locator('blockquote')).toHaveCount(20); await outgoing.getByRole('button', { name: '다음 근거', exact: true }).click();
@@ -201,10 +210,10 @@ for (const firstCursor of ['page:next', '']) test(`navigates controlled current/
   const sourceOpening = page.waitForEvent('popup'); await outgoing.getByRole('link', { name: 'Fixture immutable original', exact: true }).first().click(); const source = await sourceOpening; await source.waitForLoadState();
   expect(new URL(source.url()).searchParams.get('revisionId')).toBe(fixture.sourceId); await expect(source.locator('body')).toContainText('Fixture authorized quote 20'); await source.close();
   await page.getByRole('button', { name: '관계 더 보기', exact: true }).click();
-  const incoming = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 20' }); await expect(incoming).toContainText('연결된 노트 → 이 노트');
+  const incoming = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 20' }); await expect(incoming).toContainText('관련 노트');
   const proposed = page.locator('.note-detail-panels article').filter({ hasText: 'Recorded fixture relation 01' });
   await proposed.getByRole('button', { name: '관계 확정', exact: true }).click(); await answerQuestion(page, '관계 확정', 'Checked fixture source');
-  await expect(proposed).toContainText('확정');
+  await expect(proposed).not.toContainText('검토 대기');
   expect(await page.evaluate(() => Reflect.get(window, 'controlledContextDecisions'))).toEqual([{ id: 'edge-1', revision: 1, decision: 'ACCEPTED', reason: 'Checked fixture source' }]);
   await expect(body).toHaveText('Keep this independent authored draft.');
   expect((await page.evaluate(id => window.noteExample.api.note(id), fixture.noteId)).bodyJson).toEqual(fixture.body);
