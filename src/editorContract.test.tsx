@@ -249,6 +249,26 @@ describe('note-level access loss', () => {
     expect(screen.getByRole('button', { name: '저장하지 않은 내용 복사' })).toBeTruthy();
     expect(await slot.applyPatchWithResult({ title: 'x' })).toMatchObject({ applied: false, refusal: { code: 'NOT_EDITABLE' } });
   });
+
+  it('preserves only the user unsaved words and strips server text when workspace access is revoked', async () => {
+    const { editor, access } = await mountGui(makeApi());
+    const events: { noteId: string; words?: string }[] = [];
+    const onEnded = (event: Event) => {
+      events.push((event as CustomEvent<{ noteId: string; words?: string }>).detail);
+    };
+    window.addEventListener('note-access-ended', onEnded);
+    try {
+      act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' only my draft'); });
+      await waitFor(() => expect(mounted!.getActiveDraft()?.dirty).toBe(true));
+      act(() => access.revoke());
+      expect(mounted!.unsavedWords()).toBe('only my draft');
+      expect(mounted!.unsavedWords()).not.toContain('Initial body');
+      expect(events.at(-1)?.words).toBe('only my draft');
+      expect(document.querySelector('[data-note-editor="body"]')).toBeNull();
+    } finally {
+      window.removeEventListener('note-access-ended', onEnded);
+    }
+  });
 });
 
 describe('diagram slash inserts', () => {

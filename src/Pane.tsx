@@ -255,8 +255,19 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }, []);
   useEffect(() => () => { tabOwners.current = {}; }, []);
   useEffect(() => onAccessLost(() => {
+    const words = allWords.current();
+    const lostIds = Object.keys(state.current);
+    const lostActive = activeRef.current ?? lostIds[0] ?? '';
     sessionEpoch.current++; openSequence.current++; setBusy(false); tabOwners.current = {}; lastEditVersionRef.current = {}; commit(() => ({})); setCommentDrafts({}); setPropertyDrafts({}); setTabs([]); setActive(null); setLatestByNote({}); setDetails(null); setOpenedDetails(false); setOpenedKnowledge(false); setOpenedAssistant(false); setError(t('Check your access. The open notes were removed.')); assistant?.notifyDraftChanged(paneId);
-  }), [assistant, paneId]);
+    if (words) {
+      const next = { words };
+      takenRef.current = next;
+      setTaken(next);
+      setCopyNotice('');
+      navigation?.rememberUnsavedWords(words);
+      window.dispatchEvent(new CustomEvent('note-access-ended', { detail: { noteId: lostActive, words } }));
+    }
+  }), [assistant, navigation, paneId]);
   const update = useCallback((id: string, transform: (draft: Draft) => Draft, soon?: boolean) => {
     const before = state.current[id];
     if (!before) return;

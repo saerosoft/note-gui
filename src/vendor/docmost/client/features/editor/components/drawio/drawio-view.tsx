@@ -108,7 +108,7 @@ export default function DrawioView(props: NodeViewProps) {
       let data: { event?: string; xml?: string };
       try { data = JSON.parse(event.data); } catch { return; }
       if (data.event === "configure") {
-        frameWindow.current?.postMessage(JSON.stringify({ action: "configure", config: { css: DRAWIO_EMBED_CSS } }), origin);
+        frameWindow.current?.postMessage(JSON.stringify({ action: "configure", config: { css: DRAWIO_EMBED_CSS, customCss: DRAWIO_EMBED_CSS } }), origin);
       }
       if (data.event === "init") {
         setFrameStatus("ready");

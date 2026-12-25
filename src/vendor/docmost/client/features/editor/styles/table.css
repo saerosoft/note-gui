@@ -28,7 +28,6 @@
   & table {
     grid-column: 1;
     grid-row: 1;
-    min-width: 0;
     width: 100%;
   }
 
@@ -97,7 +96,7 @@
     th {
       border: 1px solid #ced4da;
       box-sizing: border-box;
-      min-width: 84px;
+      min-width: 96px;
       padding: 5px 8px;
       position: relative;
       vertical-align: top;

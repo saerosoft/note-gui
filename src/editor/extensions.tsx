@@ -299,7 +299,7 @@ export function editorExtensions() {
     Superscript,
     TextAlign,
     TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: node => docmostI18n.t('Task item checkbox: {{text}}', { text: node.firstChild?.textContent || docmostI18n.t('Empty item') }) } }),
-    Table.configure({ resizable: true }), TableRow,
+    Table.configure({ resizable: true, cellMinWidth: 96 }), TableRow,
     TableCell.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
     TableHeader.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
     TableScrollCue,

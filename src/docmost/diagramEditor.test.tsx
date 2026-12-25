@@ -709,6 +709,10 @@ it('shows loading state, disables Save until init, responds to configure to hide
       window.dispatchEvent(new MessageEvent('message', { origin: 'https://drawio.example.test', source: frame.contentWindow, data: JSON.stringify({ event: 'configure' }) }));
     });
     expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('"customCss"'),
+      'https://drawio.example.test',
+    );
+    expect(post).toHaveBeenCalledWith(
       expect.stringContaining('github.com/jgraph/drawio'),
       'https://drawio.example.test',
     );

@@ -73,11 +73,12 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     if (access.ready && !accessLost.current) setSpaceId(current => spaces.some(value => value.id === current) ? current : spaces[0]?.id || null);
   }, [spaces, access.ready]);
   useEffect(() => onAccessLost(() => {
+    if (navigation) navigation.rememberUnsavedWords(navigation.unsavedWords());
     accessLost.current = true; clearRecentNotes(); setSpaceId(null); setLeft(null); setRight(null); setSearchOpened(false);
     dirty.current = { left: false, right: false };
     reportDirty(false);
     setError(t('Check your sign-in or space access. Sign in with the same account on the main screen and refresh to reopen the requested space and note.'));
-  }), []);
+  }), [navigation]);
   useEffect(() => {
     // Preserve the requested URL after access loss so a later sign-in can restore authorized locations.
     if (accessLost.current) return;

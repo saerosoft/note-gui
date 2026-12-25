@@ -15,6 +15,7 @@ export interface NoteNavigationController {
   registerLeaving: (paneId: string, pane: PaneLeaving) => () => void;
   blocksLeaving: () => boolean;
   unsavedWords: () => string;
+  rememberUnsavedWords: (words: string) => void;
   saveAll: () => Promise<boolean>;
   /** Saves one pane that is about to close; false while it holds something that is not stored. */
   settlePane: (paneId: string) => Promise<boolean>;
@@ -37,6 +38,18 @@ export function createNavigationController(): NoteNavigationController {
   const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
   const showHistoryHandlers = new Map<string, () => boolean>();
   const leaving = new Map<string, PaneLeaving>();
+  let preservedWords = '';
+  const uniqueParts = (parts: string[]) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+    return out.join('\n\n');
+  };
 
   return {
     openNote(noteId, options) {
@@ -68,7 +81,11 @@ export function createNavigationController(): NoteNavigationController {
       return () => { if (leaving.get(paneId) === pane) leaving.delete(paneId); };
     },
     blocksLeaving: () => [...leaving.values()].some(pane => pane.blocks()),
-    unsavedWords: () => [...leaving.values()].map(pane => pane.words()).filter(Boolean).join('\n\n'),
+    unsavedWords: () => uniqueParts([preservedWords, ...[...leaving.values()].map(pane => pane.words())]),
+    rememberUnsavedWords(words) {
+      if (disposed) return;
+      preservedWords = uniqueParts([preservedWords, words]);
+    },
     saveAll: async () => (await Promise.all([...leaving.values()].map(pane => pane.saveAll()))).every(Boolean),
     settlePane: async paneId => {
       const pane = leaving.get(paneId);
@@ -116,6 +133,7 @@ export function createNavigationController(): NoteNavigationController {
       closeHandlers.clear();
       dismissDetailsHandlers.clear();
       showHistoryHandlers.clear();
+      preservedWords = '';
     },
   };
 }
