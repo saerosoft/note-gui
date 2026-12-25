@@ -5,7 +5,7 @@ import type { AttachmentRevision, Comment, CommentPage, CurrentKnowledgePage, Kn
 
 interface WireRelation {
   id: string; fromNoteId: string; toNoteId: string; predicate: RelationPredicate; legacyPredicate: string | null; kind: RelationKind;
-  reviewState: RelationReviewState; revision: number; validFrom: string | null; validTo: string | null; evidenceIds: string[]; provenance: string; actorLabel: string | null;
+  reviewState: RelationReviewState; revision: number; validFrom: string | null; validTo: string | null; evidenceIds: string[]; provenance: string; actorLabel: string | null; createdAt?: string;
 }
 interface WireNote { id: string; spaceId: string; ownerId: string; title: string; revision: number; richBody: string | null; authoredBody: string | null; bodyOrigin: KnowledgeBodyOrigin; body: string; visibility: Visibility; parentId: string | null; canEdit: boolean; updatedAt?: string }
 interface WireProvenance {
@@ -135,7 +135,7 @@ export const api: NoteApi = {
     if (result.deleteNoteProperty !== true) throw new ApiError(docmostI18n.t('Could not confirm the property deletion.'), 'DELETE_NOT_ACKNOWLEDGED');
   },
   async relations(noteId, cursor) {
-    const values = (await graphql<{ noteRelations: WireRelation[] }>('query($noteId:UUID!,$after:UUID){noteRelations(noteId:$noteId,after:$after,limit:20){id fromNoteId toNoteId predicate legacyPredicate kind reviewState revision validFrom validTo evidenceIds provenance actorLabel}}', { noteId, after: cursor })).noteRelations;
+    const values = (await graphql<{ noteRelations: WireRelation[] }>('query($noteId:UUID!,$after:UUID){noteRelations(noteId:$noteId,after:$after,limit:20){id fromNoteId toNoteId predicate legacyPredicate kind reviewState revision validFrom validTo evidenceIds provenance actorLabel createdAt}}', { noteId, after: cursor })).noteRelations;
     const items: Relation[] = [];
     for (const value of values) {
       const targetNoteId = value.toNoteId === noteId ? value.fromNoteId : value.toNoteId;
@@ -155,6 +155,9 @@ export const api: NoteApi = {
   async relate(noteId, targetNoteId, predicate, validity) {
     const note = await api.note(noteId);
     await graphql('mutation($noteId:UUID!,$expectedRevision:Int!,$input:NoteRelationInput!){addNoteRelation(noteId:$noteId,expectedRevision:$expectedRevision,input:$input){id}}', { noteId, expectedRevision: note.revision, input: { toNoteId: targetNoteId, predicate, provenance: 'Human-authored note relation', evidenceIds: [], ...validity } });
+  },
+  async removeRelation(id, expectedRevision) {
+    await graphql('mutation($id:UUID!,$expectedRevision:Int!){removeNoteRelation(id:$id,expectedRevision:$expectedRevision)}', { id, expectedRevision });
   },
   async decideRelation(id, expectedRevision, decision, reason) {
     await graphql('mutation($id:UUID!,$input:DecideNoteRelationInput!){decideNoteRelation(id:$id,input:$input){id}}', { id, input: { expectedRevision, decision, reason } });

@@ -7,16 +7,21 @@ import { ApiError } from './access';
 import { activeNoteLocale } from './docmost/i18n';
 import { HostLink, useNoteAccess } from './hostRuntime';
 import { ask } from './ask';
-import { originWords, placeWords } from './sourceWords';
+import { undoable } from './undoable';
+import { useShortDateTime } from './dateTime';
+import { byHand, originWords, placeWords } from './sourceWords';
 
 const PREDICATES: { value: RelationPredicate; label: string }[] = [
-  { value: 'RELATED_TO', label: 'Related' },
-  { value: 'SUPPORTS', label: 'Supports' },
-  { value: 'DERIVED_FROM', label: 'Derived from' },
-  { value: 'SUPERSEDES', label: 'Supersedes' },
+  { value: 'RELATED_TO', label: 'Related note' },
+  { value: 'SUPPORTS', label: 'This note supports it' },
+  { value: 'DERIVED_FROM', label: 'Source of this note' },
+  { value: 'SUPERSEDES', label: 'Replaced by this note' },
 ];
-const KINDS: Record<RelationKind, string> = { RECORDED: 'Recorded', INFERRED: 'Inferred', UNCERTAIN: 'Uncertain' };
-const STATES: Record<RelationReviewState, string> = { PROPOSED: 'Pending review', ACCEPTED: 'Confirmed', REJECTED: 'Rejected' };
+/** The same relation from the side of the other note. */
+const INCOMING: Record<RelationPredicate, string> = { RELATED_TO: 'Related note', SUPPORTS: 'Supports this note', DERIVED_FROM: 'Made from this note', SUPERSEDES: 'Replaces this note' };
+/** Only what is not settled is said. */
+const KINDS: Partial<Record<RelationKind, string>> = { INFERRED: 'Inferred', UNCERTAIN: 'Uncertain' };
+const STATES: Partial<Record<RelationReviewState, string>> = { PROPOSED: 'Pending review', REJECTED: 'Rejected' };
 
 interface Props { api: NoteCoreApi; relations?: NoteRelationsApi; note: Note; onOpen: (id: string) => void; onRevision: (note: Note) => void }
 
@@ -29,6 +34,9 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   const { t } = useTranslation();
   const relationApi = suppliedRelations ?? api as NoteCoreApi & NoteRelationsApi;
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
+  const short = useShortDateTime();
+  /** Taken away here; the server hears of it when the time to undo is over. */
+  const [removed, setRemoved] = useState<string[]>([]);
   const [relations, setRelations] = useState<Page<Relation>>({ items: [], nextCursor: null });
   const [target, setTarget] = useState<NoteSummary | null>(null);
   const [targetError, setTargetError] = useState('');
@@ -82,7 +90,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       if (!isCurrent()) return;
       if (e instanceof ApiError && e.code === 'INVALID_INPUT' && e.field === 'toNoteId') {
         setTargetError(t('Select the note to link again. {{message}}', { message: e.message }));
-      } else if (e instanceof ApiError && e.code === 'INVALID_INPUT' && mutation) setRefusal({ field: e.field, message: e.field === 'predicate' ? t('There is already the same relation.') : e.message });
+      } else if (e instanceof ApiError && e.code === 'INVALID_INPUT' && mutation) setRefusal({ field: e.field, message: e.field === 'predicate' ? t('This note is linked already.') : e.message });
       else { if (mutation) { setLoaded(false); setTarget(null); } setError((e as Error).message); }
     } finally {
       inFlight.current = false;
@@ -100,29 +108,40 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       if (isCurrent()) setRelations(page);
     }, true);
   }
+  function remove(relation: Relation) {
+    const back = () => { if (mounted.current) setRemoved(values => values.filter(id => id !== relation.id)); };
+    setRemoved(values => [...values, relation.id]);
+    undoable({
+      text: t('Unlinked “{{title}}”', { title: relation.title }),
+      undo: back,
+      settle: () => void relationApi.removeRelation!(relation.id, relation.revision).then(async () => { if (current()) onRevision(await api.note(note.id)); })
+        .catch(failure => { back(); if (current()) setError((failure as Error).message); }),
+    });
+  }
+  const shown = relations.items.filter(value => !removed.includes(value.id));
   if (accessLost) return <p role="alert">{t('Access has changed. Reopen the note.')}</p>;
   return <>
     {error && <p role="alert">{error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
     {error && !busy && <Button variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>{t('Reload relations')}</Button>}
-    {relations.items.map(value => <article className="note-relation" key={`${note.id}:${note.revision}:${value.id}`}>
+    {shown.map(value => <article className="note-relation" key={`${note.id}:${note.revision}:${value.id}`}>
       <Button variant="subtle" size="compact-sm" onClick={() => { if (current()) onOpen(value.targetNoteId); }}>{value.title}</Button>
       <p>
-        {t(PREDICATES.find(item => item.value === value.predicate)?.label ?? '')} · {t(KINDS[value.kind])} · {t(STATES[value.reviewState])}
-        {value.legacyPredicate && ` · ${t('Previous label {{predicate}}', { predicate: value.legacyPredicate })}`}
+        {[t(value.direction === 'INCOMING' ? INCOMING[value.predicate] : PREDICATES.find(item => item.value === value.predicate)?.label ?? ''),
+          [value.actorLabel, value.createdAt && short(value.createdAt)].filter(Boolean).join(', '),
+          value.reviewState !== 'ACCEPTED' && KINDS[value.kind] && t(KINDS[value.kind]!), STATES[value.reviewState] && t(STATES[value.reviewState]!)].filter(Boolean).join(' · ')}
         {value.validFrom && ` · ${t('From {{date}}', { date: new Date(value.validFrom).toLocaleDateString(activeNoteLocale()) })}`}
         {value.validTo && ` · ${t('Until {{date}}', { date: new Date(value.validTo).toLocaleDateString(activeNoteLocale()) })}`}
         {value.evidenceCount > 0 && ` · ${t('Evidence: {{evidence}}', { evidence: value.evidenceCount })}`}
       </p>
-      <p>{value.direction === 'OUTGOING' ? t('This note → Linked note') : t('Linked note → This note')}</p>
-      {value.actorLabel && <p>{t('Recorded by: {{actor}}', { actor: value.actorLabel })}</p>}
-      <p style={{ whiteSpace: 'pre-wrap' }}>{originWords(value.provenance, t)}</p>
+      {!byHand(value.provenance) && <p style={{ whiteSpace: 'pre-wrap' }}>{originWords(value.provenance, t)}</p>}
       {value.evidenceCount > 0 && <SupportingEvidence api={relationApi} relationId={value.id}/>}
       {note.canEdit && value.reviewState === 'PROPOSED' && <Group>
         <Button size="xs" disabled={busy || !loaded} onClick={() => void decide(value, 'ACCEPTED')}>{t('Accept relation')}</Button>
         <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => void decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
       </Group>}
+      {note.canEdit && value.reviewState !== 'PROPOSED' && relationApi.removeRelation && <Button size="compact-xs" variant="subtle" color="gray" disabled={busy || !loaded} aria-label={t('Unlink {{title}}', { title: value.title })} onClick={() => remove(value)}>{t('Unlink')}</Button>}
     </article>)}
-    {!relations.items.length && !busy && !error && <p>{t('No relations yet.')}</p>}
+    {!shown.length && !busy && !error && <p>{t('No relations yet.')}</p>}
     {relations.nextCursor !== null && <Button disabled={busy || !loaded} onClick={() => { if (loaded) void perform(async isCurrent => {
       const page = await relationApi.relations(note.id, relations.nextCursor);
       if (isCurrent()) setRelations({ items: [...relations.items, ...page.items].slice(-100), nextCursor: page.nextCursor });

@@ -7,6 +7,7 @@ import type { Note, NoteApi, Page, Relation, RelationEvidence } from './model';
 import { NoteRelations } from './NoteRelations';
 import { ApiError, clearAccess } from './transport';
 import { QuestionDialog } from './ask';
+import { UndoToast } from './undoable';
 import { answer, question } from './test/answer';
 
 beforeEach(() => {
@@ -64,8 +65,7 @@ it('shows the recorded provenance and author of the relation', async () => {
   show(value);
   expect(await screen.findByText('원본에서 추출')).toBeTruthy();
   expect(screen.queryByText(/source-revision/)).toBeNull();
-  expect(screen.getByText('기록자: Relation author')).toBeTruthy();
-  expect(screen.getByText('이 노트 → 연결된 노트')).toBeTruthy();
+  expect(screen.getByText(/Relation author/)).toBeTruthy();
 });
 it('recovers a failed supported relation read without an empty success or a mutation', async () => {
   const value = fixture(); value.relations.mockRejectedValueOnce(new ApiError('Relations unavailable', 'NETWORK'));
@@ -127,11 +127,11 @@ it('removes opened supporting originals on access loss and rejects a late refres
   expect(screen.queryByText('Previously readable quote')).toBeNull();
   expect(screen.getByRole('alert').textContent).toContain('접근 권한이 변경되었습니다.');
 });
-it('shows the typed predicate, kind, review state, validity and legacy label', async () => {
+it('says the relation in words and its state only while it is not settled', async () => {
   show(fixture());
-  expect(await screen.findByText(/대체 · 추론 · 검토 대기/)).toBeTruthy();
+  expect(await screen.findByText(/이 노트로 대체됨 · Relation author · 추론 · 검토 대기/)).toBeTruthy();
   expect(screen.getByText(/근거 2건/)).toBeTruthy();
-  expect(screen.getByText(/관련 · 기록 · 확정 · 이전 표기 DEPENDS_ON/)).toBeTruthy();
+  expect(screen.getByText('관련 노트 · Relation author')).toBeTruthy();
 });
 it('decides a proposed relation against its revision with the given reason', async () => {
   const value = fixture(); show(value);
@@ -155,7 +155,7 @@ it('records a typed relation to a note picked by title with its validity and ref
 });
 it('offers no decisions to a reader', async () => {
   show(fixture(false));
-  await screen.findByText(/대체 · 추론 · 검토 대기/);
+  await screen.findByText(/이 노트로 대체됨 · Relation author · 추론 · 검토 대기/);
   expect(screen.queryByRole('button', { name: '관계 확정' })).toBeNull();
   expect(screen.queryByRole('button', { name: '관계 추가' })).toBeNull();
 });
@@ -183,7 +183,7 @@ it('says that the relation exists already and keeps the form with its choices', 
   fireEvent.change(await screen.findByRole('textbox', { name: '연결할 노트' }), { target: { value: 'Tar' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Target note' }));
   fireEvent.click(screen.getByRole('button', { name: '관계 추가' }));
-  expect(await screen.findByText('이미 같은 관계가 있습니다.')).toBeTruthy();
+  expect(await screen.findByText('이미 연결된 노트입니다.')).toBeTruthy();
   expect(screen.getByText('Target note')).toBeTruthy();
   expect(screen.getByRole('button', { name: '관계 추가' })).toHaveProperty('disabled', false);
   expect(value.relations).toHaveBeenCalledOnce();
@@ -283,4 +283,22 @@ it('stops decision follow-up reads when access is lost while approval is pending
   expectRevokedRelationPanel();
   expect(value.relations).toHaveBeenCalledOnce();
   expect(value.onRevision).not.toHaveBeenCalled();
+});
+it('says in plain words who linked a note and offers to take the link back', async () => {
+  const value = fixture();
+  const settled = { ...(await value.relations()).items[1], legacyPredicate: null, provenance: 'Human-authored note relation', actorLabel: 'Local member', createdAt: '2025-03-02T03:00:00Z' };
+  value.relations.mockResolvedValue({ items: [settled], nextCursor: null });
+  const removeRelation = vi.fn().mockResolvedValue(undefined);
+  Object.assign(value.api, { removeRelation });
+  render(<MantineProvider><NoteRelations api={value.api} note={value.note} onOpen={vi.fn()} onRevision={value.onRevision}/><UndoToast/></MantineProvider>);
+  expect(await screen.findByText('관련 노트 · Local member, 2025년 3월 2일')).toBeTruthy();
+  expect(screen.queryByText(/Human-authored/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Contract 연결 해제' }));
+  expect(screen.queryByRole('button', { name: 'Contract' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '실행 취소' }));
+  expect(screen.getByRole('button', { name: 'Contract' })).toBeTruthy();
+  expect(removeRelation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Contract 연결 해제' }));
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  expect(removeRelation).toHaveBeenCalledExactlyOnceWith('legacy', 1);
 });

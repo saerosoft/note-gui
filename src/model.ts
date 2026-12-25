@@ -31,7 +31,7 @@ export type RelationReviewState = 'PROPOSED' | 'ACCEPTED' | 'REJECTED';
 export interface Relation {
   id: string; targetNoteId: string; title: string; predicate: RelationPredicate; legacyPredicate: string | null; kind: RelationKind;
   reviewState: RelationReviewState; revision: number; validFrom: string | null; validTo: string | null; evidenceCount: number; provenance: string;
-  actorLabel: string | null; direction: 'OUTGOING' | 'INCOMING';
+  actorLabel: string | null; direction: 'OUTGOING' | 'INCOMING'; createdAt?: string;
 }
 export interface RelationEvidence {
   id: string; sourceRevisionId: string; sourceRevision: number; spaceId: string; sourceTitle: string;
@@ -45,7 +45,9 @@ export interface Provenance {
   reviews: { id: string; spaceId: string; title: string; kind: 'proposal' | 'changeSet'; status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | null }[];
   actions: { id: string; spaceId: string; title: string }[];
 }
-export interface NoteFile { id: string; fileName: string; mediaType: string; byteSize: number; checksum: string; revision: number; previousId: string | null; createdAt: string; canDelete?: boolean }
+export interface NoteFile { id: string; fileName: string; mediaType: string; byteSize: number; checksum: string; revision: number; previousId: string | null; createdAt: string; canDelete?: boolean;
+  /** How far the server got with reading the file. */ reading?: 'WAITING' | 'READING' | 'READ' | 'ORIGINAL_ONLY' | 'FAILED';
+  /** Opens the text that was read from the file. */ hasText?: boolean; ownerName?: string | null }
 export interface AttachmentRevision { attachmentId: string; revision: number; name: string; mimeType: string }
 export interface NoteAccumulation {
   id: string; spaceId: string; changeSetId: string; kind: string; title: string; preview: string;
@@ -109,6 +111,8 @@ export interface NoteRelationsApi {
   relationEvidence(id: string, cursor: string | null): Promise<Page<RelationEvidence>>;
   relate(id: string, targetNoteId: string, predicate: RelationPredicate, validity: RelationValidity): Promise<void>;
   decideRelation(id: string, expectedRevision: number, decision: Exclude<RelationReviewState, 'PROPOSED'>, reason: string): Promise<void>;
+  /** Without it relations cannot be removed here. */
+  removeRelation?(id: string, expectedRevision: number): Promise<void>;
 }
 /** Complete compatibility adapter; new hosts implement only the named capabilities they support. */
 export interface NoteApi extends NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi {}

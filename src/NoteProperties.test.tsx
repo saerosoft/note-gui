@@ -4,9 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Note, NoteApi, PropertyValue } from './model';
 import { ApiError } from './access';
-import { QuestionDialog } from './ask';
+import { UndoToast } from './undoable';
 import { NoteProperties } from './NoteProperties';
-import { answer } from './test/answer';
 
 beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
@@ -24,7 +23,7 @@ function fixture() {
   return { note, property, setProperties, properties, deleteProperty, api, onRevision };
 }
 function show(value: ReturnType<typeof fixture>, dirty = false) {
-  return render(<MantineProvider><NoteProperties api={value.api} note={value.note} dirty={dirty} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
+  return render(<MantineProvider><NoteProperties api={value.api} note={value.note} dirty={dirty} onRevision={value.onRevision}/><UndoToast/></MantineProvider>);
 }
 async function write(name: string, text: string) {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name} 바꾸기`) }));
@@ -32,29 +31,30 @@ async function write(name: string, text: string) {
   fireEvent.change(field, { target: { value: text } });
   fireEvent.blur(field);
 }
-it('confirms deletion, sends the saved property identity and reloads the note revision', async () => {
+it('deletes at once, sends the saved property identity, reloads the note revision and can take it back', async () => {
   const value = fixture(); show(value);
-  fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
-  expect(value.deleteProperty).not.toHaveBeenCalled();
+  const button = await screen.findByRole('button', { name: 'Owner 속성 삭제' });
   value.properties.mockResolvedValue([]);
-  await answer('삭제 확인');
+  fireEvent.click(button);
   await screen.findByText('아직 속성이 없습니다.');
   expect(value.deleteProperty).toHaveBeenCalledExactlyOnceWith('note', 'property', 4);
   expect(value.onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 5 }));
+  expect(screen.getByText('“Owner” 속성을 삭제했습니다')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '실행 취소' }));
+  await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [{ key: 'Owner', valueType: 'TEXT', value: 'Alice' }], 5));
 });
 it('retains the property when deletion is refused', async () => {
   const value = fixture(); value.deleteProperty.mockRejectedValue(new Error('삭제할 수 없습니다.')); show(value);
   fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
-  await answer('삭제 확인');
   await screen.findByText('삭제할 수 없습니다.');
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Alice');
   expect(value.onRevision).not.toHaveBeenCalled();
 });
 it('does not repeat an accepted delete when reloading fails', async () => {
   const value = fixture(); show(value);
-  fireEvent.click(await screen.findByRole('button', { name: 'Owner 속성 삭제' }));
+  const button = await screen.findByRole('button', { name: 'Owner 속성 삭제' });
   value.properties.mockRejectedValueOnce(new Error('다시 읽기 실패')).mockResolvedValue([]);
-  await answer('삭제 확인');
+  fireEvent.click(button);
   await screen.findByText('다시 읽기 실패');
   fireEvent.click(await screen.findByRole('button', { name: '속성 다시 읽기' }));
   await screen.findByText('아직 속성이 없습니다.');
@@ -111,7 +111,7 @@ it('keeps the value that is being written when the host gives the property anoth
   fireEvent.click(await screen.findByRole('button', { name: /^Owner 바꾸기/ }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Owner' }), { target: { value: 'Bob' } });
   value.properties.mockResolvedValue([{ ...value.property, id: 'from-server' }]);
-  view.rerender(<MantineProvider><NoteProperties api={value.api} note={{ ...value.note, revision: 5 }} dirty={false} onRevision={value.onRevision}/><QuestionDialog/></MantineProvider>);
+  view.rerender(<MantineProvider><NoteProperties api={value.api} note={{ ...value.note, revision: 5 }} dirty={false} onRevision={value.onRevision}/><UndoToast/></MantineProvider>);
   await waitFor(() => expect(value.properties).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Owner' }).value).toBe('Bob'));
   fireEvent.blur(screen.getByRole('textbox', { name: 'Owner' }));

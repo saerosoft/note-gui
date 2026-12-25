@@ -4,7 +4,7 @@ import { IconTrash } from '@tabler/icons-react';
 import type { Note, NoteCoreApi, PropertyValue } from './model';
 import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { ApiError } from './access';
-import { ask } from './ask';
+import { undoable } from './undoable';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
 
@@ -68,7 +68,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
 
   // One change after the other: each one is a new version of the note.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  function change(key: string, edit: PropertyEdit, send: (revision: number) => Promise<void>, wanted: PropertyValue | undefined) {
+  function change(key: string, edit: PropertyEdit, send: (revision: number) => Promise<void>, wanted: PropertyValue | undefined, done?: () => void) {
     setEdit(key, { ...edit, saving: true, error: undefined });
     const generation = access.generation, alive = () => ownsTab() && generation === access.generation;
     const read = async () => { const now = await api.note(note.id); return { now, values: await api.properties(note.id) }; };
@@ -101,6 +101,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
         return;
       }
       if (!alive()) return;
+      done?.();
       // Saved. What cannot be read again is shown as it was sent, and nothing is sent twice.
       update(({ values, edits }) => {
         const { [key]: _, ...rest } = edits, others = values.filter(value => value.key !== edit.value.key), at = values.findIndex(value => value.key === edit.value.key);
@@ -124,10 +125,11 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     const value = { ...edit.value, key: edit.before ? edit.value.key : edit.value.key.trim(), value: edit.value.valueType === 'NUMBER' ? edit.value.value.trim() : edit.value.value };
     change(key, { ...edit, value }, revision => api.setProperties(note.id, [value], revision), value);
   }
-  async function remove(value: PropertyValue) {
-    const sure = await ask({ title: t('Confirm property deletion'), text: t('Delete the “{{name}}” property? The note body and version history are kept.', { name: value.key }), confirm: t('Confirm delete'), danger: true });
-    if (sure === null || !ownsTab()) return;
-    change(value.key, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined);
+  function remove(value: PropertyValue) {
+    change(value.key, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined, () => undoable({
+      text: t('Deleted the property “{{name}}”', { name: value.key }),
+      undo: () => { if (ownsTab()) change(value.key, { value }, revision => api.setProperties(note.id, [{ key: value.key, valueType: value.valueType, value: value.value } as PropertyValue], revision), value); },
+    }));
   }
 
   const canWrite = note.canEdit && !dirty;
@@ -175,7 +177,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           {canWrite ? <button type="button" className="note-property-name" disabled={edit?.saving} onClick={open}>{value.key}</button> : <span className="note-property-name">{value.key}</span>}
           {now.valueType === 'BOOLEAN' ? <Switch aria-label={value.key} checked={now.value === 'true'} label={shown(now)} disabled={!canWrite || edit?.saving} onChange={event => save(key, { before: value, value: { ...value, value: String(event.currentTarget.checked) } })}/>
             : canWrite ? <button type="button" className="note-property-value" aria-label={t('Change {{name}}: {{value}}', { name: value.key, value: shown(now) })} disabled={edit?.saving} onClick={open}>{shown(now) || '–'}</button> : <span className="note-property-value">{shown(now) || '–'}</span>}
-          {note.canEdit && <ActionIcon variant="subtle" color="gray" className="note-property-remove" disabled={!canWrite || edit?.saving || !value.id} aria-label={t('Delete property {{name}}', { name: value.key })} onClick={() => void remove(value)}><IconTrash size={15} stroke={1.6}/></ActionIcon>}
+          {note.canEdit && <ActionIcon variant="subtle" color="gray" className="note-property-remove" disabled={!canWrite || edit?.saving || !value.id} aria-label={t('Delete property {{name}}', { name: value.key })} onClick={() => remove(value)}><IconTrash size={15} stroke={1.6}/></ActionIcon>}
         </div>;
       })}
       {state.edits[NEW] && (state.edits[NEW].saving ? <div className="note-property" aria-busy><span className="note-property-name">{state.edits[NEW].value.key}</span><span className="note-property-value">{shown(state.edits[NEW].value)}</span></div> : writing(NEW, state.edits[NEW]))}
