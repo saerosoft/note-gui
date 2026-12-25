@@ -3,12 +3,14 @@ import type { NoteCoreApi, NoteFile, Page } from './model';
 import { useNoteAccess, useNoteHost } from './hostRuntime';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
+import { useShortDateTime } from './dateTime';
 import type { RemovedFile } from './useFileRemoval';
 
 interface Props { api: NoteCoreApi; noteId: string; revision: number; canEdit?: boolean;
   /** Takes a file out of the note and its text; `removed` is the one that can still be brought back. */
   onRemove?: (file: RemovedFile) => void; removed?: string }
 const date = (value: string) => new Date(value).toLocaleString(activeNoteLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+const READING: Record<NonNullable<NoteFile['reading']>, string> = { WAITING: 'Waiting to be read', READING: 'Reading the text', READ: 'Included in search', ORIGINAL_ONLY: 'Only the original is kept', FAILED: 'The text could not be read' };
 
 export function formatByteSize(bytes: number): string {
   const value = Number.isFinite(bytes) && bytes > 0 ? Math.round(bytes) : 0;
@@ -35,6 +37,7 @@ function AttachmentPage({ api, noteId, canEdit, onRemove, removed }: Omit<Props,
   const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh, generation } = useNoteAccess();
   const host = useNoteHost();
+  const short = useShortDateTime();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const removable = (file: NoteFile) => Boolean(canEdit && onRemove && api.deleteAttachment && file.canDelete !== false);
@@ -136,7 +139,9 @@ function AttachmentPage({ api, noteId, canEdit, onRemove, removed }: Omit<Props,
           {removable(file) && <button type="button" disabled={revoked} aria-label={t('Delete attachment')} onClick={() => remove(file)}>{t('Delete')}</button>}
         </div>
         <p className="context-muted"><span className="note-file-technical">{t('Version {{revision}}', { revision: file.revision })} · {file.mediaType} · </span><span title={t('{{bytes}} bytes', { bytes: file.byteSize.toLocaleString(activeNoteLocale()) })}>{formatByteSize(file.byteSize)}</span></p>
-        <time dateTime={file.createdAt}>{date(file.createdAt)}</time>
+        <p className="note-file-facts"><time dateTime={file.createdAt} title={date(file.createdAt)}>{short(file.createdAt)}</time>{file.ownerName && ` · ${file.ownerName}`}</p>
+        {file.reading && <p className="note-file-state" data-reading={file.reading}>{t(READING[file.reading])}
+          {file.hasText && host.onOpenAttachmentText && <button type="button" onClick={() => host.onOpenAttachmentText!({ id: file.id, fileName: file.fileName })}>{t('View extracted text')}</button>}</p>}
         <details><summary>{t('File integrity details')}</summary><p className="context-muted">SHA-256: <code>{file.checksum}</code></p></details>
       </article>)}
     </>}

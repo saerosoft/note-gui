@@ -42,15 +42,14 @@ function show(api: NoteApi, value = note) {
 it('shows recorded knowledge, source visibility and distinct source and application times beside the human editor', async () => {
   const value = fixture(); show(value.api);
   expect(await screen.findByText(item.preview)).toBeTruthy();
-  fireEvent.click(screen.getByText('버전 4', { exact: true }).closest('summary')!);
   expect(screen.getByRole('heading', { name: '새 소스 반영 기준' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '누적 이력' })).toBeTruthy();
   expect(screen.getByText('본인만')).toBeTruthy();
   expect(screen.getByText('관리자 전용')).toBeTruthy();
-  expect(screen.getAllByText(/효력 시점 미상/)).toHaveLength(2);
-  expect(within(screen.getByRole('region', { name: '누적 이력' })).getAllByText(/원본 발생/)).toHaveLength(2);
-  expect(screen.getByText(/반영 시각/)).toBeTruthy();
-  expect(screen.getByText(/원문 일부/)).toBeTruthy();
+  // A time that nobody knows is not a line.
+  expect(screen.queryByText(/미상/)).toBeNull();
+  expect(document.querySelectorAll('.note-evidence time')).toHaveLength(1);
+  expect(screen.getByText('Tentative date …')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Personal memo' }).getAttribute('href')).toContain('/spaces/space/source-revisions/source');
   expect(screen.getByRole('link', { name: '갱신 검토·미결' }).getAttribute('href')).toContain('/knowledge/conflicts?note=note-a');
   expect(value.accumulationChange).not.toHaveBeenCalled();
@@ -59,7 +58,7 @@ it('shows recorded knowledge, source visibility and distinct source and applicat
 it('loads the saved comparison and actual rule conditions only when opened', async () => {
   const value = fixture(); show(value.api);
   await screen.findByText(item.preview);
-  const summary = screen.getByText('버전 4', { exact: true }).closest('summary');
+  const summary = screen.getAllByText('자세히')[0].closest('summary');
   expect(summary?.closest('details')?.open).toBe(false);
   fireEvent.click(summary!);
   expect(summary?.closest('details')?.open).toBe(true);
@@ -141,10 +140,9 @@ it.each([
     preserveHumanFields: true, requireEvidence: true, excludePrivateExamples: true, reviewPolicy: 'REVIEW', allowedDocumentTypes: ['text/plain'],
   });
   show(value.api);
-  const summary = (await screen.findByText(label)).closest('summary')!;
-  expect(summary.textContent).toContain(label + ' · 버전 4 · ');
+  const heading = await screen.findByText(new RegExp(label));
+  const summary = within(heading.closest('article')!).getByText('자세히');
   expect(screen.queryByText('현재 정리 갱신')).toBeNull();
-  expect(screen.getByText(/과거 자료는 현재 정리를 바꾸지 않고 이력에만/)).toBeTruthy();
   fireEvent.click(summary);
   expect(screen.getByRole('link', { name: '반영 기록' }).getAttribute('href')).toContain('/spaces/space/reviews?changeSet=change&operation=item');
   expect(screen.getByRole('link', { name: 'Personal memo' }).getAttribute('href')).toContain('/spaces/space/source-revisions/source');

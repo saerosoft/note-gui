@@ -17,11 +17,11 @@ import { HostInfo, InfoSection } from './NoteInfo';
 import { groupRevisions } from './revisionGroups';
 import type { RevisionPair } from './RevisionView';
 
-export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations' | 'sources';
+export type NotePanel = 'comments' | 'history' | 'properties' | 'relations' | 'attachments' | 'associations' | 'sources' | 'outline';
 export interface CommentDraft { body: string; busy: boolean; error?: string; pending?: { noteId: string; input: AddComment } }
 interface Props { api: NoteCoreApi; removedFile?: string; onRemoveFile?: (file: RemovedFile) => void; note: Note; dirty: boolean; /** Saves the text of now; null when that failed. */ stored?: () => Promise<number | null>; panel?: NotePanel; onPanelChange?: (panel: NotePanel) => void; isCurrent?: () => boolean; commentDraft?: CommentDraft; onCommentDraftChange?: (transform: (draft: CommentDraft) => CommentDraft) => void; propertyDraft?: PropertyDraft; onPropertyDraftChange?: (transform: (draft: PropertyDraft) => PropertyDraft) => void; onRestore: (note: Note) => void; onOpen: (id: string) => void; onRevision: (note: Note) => void;
   /** Three tabs: comments, history, info. The versions of one sitting are one entry and open in the place of the text. */
-  quiet?: { selected?: string; onSelect: (revision: RevisionPair) => void; knowledge?: ReactNode } }
+  quiet?: { selected?: string; onSelect: (revision: RevisionPair) => void; knowledge?: ReactNode; outline?: ReactNode } }
 export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored, panel: selectedPanel, onPanelChange, isCurrent, commentDraft: suppliedCommentDraft, onCommentDraftChange, propertyDraft, onPropertyDraftChange, onRestore, onOpen, onRevision, quiet }: Props) {
   const { t } = useTranslation();
   const relations = useRelations();
@@ -123,11 +123,11 @@ export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored
   }
   const failure = error || commentDraft.error;
   if (quiet) {
-    const tab = panel === 'comments' || panel === 'history' ? panel : 'info';
+    const tab = panel === 'comments' || panel === 'history' || panel === 'outline' ? panel : 'info';
     const groups = groupRevisions(history.items);
     return <aside className="note-panels" aria-label={t('Note details')}>
       <Tabs value={tab} onChange={value => select(value === 'info' ? 'properties' : value)}><Tabs.List aria-label={t('Note detail panels')}>
-        <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="info">{t('Info')}</Tabs.Tab>
+        <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="info">{t('Info')}</Tabs.Tab><Tabs.Tab value="outline">{t('Outline')}</Tabs.Tab>
       </Tabs.List></Tabs>
       {failure && <p role="alert">{failure} {!busy && !commentDraft.busy && <Button size="compact-xs" variant="subtle" onClick={() => void retryRead()}>{t('Try again')}</Button>}</p>}
       {visited.includes('comments') && <div hidden={tab !== 'comments'} className="note-panel-content">{commentList}</div>}
@@ -139,7 +139,8 @@ export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored
         {history.nextCursor !== null && <Button size="compact-sm" variant="subtle" color="gray" disabled={busy} onClick={() => void perform(async () => { const page = await api.history(note.id, history.nextCursor); setHistory({ items: [...history.items, ...page.items], nextCursor: page.nextCursor }); })}>{t('Show older versions')}</Button>}
         {loaded && tab === 'history' && !groups.length && <Text size="sm" c="dimmed">{t('No page history saved yet.')}</Text>}
       </div>}
-      {tab === 'info' || visited.some(value => value !== 'comments' && value !== 'history') ? <div hidden={tab !== 'info'} className="note-panel-content note-info">
+      {tab === 'outline' && <div className="note-panel-content">{quiet.outline}</div>}
+      {tab === 'info' || visited.some(value => value !== 'comments' && value !== 'history' && value !== 'outline') ? <div hidden={tab !== 'info'} className="note-panel-content note-info">
         <HostInfo spaceId={note.spaceId} noteId={note.id}/>
         <InfoSection title={t('Properties')} open><NoteProperties api={api} note={note} dirty={dirty} draft={propertyDraft} onDraftChange={onPropertyDraftChange} isCurrent={ownsTab} onRevision={onRevision}/></InfoSection>
         <InfoSection title={t('Files')} open><NoteAttachments api={api} noteId={note.id} revision={note.revision} canEdit={note.canEdit} removed={removedFile} onRemove={onRemoveFile}/></InfoSection>

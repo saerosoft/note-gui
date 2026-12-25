@@ -35,10 +35,10 @@ it('shows only server-selected current items and distinguishes facts, requests a
 
 it('opens exact evidence, its scope and times, applied rules and the saved comparison', async () => {
   const value = fixture(); render(<NoteCurrentKnowledge api={value.api} noteId="note" spaceId="space"/>);
-  fireEvent.click(await screen.findByText('근거·반영 기록 · 1'));
+  fireEvent.click(await screen.findByText('자세히'));
   expect(screen.getByText('본인만')).toBeTruthy();
   expect(screen.getByText(confirmed.evidence[0].quote)).toBeTruthy();
-  expect(screen.getByText(/원본 발생/)).toBeTruthy(); expect(screen.getByText(/효력 시점/)).toBeTruthy();
+  expect(document.querySelector('.note-evidence time')).toBeTruthy(); expect(screen.getByText(/효력 시점/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Evidence policy v2' }).getAttribute('href')).toContain('ruleset=rules&version=version');
   expect(value.accumulationChange).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '변경 전후·반영 기준 보기' }));

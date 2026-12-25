@@ -7,8 +7,9 @@ export function placeWords(locator: string, t: TFunction): string {
   const [, kind, number] = /(?:^|:)(turn|message|page|line):(\d+)$/.exec(locator) ?? [];
   return kind ? t(PLACES[kind as keyof typeof PLACES], { number }) : '';
 }
+/** Whether a person linked the notes. Then the name says enough. */
+export const byHand = (provenance: string) => ['Human-authored note relation', 'Linked from native client', 'manual'].includes(provenance);
 /** Where a relation comes from in words. */
 export function originWords(provenance: string, t: TFunction): string {
-  if (['Human-authored note relation', 'Linked from native client', 'manual'].includes(provenance)) return t('Added by hand');
   return provenance.startsWith('source-revision:') ? t('Found in a source') : provenance;
 }

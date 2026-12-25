@@ -203,7 +203,7 @@ export interface NoteHostActions {
   /** Document chrome: leads from the note back to the page before it. Renders the back button of a narrow screen. */
   onBack?: () => void;
   /** Document chrome: further facts for the line above the text, for example that an assistant wrote it. */
-  getFacts?: (noteId: string) => string[];
+  getFacts?: (noteId: string) => NoteFact[];
   /** Document chrome: fills the first place of the "Info" tab with what only the host knows about the note. Returns the cleanup. */
   mountInfo?: (container: HTMLElement, note: { spaceId: string; noteId: string }) => () => void;
   /** Document chrome: fills the place below the text. Returns the cleanup. */
@@ -211,6 +211,9 @@ export interface NoteHostActions {
   /** Optional workspace property schema exposed inside the Note Properties panel for structured editing. */
   getPropertySchema?: () => NotePropertySchemaItem[];
 }
+
+/** A plain fact, or one that leads somewhere. */
+export type NoteFact = string | { text: string; onSelect: () => void };
 
 export interface NoteHost {
   access: NoteAccessLifecycle;
@@ -221,6 +224,10 @@ export interface NoteHost {
   /** Optional host-provided controls rendered in the note title bar action group and tab context menus. */
   noteActions?: NoteHostActions;
   uploadLimits?: NoteUploadLimits;
+  /** Shows also what only a machine understands, such as the locator of a quote. */
+  showTechnicalDetails?: () => boolean;
+  /** Opens the text that was read from a file. Without it the list offers none. */
+  onOpenAttachmentText?: (attachment: { id: string; fileName: string }) => void;
   /** Optional authorized native download; otherwise the GUI reads bytes through core.attachment. */
   attachmentUrl?: (id: string, revision: number) => string | undefined;
 }
@@ -315,6 +322,8 @@ export interface MountedNoteGui {
   hasUnsavedChanges: () => boolean;
   /** True when leaving the page now would lose something: a failed save, an unsent comment, an open diagram change. */
   blocksLeaving: () => boolean;
+  /** What this person wrote and the server does not have, without the text that was there before. */
+  unsavedWords: () => string;
   /** Saves every open note now; true when nothing is left. */
   saveAll: () => Promise<boolean>;
   setAppearance: (appearance: NoteAppearance) => void;

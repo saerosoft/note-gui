@@ -25,11 +25,9 @@ export function NoteCurrentKnowledge({ api, noteId, spaceId }: { api: NoteKnowle
   }, [api, noteId, cursor, attempt]);
   return <section className="context-card note-current" aria-label={t('Current summary')}>
     <h2>{t('Current summary')}</h2>
-    <p className="context-muted">{t('These items are currently valid. Proposals, requests and inferences are kept apart from confirmed facts. Earlier content and evidence are preserved in the accumulation history.')}</p>
     {error && <div role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>{t('Reload current summary')}</button></div>}
     {!page && !error && <p role="status">{t('Reading the current summary…')}</p>}
     {page && <>
-      <p className="context-muted">{t('As of note version {{revision}}', { revision: page.revision })}</p>
       {page.bodyOrigin === 'LEGACY_UNCLASSIFIED' && <p className="legacy-body-notice">{t('The existing body needs its authorship and validity checked.')}</p>}
       {!page.items.length && <p>{page.bodyOrigin === 'LEGACY_UNCLASSIFIED' ? t('No current items have been separated out.') : t('No summary is currently valid.')}</p>}
       {page.items.map(item => <CurrentItem key={item.id} api={api} item={item} spaceId={spaceId}/>)}
@@ -49,8 +47,8 @@ function CurrentItem({ api, item, spaceId }: { api: NoteKnowledgeContextApi; ite
   return <article className="current-knowledge-item">
     <span className="claim-label" data-claim={item.claimKind}>{t(claims[item.claimKind])}</span>
     <p className="preserve">{item.body}</p>
-    <details><summary>{t('Evidence and application record · {{evidence}}', { evidence: item.evidenceCount })}</summary>
-      <NoteEvidence evidence={item.evidence} evidenceCount={item.evidenceCount}/>
+    <NoteEvidence evidence={item.evidence} evidenceCount={item.evidenceCount}/>
+    <details><summary>{t('Details')}</summary>
       <p className="context-muted">{t('Applied at')} <time dateTime={item.appliedAt}>{date(item.appliedAt)}</time> · {t('Version {{revision}}', { revision: item.resultRevision })}</p>
        <p className="applied-rules">{t('Applied rules:')} {item.rules.length ? item.rules.map(rule => <HostLink key={rule.versionId} destination={{ kind: 'rule', spaceId, rulesetId: rule.rulesetId, versionId: rule.versionId }}>{rule.name} v{rule.versionNumber}</HostLink>) : t('No application record')}</p>
       <div className="context-actions"><button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? t('Hide before/after and criteria') : t('Show before/after and criteria')}</button></div>
