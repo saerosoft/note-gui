@@ -208,6 +208,8 @@ export interface NoteHostActions {
   mountInfo?: (container: HTMLElement, note: { spaceId: string; noteId: string }) => () => void;
   /** Document chrome: fills the place below the text. Returns the cleanup. */
   mountBelow?: (container: HTMLElement, note: { spaceId: string; noteId: string }) => () => void;
+  /** Optional AI authoring status indicator for a note tab ('running' while generating, 'ready' when an unapplied answer waits). */
+  getAssistantStatus?: (noteId: string) => 'running' | 'ready' | undefined;
   /** Optional workspace property schema exposed inside the Note Properties panel for structured editing. */
   getPropertySchema?: () => NotePropertySchemaItem[];
 }

@@ -608,18 +608,49 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     flushDirtyDraftsToCache();
   }, [drafts, flushDirtyDraftsToCache]);
 
+  const [newerVersion, setNewerVersion] = useState<Record<string, number>>({});
+  const noteSavedChannelRef = useRef<BroadcastChannel | undefined>(undefined);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel('note-gui:note-saved');
+      noteSavedChannelRef.current = channel;
+      channel.onmessage = event => {
+        const msg = event.data as { noteId?: string; spaceId?: string; revision?: number; sourcePane?: string } | undefined;
+        if (!msg?.noteId || typeof msg.revision !== 'number' || msg.sourcePane === paneId) return;
+        const current = state.current[msg.noteId];
+        if (!current || (msg.spaceId && msg.spaceId !== current.note.spaceId)) return;
+        if (msg.revision > current.note.revision) {
+          setNewerVersion(values => (values[msg.noteId!] ?? 0) >= msg.revision! ? values : { ...values, [msg.noteId!]: msg.revision! });
+        }
+      };
+    } catch {
+      channel = undefined;
+    }
+    return () => {
+      noteSavedChannelRef.current = undefined;
+      channel?.close();
+    };
+  }, [paneId]);
+
   useEffect(() => {
     const onFlush = () => { flushDirtyDraftsToCache(); saveAll(); };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') onFlush();
       else if (activeRef.current) void recheck(activeRef.current);
     };
+    const onFocus = () => {
+      if (activeRef.current && document.visibilityState === 'visible') void recheck(activeRef.current, { noticeOnly: true });
+    };
     window.addEventListener('pagehide', onFlush);
     window.addEventListener('beforeunload', onFlush);
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pagehide', onFlush);
       window.removeEventListener('beforeunload', onFlush);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [flushDirtyDraftsToCache]);
@@ -682,6 +713,16 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       }
       if (!state.current[note.id]?.dirty) clearCachedDraft(note.id);
       clearLatest([note.id]);
+      setNewerVersion(values => {
+        if (!(note.id in values)) return values;
+        const { [note.id]: _, ...rest } = values;
+        return rest;
+      });
+      try {
+        noteSavedChannelRef.current?.postMessage({ noteId: note.id, spaceId: note.spaceId, revision: note.revision, sourcePane: paneId });
+      } catch {
+        // Ignore broadcast failures in restricted environments.
+      }
       window.dispatchEvent(new Event('note-changed'));
       settleLeft();
     },
@@ -757,6 +798,11 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (editor) replaceContent(editor, result.draft.body);
     if (!state.current[id].dirty) { clearCachedDraft(id); saver.forget(id); }
     if (mine && !sameBody(before, result.draft.body)) setJoined(values => ({ ...values, [id]: result.kept > 0 }));
+    setNewerVersion(values => {
+      if (!(id in values)) return values;
+      const { [id]: _, ...rest } = values;
+      return rest;
+    });
   }
   const checked = useRef<Record<string, number>>({});
   const recheckLater = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -770,20 +816,29 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     return renamed.current[now];
   };
   /** Another device may have written while this note was not looked at. */
-  async function recheck(id: string) {
+  async function recheck(id: string, options?: { force?: boolean; noticeOnly?: boolean }) {
     if (saver.busy(id) || !state.current[id] || state.current[id].note.revision === 0) return;
-    const wait = (checked.current[id] ?? 0) + 5_000 - Date.now();
-    if (wait > 0) {
-      // Put off, not dropped: somebody else may have saved since the last look.
-      clearTimeout(recheckLater.current);
-      recheckLater.current = setTimeout(() => { if (activeRef.current === id && document.visibilityState !== 'hidden') void recheck(id); }, wait);
-      return;
+    if (!options?.force) {
+      const wait = (checked.current[id] ?? 0) + 5_000 - Date.now();
+      if (wait > 0) {
+        // Put off, not dropped: somebody else may have saved since the last look.
+        clearTimeout(recheckLater.current);
+        recheckLater.current = setTimeout(() => { if (activeRef.current === id && document.visibilityState !== 'hidden') void recheck(id, options); }, wait);
+        return;
+      }
     }
     checked.current[id] = Date.now();
     const epoch = sessionEpoch.current, seen = state.current[id].note;
     try {
       const note = await apiRef.current.note(id);
-      if (epoch === sessionEpoch.current) await takeOver(id, note, false, seen);
+      if (epoch !== sessionEpoch.current) return;
+      if (options?.noticeOnly) {
+        if (note.revision > seen.revision || note.title !== seen.title || !sameBody(note.bodyJson, seen.bodyJson)) {
+          setNewerVersion(values => ({ ...values, [id]: Math.max(note.revision, seen.revision + 1) }));
+        }
+        return;
+      }
+      await takeOver(id, note, false, seen);
     } catch (failure) { if (epoch === sessionEpoch.current && isNoteLoss(failure)) markNoteLost(id); }
   }
   /** A new note gets its id from the server with its first save; the open text goes on under that id. */
@@ -964,12 +1019,15 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }
   function closePanel() {
     setDetails(null);
+    const touchOnly = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true && window.matchMedia?.('(hover: none)').matches === true;
     const editor = editorRef.current;
-    if (editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
+    if (!touchOnly && editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
   }
   function toggleAssistant() { withKnownNote(showAssistant); }
   function showAssistant() {
-    setOpenedAssistant(true); setDetails(value => value === 'assistant' ? null : 'assistant');
+    setOpenedAssistant(true);
+    if (details === 'assistant') closePanel();
+    else setDetails('assistant');
   }
   async function copyUnsavedText(id: string) {
     const current = state.current[id];
@@ -1138,11 +1196,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         <Tabs.List aria-label={t('{{pane}} note tabs', { pane: t(paneId) })} style={{ flexWrap: 'nowrap' }}>
           {tabs.map(id => {
             const tabDirty = Boolean(drafts[id]?.dirty || (id === active && nativeDirty) || commentDrafts[id]?.body.trim() || commentDrafts[id]?.busy || propertyDrafts[id]?.dirty || propertyDrafts[id]?.busy);
+            const assistantStatus = hostActions?.getAssistantStatus?.(id);
             return <Group key={id} gap={2} wrap="nowrap" className="note-gui-tab-item">
               <Tabs.Tab
                 value={id}
                 data-dirty={tabDirty && !quiet ? 'true' : undefined}
-                title={tabDirty && !quiet ? t('Unsaved edits (not yet synced to server)') : (drafts[id]?.title || t('Untitled'))}
+                data-assistant-status={assistantStatus}
+                title={assistantStatus === 'running' ? t('AI response in progress') : assistantStatus === 'ready' ? t('AI response ready') : tabDirty && !quiet ? t('Unsaved edits (not yet synced to server)') : (drafts[id]?.title || t('Untitled'))}
                 onContextMenu={event => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -1151,6 +1211,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
                   setTabContextMenu({ tabId: id, x, y });
                 }}
               >
+                {assistantStatus && <span className="note-gui-tab-assistant-dot" data-status={assistantStatus} aria-hidden="true" />}
                 {tabDirty && !quiet && <span className="note-gui-tab-dirty-dot" aria-hidden="true" />}
                 {drafts[id]?.title || t('Untitled')}{tabDirty && !quiet ? ' •' : ''}
               </Tabs.Tab>
@@ -1171,6 +1232,10 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         <Button onClick={async () => { if (await askDiscard(t('Discard your changes and open the server version?'))) { clearCachedDraft(active); delete lastEditVersionRef.current[active]; update(active, () => latest); setEditorEpoch(value => value + 1); setError(''); clearLatest([active]); } }}>{t('Open server version')}</Button>
         <Button variant="subtle" onClick={() => clearLatest([active])}>{t('Keep my edits')}</Button>
       </Group></Alert>}
+      {newerVersion[active] !== undefined && newerVersion[active] > draft.note.revision && !latest && <div className="note-newer-version-banner" role="status">
+        <span>{t('New version available')}</span>
+        <Button size="compact-xs" variant="subtle" onClick={() => void recheck(active, { force: true })}>{t('View')}</Button>
+      </div>}
       <NoteNotices refused={draft.dirty && !canEdit} joined={joined[active]} onCopy={() => void copyUnsavedText(active)} copied={copyNotice} onCompare={() => openDetails('history')} onJoinedRead={() => setJoined(({ [active]: _, ...values }) => values)}/>
       <NotePaneMetaContext.Provider value={{ paneId, spaceId: draft.note.spaceId, noteId: active }}>
       <Page editorKey={editorKey} cover={revision?.current && revision.noteId === active ? <RevisionView api={api} noteId={active} revision={revision} onRestore={canEdit && revision.current.revision !== draft.note.revision ? () => void restoreRevision() : undefined} onClose={() => { setRevision(undefined); if (narrow) openDetails('history'); }}/> : undefined} header={quiet ? <DocumentHeader api={api} note={draft.note} narrow={!!narrow} actions={hostActions}
@@ -1268,13 +1333,13 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         api, pageId: active, title: draft.title, content: draft.body, showToolbar: quiet ? !narrow && writing === 'body' : effectiveShowDesktopToolbar, showMobileToolbar: quiet ? !!narrow && writing === 'body' : effectiveShowMobileToolbar, hideInlineTitle: !quiet && appearance.titlePlacement === 'header', onOpenAssistant: hasDocumentAssistant ? toggleAssistant : undefined, editable: canEdit && !invalid[active],
          byline: quiet ? <NoteByline note={draft.note} restricted={policy?.mode !== 'SHARED' && (draft.note.visibility === 'PRIVATE' || draft.note.visibility === 'ADMINISTRATORS') ? audience : undefined} facts={hostActions?.getFacts?.(active) ?? []}/> : <Group gap={8} wrap="wrap"><Text size="xs" c="dimmed" className="note-body-status">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') + ' · ' : (draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' ? t('Existing body') + ' · ' : ''}{audience} · {t('Version {{revision}}', { revision: draft.note.revision })}</Text>
            {knowledgeContext && currentKnowledgeCount?.noteId === active && <Button size="compact-xs" variant="light" leftSection={<IconInfoCircle size={14} stroke={1.6}/>} className="note-current-knowledge-count" aria-label={t('Open {{total}} current summary items', { total: currentKnowledgeCount.count })} onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>{t('{{total}} current summary items', { total: currentKnowledgeCount.count })}</Button>}</Group>,
-        below: quiet && draft.note.revision > 0 ? <HostBelow spaceId={draft.note.spaceId} noteId={active}/> : undefined,
+        below: hostActions?.mountBelow && draft.note.revision > 0 ? <HostBelow spaceId={draft.note.spaceId} noteId={active}/> : undefined,
         onTitleChange: title => update(active, value => editDraft(value, { title })),
         onInvalid: () => setInvalid(values => ({ ...values, [active]: true })),
         onChange: (body, soon) => update(active, value => editDraft(value, { body }), soon),
         onRemoveFile: api.deleteAttachment ? file => removal.remove(active, file) : undefined,
         onEditorReady: handleEditorReady,
-      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : quiet ? '' : t('Note details')} closeLabel={details === 'assistant' ? t('Close AI writing assistant') : details === 'knowledge' ? t('Close knowledge info') : t('Close note details')} onClose={closePanel}>
+      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside panel={details ?? undefined} title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : quiet ? '' : t('Note details')} closeLabel={details === 'assistant' ? t('Close AI writing assistant') : details === 'knowledge' ? t('Close knowledge info') : t('Close note details')} onClose={closePanel}>
          {openedAssistant && hasDocumentAssistant && <div hidden={details !== 'assistant'} style={{ display: details === 'assistant' ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
            <DocumentAssistantSlot context={{
              paneId,

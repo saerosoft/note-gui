@@ -175,7 +175,13 @@
 .note-panels [role=tablist] { flex-wrap: wrap; }
 /* The drawer body is a bounded column: a detail panel scrolls inside it, so the comment composer stays inside the drawer. */
 .note-aside-root { padding: var(--mantine-spacing-md); }
+.note-aside-root[data-panel="assistant"] { padding: 0; }
 .note-aside-head { margin-bottom: var(--mantine-spacing-md); }
+.note-aside-root[data-panel="assistant"] > .note-aside-head { margin: 0; padding: 4px 8px 4px 14px; min-height: 36px; border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); }
+.note-gui-tab-assistant-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle; background: var(--mantine-color-blue-6); }
+.note-gui-tab-assistant-dot[data-status="running"] { animation: note-gui-pulse 1.2s ease-in-out infinite; }
+@keyframes note-gui-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.note-newer-version-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; font-size: var(--mantine-font-size-xs); background: light-dark(var(--mantine-color-blue-0), var(--mantine-color-dark-6)); border-bottom: 1px solid light-dark(var(--mantine-color-blue-2), var(--mantine-color-dark-4)); color: light-dark(var(--mantine-color-blue-9), var(--mantine-color-blue-2)); }
 .note-aside-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; }
 .note-aside-body > .note-detail-panels:not([hidden]), .note-detail-panels > .note-panels { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .note-panels > .note-panel-content:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

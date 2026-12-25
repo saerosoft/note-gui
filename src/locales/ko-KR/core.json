@@ -56,5 +56,9 @@
   "Copying failed. Select the text and copy it.": "복사하지 못했습니다. 글을 선택해 직접 복사해 주세요.",
   "Outline": "목차",
   "Headings in the text appear here.": "본문에 제목을 넣으면 여기에 목차가 생깁니다.",
-  "Details": "자세히"
+  "Details": "자세히",
+  "New version available": "새 버전이 있습니다",
+  "View": "보기",
+  "AI response in progress": "AI 응답 작성 중",
+  "AI response ready": "AI 응답 준비됨"
 }
