@@ -21,6 +21,9 @@ import GlobalAppShell from './vendor/docmost/client/components/layouts/global/gl
 import SidebarToggle from './vendor/docmost/client/components/ui/sidebar-toggle-button';
 import { SpaceSidebar } from './vendor/docmost/client/features/space/components/sidebar/space-sidebar';
 
+// Route ids become keys of plain draft maps, so inherited Object members such as __proto__ are not valid ids.
+const routeId = (value: string | null | undefined) => value != null && !(value in Object.prototype) ? value : null;
+
 type Request = Pick<NoteOpenOptions, 'tab' | 'focus' | 'text'> & { sequence: number };
 interface Props { api: NoteCoreApi; location?: Partial<NoteLocation>; onLocationChange?: (location: NoteLocation) => void; userName?: string }
 export function Workspace({ api: suppliedApi, location, onLocationChange, userName }: Props) {
@@ -44,12 +47,12 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   // A save that got through proves that the connection is back.
   useEffect(() => { if (!unsent.length && access.failure && !refused) void access.recheck(); }, [unsent.length]);
   const { spaces } = access;
-  const [spaceId, setSpaceId] = useState<string | null>(params.get('space'));
-  const [left, setLeft] = useState<string | null>(params.get('note'));
-  const [right, setRight] = useState<string | null>(params.get('right'));
+  const [spaceId, setSpaceId] = useState<string | null>(routeId(params.get('space')));
+  const [left, setLeft] = useState<string | null>(routeId(params.get('note')));
+  const [right, setRight] = useState<string | null>(routeId(params.get('right')));
   const [leftRequest, setLeftRequest] = useState<Request>({ sequence: 0 });
   const [rightRequest, setRightRequest] = useState<Request>({ sequence: 0 });
-  const [split, setSplit] = useState(params.has('right'));
+  const [split, setSplit] = useState(routeId(params.get('right')) !== null);
   const [target, setTarget] = useState('left');
   const [searchOpened, setSearchOpened] = useState(false);
   const [error, setError] = useState('');
@@ -148,6 +151,7 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     if (split) void closeRight(); else showSplit(true);
   }
   function open(id: string, options: NoteOpenOptions = {}) {
+    if (!routeId(id)) return;
     const { pane, tab, focus, text } = options;
     const useRight = pane ? pane === 'right' : splitRef.current && targetRef.current === 'right';
     // The same note twice is one note.
@@ -173,10 +177,12 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   useEffect(() => {
     if (!navigation) return;
     return navigation.register(async (noteId, options) => {
-      if (accessLost.current) return;
-      if (options?.spaceId && options.spaceId !== spaceIdRef.current) {
+      if (accessLost.current || !routeId(noteId)) return;
+      const targetSpaceId = options?.spaceId ? routeId(options.spaceId) : null;
+      if (options?.spaceId && !targetSpaceId) return;
+      if (options && targetSpaceId && targetSpaceId !== spaceIdRef.current) {
         if ((dirty.current.left || dirty.current.right) && !await askDiscard(t('Switch spaces and discard unsaved changes?'))) return;
-        setSpaceId(options.spaceId);
+        setSpaceId(targetSpaceId);
         setRight(null);
         setSearchOpened(false);
         setTarget('left');
