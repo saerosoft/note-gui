@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import './docmost/i18n';
 import type { Note, NoteKnowledgeContextApi, Provenance } from './model';
@@ -13,9 +13,15 @@ export function NoteProvenance({ api, note }: Props) {
   const { t } = useTranslation();
   const [value, setValue] = useState<Provenance>();
   const [error, setError] = useState('');
+  const loadedFor = useRef<{ api: NoteKnowledgeContextApi; id: string } | null>(null);
   useEffect(() => {
-    let alive = true; setError(''); setValue(undefined);
-    api.provenance(note).then(result => { if (alive) setValue(result); }).catch(e => { if (alive) setError((e as Error).message); });
+    let alive = true;
+    const sameNote = loadedFor.current?.api === api && loadedFor.current.id === note.id;
+    loadedFor.current = { api, id: note.id };
+    if (!sameNote) { setError(''); setValue(undefined); }
+    api.provenance(note)
+      .then(result => { if (alive) { setError(''); setValue(result); } })
+      .catch(e => { if (alive) { setValue(undefined); setError((e as Error).message); } });
     return () => { alive = false; };
   }, [api, note]);
   return <section className="note-provenance" aria-label={t('Source, rule, review and action links')}>

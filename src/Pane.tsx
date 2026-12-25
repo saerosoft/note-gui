@@ -1049,12 +1049,12 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (heading instanceof HTMLElement) requestAnimationFrame(() => heading.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   }
 
-  const knowledge = knowledgeContext && draft && active && <>
+  const knowledge = knowledgeContext && draft && active && <Fragment key={contextEpoch}>
            {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) && <Text size="xs" c="dimmed">{(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'HUMAN' ? t('Human-written body') : t('Existing body')}</Text>}
            {(draft.note.presentation?.bodyOrigin ?? draft.note.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <Text size="sm">{t('This body does not separate human-written content from earlier automatic summaries. The original was preserved.')}</Text>}
            <NoteCurrentKnowledge key={`${active}:${draft.note.revision}`} api={knowledgeContext} noteId={active} spaceId={draft.note.spaceId}/>
            <NoteKnowledgeContext api={knowledgeContext} note={draft.note}/>
-  </>;
+  </Fragment>;
   const titleInput = draft && active && <Popover opened={titleLimitHit} position="bottom-start" withinPortal zIndex={1400} trapFocus={false} returnFocus={false} onChange={opened => { if (!opened) setTitleLimitHit(false); }}>
               <Popover.Target>
                 <input
