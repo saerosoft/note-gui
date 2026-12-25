@@ -33,6 +33,8 @@ export interface NoteEditorSelection {
   text: string;
 }
 
+export type NoteSaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
+
 export interface NoteActiveDraftSnapshot {
   paneId: string;
   spaceId: string;
@@ -41,6 +43,7 @@ export interface NoteActiveDraftSnapshot {
   body: JSONContent;
   revision: number;
   dirty: boolean;
+  saveState?: NoteSaveState;
   editable: boolean;
   selection?: NoteEditorSelection;
 }
@@ -107,8 +110,8 @@ export interface NoteDocumentAssistantContext {
   /** Reports that the host lost access to this one note; the GUI keeps the unsaved text available for copying instead of retiring the workspace. */
   reportNoteAccessLost: () => void;
   captureDiagram: (kind: NoteDiagramKind, source: string) => Promise<NoteDiagramCaptureResult>;
-  /** Closes the panel and returns the focus to the note body. */
-  close: () => void;
+  /** Closes the panel and returns focus cleanly (`escape` focuses the editor; touch close/back focuses a visible toggle). */
+  close: (reason?: 'escape' | 'close' | 'back') => void;
 }
 
 export interface NoteDiagramModalContext {

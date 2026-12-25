@@ -7,19 +7,22 @@ import {
   ActionIcon,
   Group,
   Paper,
-  ScrollArea,
   Text,
   UnstyledButton,
   VisuallyHidden,
 } from "@mantine/core";
+import { IconX } from "@tabler/icons-react";
 import classes from "./slash-menu.module.css";
 import clsx from "clsx";
 import { useTranslation } from "react-i18next";
+
 const CommandList = ({
   items,
   command,
   editor,
   listId,
+  phoneSheet = false,
+  onDismiss,
 }: CommandListProps) => {
   const { t } = useTranslation();
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -102,6 +105,81 @@ const CommandList = ({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [selectedIndex]);
 
+  if (phoneSheet) {
+    let flatIndex = -1;
+    return (
+      <div
+        className={classes.sheetBackdrop}
+        role="dialog"
+        aria-modal="false"
+        aria-label={t("Insert block")}
+        onPointerDown={event => {
+          if (event.target === event.currentTarget) {
+            event.preventDefault();
+            onDismiss?.();
+          }
+        }}
+      >
+        <div
+          id={listId}
+          ref={viewportRef}
+          className={classes.sheet}
+          role="listbox"
+          aria-label={t("Insert block")}
+          aria-activedescendant={flatItems.length > 0 ? `${listId}-option-${selectedIndex}` : undefined}
+          onMouseDown={event => event.preventDefault()}
+        >
+          <div className={classes.sheetHandle} />
+          <div className={classes.sheetHead}>
+            <strong style={{ fontSize: 15 }}>{t("Insert block")}</strong>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              aria-label={t("Close")}
+              onClick={() => onDismiss?.()}
+            >
+              <IconX size={18} />
+            </ActionIcon>
+          </div>
+          <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+            {countAnnouncement}
+          </VisuallyHidden>
+          {flatItems.length === 0 ? (
+            <Text size="sm" c="dimmed" py="sm">{t("No command matches")}</Text>
+          ) : (
+            Object.entries(items).map(([category, categoryItems]) => (
+              <div key={category} className={classes.group} role="group" aria-label={t(category)}>
+                <div className={classes.groupHeader}>{t(category)}</div>
+                <div className={classes.sheetGrid}>
+                  {categoryItems.map((item: SlashMenuItemType) => {
+                    flatIndex += 1;
+                    const itemIndex = flatIndex;
+                    return (
+                      <button
+                        key={item.title}
+                        type="button"
+                        data-item-index={itemIndex}
+                        id={`${listId}-option-${itemIndex}`}
+                        role="option"
+                        aria-selected={itemIndex === selectedIndex}
+                        className={clsx(classes.sheetItem, itemIndex === selectedIndex && classes.sheetItemSelected)}
+                        onClick={() => selectItem(itemIndex)}
+                      >
+                        <item.icon size={18} />
+                        <span>{t(item.title)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return flatItems.length > 0 ? (
     <Paper
       id={listId}
@@ -118,25 +196,23 @@ const CommandList = ({
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
         {selectionAnnouncement}
       </VisuallyHidden>
-      <ScrollArea
-        viewportRef={viewportRef}
-        h={350}
-        w={270}
-        scrollbarSize={8}
-        overscrollBehavior="contain"
+      <div
+        ref={viewportRef}
+        className={classes.desktopScroll}
       >
         {(() => {
           let flatIndex = -1;
           return Object.entries(items).map(([category, categoryItems]) => (
-          <div key={category} role="group" aria-label={t(category)}>
-            <Text c="dimmed" mb={4} fw={500} tt="capitalize">
+          <div key={category} className={classes.group} role="group" aria-label={t(category)}>
+            <div className={classes.groupHeader}>
               {t(category)}
-            </Text>
+            </div>
             {categoryItems.map((item: SlashMenuItemType) => {
               flatIndex += 1;
               const itemIndex = flatIndex;
               return (
               <UnstyledButton
+                key={item.title}
                 data-item-index={itemIndex}
                 id={`${listId}-option-${itemIndex}`}
                 role="option"
@@ -147,17 +223,17 @@ const CommandList = ({
                   [classes.selectedItem]: itemIndex === selectedIndex,
                 })}
               >
-                <Group wrap="nowrap">
-                  <ActionIcon variant="default" component="div" aria-hidden="true">
-                    <item.icon size={18} />
+                <Group wrap="nowrap" gap="xs">
+                  <ActionIcon variant="default" component="div" aria-hidden="true" size="md">
+                    <item.icon size={16} />
                   </ActionIcon>
 
-                  <div style={{ flex: 1 }}>
-                    <Text size="sm" fw={500}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text size="sm" fw={500} lh={1.3}>
                       {t(item.title)}
                     </Text>
 
-                    <Text c="dimmed" size="xs">
+                    <Text c="dimmed" size="xs" lh={1.3} lineClamp={1}>
                       {t(item.description)}
                     </Text>
                   </div>
@@ -169,7 +245,7 @@ const CommandList = ({
           </div>
           ));
         })()}
-      </ScrollArea>
+      </div>
     </Paper>
   ) : (
     <Paper id={listId} shadow="md" px="sm" py={8} withBorder role="status">

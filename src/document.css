@@ -106,6 +106,8 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 [data-chrome="document"] article [class*="byline"]:has(> .note-byline) { margin: 0 0 12px; padding: 0; border: 0; }
 .note-byline { line-height: 1.5; }
 .note-host-below:not(:empty) { margin-top: 28px; }
+[data-compact-empty="true"]:has(.note-host-below:not(:empty)) .ProseMirror { min-height: 52px !important; }
+[data-compact-empty="true"]:has(.note-host-below:not(:empty)) .note-host-below:not(:empty) { margin-top: 12px; }
 .note-drop-line { background: var(--mantine-color-blue-6); }
 .note-uploading { margin: 8px 0; padding: 10px 12px; border: 1px dashed var(--mantine-color-default-border); border-radius: 6px; color: var(--mantine-color-dimmed); font-size: 13px; }
 ::highlight(note-arrival) { background-color: light-dark(#fff1a8, #5b4a12); }

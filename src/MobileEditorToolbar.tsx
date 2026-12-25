@@ -269,6 +269,7 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
                 <IconX size={18} />
               </button>
             </div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mantine-color-dimmed)', paddingTop: 2 }}>{t('Text & lists')}</div>
             <div className={classes.sheetGrid}>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleHeading({ level: 1 }).run())}>
                 <IconH1 size={18} /> <span>{t('Heading 1')}</span>
@@ -288,6 +289,9 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleOrderedList().run())}>
                 <IconListNumbers size={18} /> <span>{t('Numbered list')}</span>
               </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mantine-color-dimmed)', paddingTop: 6 }}>{t('Blocks')}</div>
+            <div className={classes.sheetGrid}>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().toggleBlockquote().run())}>
                 <IconBlockquote size={18} /> <span>{t('Quote')}</span>
               </button>
@@ -303,6 +307,9 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => editor.chain().focus().setHorizontalRule().run())}>
                 <IconMinus size={18} /> <span>{t('Divider')}</span>
               </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--mantine-color-dimmed)', paddingTop: 6 }}>{t('Diagrams, formulas & files')}</div>
+            <div className={classes.sheetGrid}>
               <button type="button" className={classes.sheetItem} onClick={() => runInsert(() => insertAndOpen(editor, 'mermaid'))}>
                 <IconChartDots size={18} /> <span>{t('Mermaid diagram')}</span>
               </button>

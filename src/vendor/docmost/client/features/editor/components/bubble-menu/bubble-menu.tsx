@@ -6,17 +6,20 @@ import {
   IconBold,
   IconCode,
   IconItalic,
+  IconSparkles,
   IconStrikethrough,
   IconUnderline,
 } from "@tabler/icons-react";
 import clsx from "clsx";
 import classes from "./bubble-menu.module.css";
-import { ActionIcon, rem, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Menu, rem, Tooltip } from "@mantine/core";
 import { isCellSelection, isTextSelected } from "../../../../../editor-ext/selection";
 import { LinkSelector } from "./link-selector";
 import { useAtomValue } from "jotai";
 import { showLinkMenuAtom } from "../../atoms/editor-atoms";
 import { useTranslation } from "react-i18next";
+import { useNotePaneMeta } from "@knowledge/assistantRuntime";
+
 export interface BubbleMenuItem {
   name: string;
   isActive: () => boolean;
@@ -24,14 +27,25 @@ export interface BubbleMenuItem {
   icon: typeof IconBold;
 }
 
+const SELECTION_AI_WISHES = [
+  { id: "polish", label: "Polish" },
+  { id: "shorten", label: "Shorten" },
+  { id: "continue", label: "Continue writing" },
+  { id: "translate", label: "Translate" },
+  { id: "summarize", label: "Summarize" },
+  { id: "extract_tasks", label: "Extract tasks" },
+] as const;
+
 type EditorBubbleMenuProps = Omit<BubbleMenuProps, "children" | "editor"> & {
   editor: Editor;
   appendTo: HTMLElement;
   suppressOnTouch?: () => boolean;
+  onOpenAssistant?: () => void;
 };
 
-export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, ...props }) => {
+export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, onOpenAssistant, ...props }) => {
   const { t } = useTranslation();
+  const paneMeta = useNotePaneMeta();
   const showLinkMenu = useAtomValue(showLinkMenuAtom);
   const showLinkMenuRef = useRef(showLinkMenu);
   const suppressOnTouchRef = useRef(suppressOnTouch);
@@ -88,6 +102,22 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, .
     },
   ];
 
+  const triggerSelectionWish = (wishId: string) => {
+    onOpenAssistant?.();
+    if (typeof window !== "undefined") {
+      const dispatchWish = () => window.dispatchEvent(new CustomEvent("note-gui-ai-wish", {
+        detail: {
+          paneId: paneMeta?.paneId,
+          spaceId: paneMeta?.spaceId,
+          noteId: paneMeta?.noteId,
+          wishId,
+        },
+      }));
+      // Wait a tick if the assistant portal is mounting for the first time.
+      window.setTimeout(dispatchWish, 40);
+    }
+  };
+
   const bubbleMenuProps: EditorBubbleMenuProps = {
     ...props,
     shouldShow: ({ state, editor }) => {
@@ -108,8 +138,9 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, .
       return isTextSelected(editor);
     },
     options: {
-      placement: "bottom",
+      placement: "top",
       offset: 8,
+      flip: { fallbackPlacements: ["top", "bottom"], padding: { top: 52, bottom: 72, left: 8, right: 8 } },
     },
   };
 
@@ -120,6 +151,34 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = ({ suppressOnTouch, .
       style={{ zIndex: 45, position: "relative" }}
     >
       <div className={classes.bubbleMenu}>
+        {onOpenAssistant && (
+          <Menu position="bottom-start" withinPortal zIndex={1450}>
+            <Menu.Target>
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                radius="0"
+                leftSection={<IconSparkles size={14} stroke={1.8} />}
+                aria-label={t("AI")}
+                onMouseDown={event => event.preventDefault()}
+                style={{ height: 34, paddingInline: 8, borderRight: "1px solid var(--mantine-color-default-border)" }}
+              >
+                {t("AI")}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {SELECTION_AI_WISHES.map(wish => (
+                <Menu.Item
+                  key={wish.id}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => triggerSelectionWish(wish.id)}
+                >
+                  {t(wish.label)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
+        )}
             <ActionIcon.Group>
               {items.map((item, index) => (
                 <Tooltip

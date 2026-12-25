@@ -88,7 +88,7 @@ import {
   writeCachedDraft,
   type AutoSavePreference,
 } from './draftCache';
-import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteApplyRefusal, NoteHeaderExtraMenuIcon, NoteOpenOptions } from './host';
+import type { NoteActiveDraftSnapshot, NoteApplyDraftPatch, NoteApplyRefusal, NoteHeaderExtraMenuIcon, NoteOpenOptions, NoteSaveState } from './host';
 import { readGlobalToolbarVisibility, subscribeGlobalToolbarVisibility, writeGlobalToolbarVisibility } from './toolbarPreference';
 
 // A note-level refusal: this note is gone or hidden from this user, while the workspace stays reachable.
@@ -218,6 +218,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   const [autoSavePref, setAutoSavePref] = useState<AutoSavePreference>(() => readAutoSavePreference());
   useEffect(() => subscribeAutoSavePreference(setAutoSavePref), []);
   const [saveStates, setSaveStates] = useState<Record<string, SaveState | undefined>>({});
+  const saveStatesRef = useRef(saveStates); saveStatesRef.current = saveStates;
   const [unreached, setUnreached] = useState<ReadonlySet<string>>(new Set());
   const [kept, setKept] = useState(true);
   // Notes whose text took in what somebody else wrote; true when a paragraph now holds both versions.
@@ -463,6 +464,16 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         text: editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n'),
       }
       : undefined;
+    const rawSave = saveStatesRef.current[id];
+    const saveState: NoteSaveState = rawSave === 'saving'
+      ? 'saving'
+      : rawSave === 'failed' || rawSave === 'refused'
+      ? 'error'
+      : current.dirty
+      ? 'dirty'
+      : current.note.revision > 0
+      ? 'saved'
+      : 'idle';
     return {
       paneId,
       spaceId: current.note.spaceId,
@@ -471,6 +482,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       body: structuredClone(releaseUnknown(editor && !editor.isDestroyed ? editor.getJSON() : current.body)),
       revision: current.note.revision,
       dirty: current.dirty,
+      saveState,
       editable: canEditRef.current && !invalidRef.current[id],
       selection,
     };
@@ -513,6 +525,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       body = structuredClone(checked.body ?? (editor ? editor.getJSON() : latest.body));
       bindDiagramsIntoDocument(body, uploadedDiagrams);
     }
+    let highlightBlockIndex: number | null = null;
+    let highlightPos: number | null = null;
     if (!editor) {
       update(id, value => editDraft(value, { ...(title !== undefined ? { title } : {}), ...(body ? { body } : {}) }));
     } else if (body || title !== undefined) {
@@ -522,12 +536,22 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         const mode = patch.mode ?? 'replace_document';
         if (mode === 'replace_selection') {
           const { from, to } = editor.state.selection;
+          highlightPos = from;
           const inlineReplacement = nextDoc.childCount === 1 && nextDoc.firstChild?.isTextblock && from < to;
           tr.replaceWith(from, to, inlineReplacement && nextDoc.firstChild ? nextDoc.firstChild.content : nextDoc.content);
         } else if (mode === 'insert_below') {
           const { $to } = editor.state.selection;
-          tr.insert($to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size, nextDoc.content);
+          const insertAt = $to.depth >= 1 ? $to.after(1) : editor.state.doc.content.size;
+          highlightPos = insertAt;
+          tr.insert(insertAt, nextDoc.content);
         } else {
+          const prevDoc = editor.state.doc;
+          const minCount = Math.min(prevDoc.childCount, nextDoc.childCount);
+          let diffIdx = minCount;
+          for (let i = 0; i < minCount; i += 1) {
+            if (!prevDoc.child(i).eq(nextDoc.child(i))) { diffIdx = i; break; }
+          }
+          highlightBlockIndex = Math.min(diffIdx, Math.max(0, nextDoc.childCount - 1));
           tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content);
         }
       }
@@ -535,6 +559,34 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       // One apply is one undo entry: it neither joins the edit before it nor the typing after it.
       editor.view.dispatch(closeHistory(tr));
       editor.view.dispatch(closeHistory(editor.state.tr));
+      if (highlightPos !== null || highlightBlockIndex !== null) {
+        requestAnimationFrame(() => {
+          const live = liveEditor();
+          if (!live) return;
+          let targetPos: number | null = highlightPos;
+          if (targetPos === null && highlightBlockIndex !== null) {
+            let offset = 0;
+            for (let i = 0; i < live.state.doc.childCount; i += 1) {
+              if (i === highlightBlockIndex) { targetPos = offset; break; }
+              offset += live.state.doc.child(i).nodeSize;
+            }
+          }
+          if (targetPos === null) return;
+          const safePos = Math.max(0, Math.min(targetPos, Math.max(0, live.state.doc.content.size - 1)));
+          const rawNode = live.view.nodeDOM(safePos) ?? live.view.domAtPos(safePos).node;
+          const el = rawNode instanceof HTMLElement ? rawNode : rawNode?.parentElement;
+          const blockEl = el?.closest('.ProseMirror > *') ?? el;
+          if (blockEl instanceof HTMLElement) {
+            if (typeof blockEl.scrollIntoView === 'function') {
+              blockEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            blockEl.classList.remove('note-ai-applied-flash');
+            void blockEl.offsetWidth;
+            blockEl.classList.add('note-ai-applied-flash');
+            window.setTimeout(() => blockEl.classList.remove('note-ai-applied-flash'), 2400);
+          }
+        });
+      }
     }
     assistant?.notifyDraftChanged(paneId);
     return { applied: true, uploadedFileIds };
@@ -544,7 +596,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (!assistant) return;
     return assistant.registerPane(paneId, { paneId, getSnapshot: getDraftSnapshot, applyPatch: applyAssistantPatch });
   }, [assistant, paneId, getDraftSnapshot, applyAssistantPatch]);
-  useEffect(() => { assistant?.notifyDraftChanged(paneId); }, [assistant, paneId, active, drafts, canEdit, invalid]);
+  useEffect(() => { assistant?.notifyDraftChanged(paneId); }, [assistant, paneId, active, drafts, saveStates, canEdit, invalid]);
   const handleEditorReady = useCallback((instance: Editor | null) => {
     editorRef.current = instance;
     instance?.on('transaction', ({ transaction }) => {
@@ -1033,18 +1085,71 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   function toggleKnowledge() {
     setOpenedKnowledge(true); setDetails(value => value === 'knowledge' ? null : 'knowledge');
   }
-  function closePanel() {
+  function closePanel(reason: 'escape' | 'close' | 'back' = 'close') {
+    const closingAssistant = detailsRef.current === 'assistant';
     setDetails(null);
-    const touchOnly = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true && window.matchMedia?.('(hover: none)').matches === true;
-    const editor = editorRef.current;
-    if (!touchOnly && editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
+    const touchDevice = typeof window !== 'undefined' && (
+      window.matchMedia?.('(pointer: coarse)').matches === true
+      || (window.matchMedia?.('(hover: none)').matches === true && (navigator.maxTouchPoints ?? 0) > 0)
+    );
+    const focusEditor = () => {
+      const editor = editorRef.current;
+      if (editor && !editor.isDestroyed) {
+        editor.commands.focus(null, { scrollIntoView: false });
+        return true;
+      }
+      return false;
+    };
+    const focusHeaderFallback = () => {
+      const root = paneRef.current;
+      if (!root) return;
+      const candidates = [
+        ...(closingAssistant ? Array.from(root.querySelectorAll<HTMLElement>('[data-note-assistant-toggle="true"]')) : []),
+        ...Array.from(root.querySelectorAll<HTMLElement>('.note-page-actions button:not([disabled]), .note-doc-header button:not([disabled])')),
+      ];
+      const visible = candidates.find(el => {
+        if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
+      visible?.focus({ preventScroll: true });
+    };
+    if (reason === 'escape') {
+      requestAnimationFrame(() => {
+        if (!focusEditor()) focusHeaderFallback();
+      });
+      return;
+    }
+    if (touchDevice || reason === 'back') {
+      requestAnimationFrame(focusHeaderFallback);
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (!focusEditor()) focusHeaderFallback();
+    });
   }
   function toggleAssistant() { withKnownNote(showAssistant); }
   function showAssistant() {
     setOpenedAssistant(true);
-    if (details === 'assistant') closePanel();
+    if (details === 'assistant') closePanel('close');
     else setDetails('assistant');
   }
+  const openAssistantRef = useRef(() => {});
+  openAssistantRef.current = () => {
+    if (!hasDocumentAssistant) return;
+    withKnownNote(() => {
+      setOpenedAssistant(true);
+      setDetails('assistant');
+    });
+  };
+  useEffect(() => {
+    const onWish = () => {
+      if (paneRef.current?.closest('[hidden]')) return;
+      openAssistantRef.current();
+    };
+    window.addEventListener('note-gui-ai-wish', onWish);
+    return () => window.removeEventListener('note-gui-ai-wish', onWish);
+  }, []);
   async function copyUnsavedText(id: string) {
     const current = state.current[id];
     if (!current) return;
@@ -1176,7 +1281,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }, [quiet, editorKey, !draft]);
   const headerActions: {
     label: string; tooltip?: string; icon: ReactNode; minWidth: number; run: () => void;
-    color?: string; pressed?: boolean; expanded?: boolean;
+    color?: string; pressed?: boolean; expanded?: boolean; assistantToggle?: boolean;
   }[] = [];
   if (active && hostActions?.onShare) headerActions.push({
     label: t('Share'), icon: <IconShare size={18} stroke={1.6}/>, minWidth: 430,
@@ -1196,7 +1301,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }
   if (hasDocumentAssistant) headerActions.push({
     label: t('AI assistant'), icon: <IconSparkles size={19} stroke={1.5}/>, minWidth: 370,
-    expanded: details === 'assistant', color: details === 'assistant' ? 'blue' : 'gray', run: toggleAssistant,
+    expanded: details === 'assistant', color: details === 'assistant' ? 'blue' : 'gray', run: toggleAssistant, assistantToggle: true,
   });
   headerActions.push({
     label: t('Comments and note details'), tooltip: t('Comments'), icon: <IconMessage size={20} stroke={1.5}/>,
@@ -1276,6 +1381,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
           <Tooltip key={action.label} label={action.tooltip ?? action.label} position="bottom">
             <ActionIcon variant={action.expanded ? 'light' : 'subtle'} color={action.color ?? 'gray'}
               aria-label={action.label} aria-pressed={action.pressed} aria-expanded={action.expanded}
+              data-note-assistant-toggle={action.assistantToggle ? 'true' : undefined}
               onClick={action.run}>{action.icon}</ActionIcon>
           </Tooltip>
         ))}
@@ -1355,7 +1461,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
         onChange: (body, soon) => update(active, value => editDraft(value, { body }), soon),
         onRemoveFile: api.deleteAttachment ? file => removal.remove(active, file) : undefined,
         onEditorReady: handleEditorReady,
-      }} panelOpen={details !== null} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside panel={details ?? undefined} title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : quiet ? '' : t('Note details')} closeLabel={details === 'assistant' ? t('Close AI writing assistant') : details === 'knowledge' ? t('Close knowledge info') : t('Close note details')} onClose={closePanel}>
+      }} panelOpen={details !== null} panelKind={details ?? undefined} panels={(openedDetails || openedKnowledge || openedAssistant) && <Aside panel={details ?? undefined} title={details === 'assistant' ? t('AI writing assistant') : details === 'knowledge' ? t('Knowledge info') : quiet ? '' : t('Note details')} closeLabel={details === 'assistant' ? t('Close AI writing assistant') : details === 'knowledge' ? t('Close knowledge info') : t('Close note details')} onClose={() => closePanel('close')}>
          {openedAssistant && hasDocumentAssistant && <div hidden={details !== 'assistant'} style={{ display: details === 'assistant' ? 'flex' : 'none', flexDirection: 'column', height: '100%', minHeight: 0 }}>
            <DocumentAssistantSlot context={{
              paneId,

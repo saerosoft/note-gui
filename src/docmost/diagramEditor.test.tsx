@@ -52,7 +52,7 @@ it('reopens authorized Draw.io XML and saves its bytes as a new immutable attach
   const value = client(); render(show('drawio', value));
   const source = await openDrawio(); expect(source.value).toBe(xml);
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   const [noteId, file, previous] = value.upload.mock.calls[0];
   expect(noteId).toBe('diagram-note'); expect(await text(file)).toBe(changedXml);
@@ -88,11 +88,11 @@ it('retains XML and attachment identity when validation or upload fails', async 
   const value = client(); value.upload.mockRejectedValue(new Error('Upload failed'));
   render(show('drawio', value)); const source = await openDrawio();
   fireEvent.change(source, { target: { value: '<broken>' } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await screen.findAllByRole('alert'); expect(value.upload).not.toHaveBeenCalled();
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await screen.findAllByText('Upload failed'); expect(source.value).toBe(changedXml);
   expect(editor?.getJSON().content?.[0].attrs?.fileId).toBe('original-file');
 });
@@ -112,7 +112,7 @@ it.each(['read-only', 'revoked'] as const)('ignores a completed diagram upload a
   value.upload.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
   const view = render(show('drawio', value)); const source = await openDrawio();
   fireEvent.change(source, { target: { value: changedXml } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   if (mode === 'read-only') view.rerender(show('drawio', value, false));
   else act(() => clearAccess());
@@ -127,7 +127,7 @@ it('edits the real Mermaid source UI and preserves exact source in the new attac
   await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false)); fireEvent.click(open);
   const source = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 원본' }); expect(source.value).toBe(mermaid);
   const changed = 'graph TD\n A[수정] --> B'; fireEvent.change(source, { target: { value: changed } });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   expect(await text(value.upload.mock.calls[0][1])).toBe(changed);
   await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject({ fileId: 'new-immutable-file', source: changed }));
@@ -145,7 +145,7 @@ it.each([
     const open = await screen.findByRole('button', { name: edit });
     await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false)); fireEvent.click(open);
     fireEvent.change(await screen.findByRole('textbox', { name: label }), { target: { value: next } });
-    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
     await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(index + 1));
     expect(value.upload.mock.calls[index][2]).toEqual(index ? { attachmentId: 'version-1', revision: 1, name: '', mimeType: '' } : undefined);
     await waitFor(() => expect(editor?.getJSON().content?.[0].attrs).toMatchObject(expected(`version-${index + 1}`, next)));
@@ -186,7 +186,7 @@ it('keeps a configured Draw.io frame URL and accepts its delayed autosave during
   expect(await screen.findByTitle('Draw.io editor')).toBe(frame);
   expect(frame.src).toBe(url); expect(frame.contentWindow).toBe(nativeWindow);
   expect(screen.getByLabelText<HTMLTextAreaElement>('Draw.io XML').value).toBe(changedXml);
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledOnce());
   expect(await text(value.upload.mock.calls[0][1])).toBe(changedXml);
 });
@@ -663,7 +663,7 @@ it('keeps Draw.io modal, node view, draft, and Save/Undo intact when a portaled 
   act(() => { captured!.applyDraftSource(initialXml); });
   expect(captured!.getSource()).toBe(initialXml);
   act(() => { captured!.applyDraftSource(assistantXml); });
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(value.upload).toHaveBeenCalledTimes(1));
   expect(await text(value.upload.mock.calls[0][1])).toBe(assistantXml);
   await waitFor(() => expect(editor?.getJSON().content?.[1].attrs?.fileId).toBe('new-immutable-file'));
@@ -684,7 +684,7 @@ it('shows loading state, disables Save until init, responds to configure to hide
 
     // Loading state visible and Save disabled before Draw.io answers.
     expect(dialog.querySelector('[role="status"]')?.textContent).toContain('Draw.io 편집기를 불러오는 중');
-    const saveBtn = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+    const saveBtn = screen.getByRole<HTMLButtonElement>('button', { name: '노트에 저장' });
     expect(saveBtn.disabled).toBe(true);
 
     // 10s without init -> unreachable alert with Retry and XML source fallback.

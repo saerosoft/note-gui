@@ -170,9 +170,13 @@ export function FullEditor({ api, pageId, title, content, editable, showToolbar 
   ) : null;
   const showFixedToolbar = editable && showToolbar && !showMobileToolbar;
 
+  const isBodyEmpty = !content?.content?.length
+    || (content.content.length === 1 && content.content[0]?.type === "paragraph" && !content.content[0]?.content?.length);
+  const compactEmpty = Boolean(below && isBodyEmpty);
+
   return (
     <AttachmentContext.Provider value={{ api, noteId: pageId, editable, liveFileIds, removeFile: onRemoveFile }}>
-      <Container size={1020} data-print className={classes.editor} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
+      <Container size={1020} data-print data-compact-empty={compactEmpty ? "true" : undefined} className={classes.editor + (compactEmpty ? " note-editor-compact-empty" : "")} style={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }} onClick={focusEndBelowContent}>
         {hideInlineTitle
           ? <h1 className="note-print-title">{title}</h1>
           : <MemoizedTitleEditor pageId={pageId} title={title} editable={editable} onChange={onTitleChange} />}

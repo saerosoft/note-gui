@@ -261,7 +261,7 @@ export default function PageEditor({ editable, content, onChange, onInvalid, onO
       <EditorContent editor={editor} />
       {editor && editable && menuContainer && <>
         <EditorLinkMenu editor={editor} appendTo={menuContainer}/>
-        <EditorBubbleMenu editor={editor} appendTo={menuContainer} suppressOnTouch={() => touchInputRef.current}/>
+        <EditorBubbleMenu editor={editor} appendTo={menuContainer} suppressOnTouch={() => touchInputRef.current} onOpenAssistant={onOpenAssistant}/>
         <TableMenu editor={editor} appendTo={menuContainer}/>
         <CalloutMenu editor={editor} appendTo={menuContainer}/>
       </>}

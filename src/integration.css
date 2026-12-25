@@ -178,9 +178,14 @@
 .note-aside-root[data-panel="assistant"] { padding: 0; }
 .note-aside-head { margin-bottom: var(--mantine-spacing-md); }
 .note-aside-root[data-panel="assistant"] > .note-aside-head { margin: 0; padding: 4px 8px 4px 14px; min-height: 36px; border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); }
-.note-gui-tab-assistant-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle; background: var(--mantine-color-blue-6); }
-.note-gui-tab-assistant-dot[data-status="running"] { animation: note-gui-pulse 1.2s ease-in-out infinite; }
-@keyframes note-gui-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.note-gui-tab-assistant-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle; background: var(--mantine-color-blue-6); flex-shrink: 0; }
+.note-gui-tab-assistant-dot[data-status="running"] { width: 9px; height: 9px; background: transparent; border: 1.75px solid var(--mantine-color-blue-6); border-top-color: transparent; animation: note-gui-spin 0.9s linear infinite; }
+@keyframes note-gui-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .note-gui-tab-assistant-dot[data-status="running"] { animation: none; border-top-color: var(--mantine-color-blue-6); border-style: dashed; } }
+@keyframes note-ai-applied-flash { 0% { background-color: light-dark(rgba(21, 93, 252, 0.16), rgba(110, 160, 255, 0.24)); border-radius: 4px; } 100% { background-color: transparent; } }
+.note-ai-applied-flash { animation: note-ai-applied-flash 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .note-ai-applied-flash { animation: none; outline: 2px solid var(--mantine-color-blue-5); outline-offset: 2px; border-radius: 4px; } }
+@media (hover: none), (pointer: coarse) { .mantine-Tooltip-tooltip { display: none !important; } }
 .note-newer-version-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; font-size: var(--mantine-font-size-xs); background: light-dark(var(--mantine-color-blue-0), var(--mantine-color-dark-6)); border-bottom: 1px solid light-dark(var(--mantine-color-blue-2), var(--mantine-color-dark-4)); color: light-dark(var(--mantine-color-blue-9), var(--mantine-color-blue-2)); }
 .note-aside-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; }
 .note-aside-body > .note-detail-panels:not([hidden]), .note-detail-panels > .note-panels { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -219,7 +224,16 @@
 .drawio-dialog-header { gap: var(--mantine-spacing-sm); }
 .drawio-dialog-header-actions { margin-inline-start: auto; flex-shrink: 0; }
 .drawio-dialog-header-actions .mantine-Modal-close { margin-inline-start: 0; }
-.drawio-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.drawio-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.note-diagram-split { display: flex; flex-direction: row; gap: 12px; min-height: 0; }
+.note-diagram-split-full { flex: 1; min-height: 0; height: 100%; }
+.note-diagram-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.note-diagram-canvas-host { position: relative; min-height: 360px; overflow: hidden; }
+.note-diagram-aside { width: 380px; max-width: 42vw; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); padding-left: 12px; overflow: hidden; }
+@media (max-width: 56em) {
+  .note-diagram-split { flex-direction: column; }
+  .note-diagram-aside { width: 100%; max-width: none; max-height: 45dvh; border-left: 0; border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5)); padding-left: 0; padding-top: 10px; }
+}
 .drawio-origin-note { margin-bottom: var(--mantine-spacing-xs); }
 .drawio-stage { position: relative; display: flex; flex: 1; min-height: 300px; }
 .drawio-stage[hidden] { display: none; }

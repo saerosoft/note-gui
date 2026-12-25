@@ -1,6 +1,6 @@
 .menuBtn {
   width: 100%;
-  padding: 4px;
+  padding: 5px 6px;
   margin-bottom: 2px;
   color: var(--mantine-color-text);
   border-radius: var(--mantine-radius-sm);
@@ -24,6 +24,94 @@
   @mixin dark {
     background: var(--mantine-color-gray-light);
   }
+}
+
+.groupHeader {
+  padding: 6px 6px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+}
+
+.group + .group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+}
+
+.desktopScroll {
+  max-height: min(304px, calc(100dvh - 120px));
+  width: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.sheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet {
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  padding: 8px 14px max(14px, env(safe-area-inset-bottom, 0px));
+  max-height: 66dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetHandle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  margin: 0 auto;
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheetGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sheetItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  border-radius: 8px;
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheetItemSelected {
+  border-color: var(--mantine-color-blue-5);
+  background: light-dark(var(--mantine-color-blue-0), var(--mantine-color-dark-6));
 }
 
 .gatedItem {

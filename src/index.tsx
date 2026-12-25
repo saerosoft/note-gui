@@ -52,6 +52,7 @@ export type {
   NoteLocation,
   NoteOpenOptions,
   NotePropertySchemaItem,
+  NoteSaveState,
   NoteToolbarMode,
 } from './host';
 export { captureDiagram } from './docmost/diagramCapture';

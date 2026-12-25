@@ -127,5 +127,19 @@
   "View larger: {{name}}": "크게 보기: {{name}}",
   "An empty file cannot be uploaded.": "빈 파일은 올릴 수 없습니다.",
   "The file is too large. Files up to {{limit}} MB can be uploaded.": "파일이 너무 큽니다. {{limit}}MB까지 올릴 수 있습니다.",
-  "This kind of file cannot be uploaded. Pictures (PNG, JPEG, WebP), PDF, Office, HWPX and text files and MP4 videos can.": "이 형식의 파일은 올릴 수 없습니다. 이미지(PNG, JPEG, WebP), PDF, Office, HWPX, 텍스트 파일과 MP4 영상을 올릴 수 있습니다."
+  "This kind of file cannot be uploaded. Pictures (PNG, JPEG, WebP), PDF, Office, HWPX and text files and MP4 videos can.": "이 형식의 파일은 올릴 수 없습니다. 이미지(PNG, JPEG, WebP), PDF, Office, HWPX, 텍스트 파일과 MP4 영상을 올릴 수 있습니다.",
+  "Save to note": "노트에 저장",
+  "Text & lists": "텍스트 · 목록",
+  "Blocks": "블록",
+  "Diagrams, formulas & files": "그림 · 수식 · 파일",
+  "AI": "AI",
+  "Polish": "다듬기",
+  "Shorten": "줄이기",
+  "Continue writing": "이어 쓰기",
+  "Translate": "번역",
+  "Summarize": "요약",
+  "Extract tasks": "할 일 추출",
+  "Resize AI panel": "AI 패널 너비 조절",
+  "Expand AI sheet": "AI 시트 펼치기",
+  "Collapse AI sheet": "AI 시트 접기"
 }

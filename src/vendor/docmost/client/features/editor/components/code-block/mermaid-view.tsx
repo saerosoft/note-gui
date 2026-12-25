@@ -92,37 +92,51 @@ export default function MermaidView(props: NodeViewProps) {
     <Group justify="space-between"><strong>Mermaid</strong><Button size="xs" disabled={!stored.loaded} onClick={() => { updateSource(stored.source); setDirty(false); setOpened(true); }}>{stored.editable ? t("Edit source") : t("View source")}</Button></Group>
     <div className={classes.mermaid} contentEditable={false} dangerouslySetInnerHTML={{ __html: preview }}/>
     {(stored.error || error) && <p className={classes.error} role="alert">{t("{{error}} · The source is preserved.", { error: stored.error || error })}</p>}
-    <Modal opened={opened && stored.loaded} keepMounted={opened} onClose={() => void close()} zIndex={1400} title="Mermaid" size={hasDiagramAssistant ? "xl" : "md"} closeOnEscape={!stored.busy} closeButtonProps={{ 'aria-label': t('Close Mermaid') }}>
-      {hasDiagramAssistant && (
-        <Group justify="flex-end" mb="xs">
+    <Modal
+      opened={opened && stored.loaded}
+      keepMounted={opened}
+      onClose={() => void close()}
+      zIndex={1400}
+      title="Mermaid"
+      size={hasDiagramAssistant && assistantOpen ? "min(1180px, 96vw)" : hasDiagramAssistant ? "xl" : "md"}
+      closeOnEscape={!stored.busy}
+      closeButtonProps={{ 'aria-label': t('Close Mermaid') }}
+    >
+      <Group justify="flex-end" gap="xs" mb="xs" wrap="wrap">
+        {hasDiagramAssistant && (
           <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>
-        </Group>
-      )}
-      {hasDiagramAssistant && assistantOpen && (
-        <div style={{ marginBottom: 12 }}>
-          <DiagramAssistantSlot context={{
-            paneId: paneMeta?.paneId ?? "Left",
-            spaceId: paneMeta?.spaceId ?? "",
-            noteId: paneMeta?.noteId ?? "",
-            kind: "mermaid",
-            editable: stored.editable,
-            getSource: () => sourceRef.current,
-            applyDraftSource: nextSource => { updateSource(nextSource); setDirty(true); },
-            saveAndApplySource: async nextSource => {
-              updateSource(nextSource);
-              const saved = await stored.saveData(nextSource);
-              if (saved) { setDirty(false); setAssistantOpen(false); setOpened(false); }
-              return saved;
-            },
-            captureCandidate: candidateSource => captureDiagram("mermaid", candidateSource, { theme: computedColorScheme }),
-          }}/>
+        )}
+        <Button size="compact-sm" variant="default" disabled={stored.busy} onClick={() => void close()}>{t("Cancel")}</Button>
+        <Button size="compact-sm" loading={stored.busy} disabled={!stored.editable} onClick={() => void save()}>{t("Save to note")}</Button>
+      </Group>
+      <div className="note-diagram-split" data-assistant-open={hasDiagramAssistant && assistantOpen ? "true" : undefined}>
+        <div className="note-diagram-main">
+          <Textarea label={t("Mermaid source")} value={source} onChange={event => { updateSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
+          {modalPreview && <div className={classes.mermaid} aria-label={t("Preview")} dangerouslySetInnerHTML={{ __html: modalPreview }}/>}
+          {modalPreviewError && <p className={classes.error} role="alert">{modalPreviewError}</p>}
+          {stored.error && <p role="alert">{stored.error}</p>}
         </div>
-      )}
-      <Textarea label={t("Mermaid source")} value={source} onChange={event => { updateSource(event.currentTarget.value); setDirty(true); }} readOnly={!stored.editable || stored.busy} autosize minRows={8}/>
-      {modalPreview && <div className={classes.mermaid} aria-label={t("Preview")} dangerouslySetInnerHTML={{ __html: modalPreview }}/>}
-      {modalPreviewError && <p className={classes.error} role="alert">{modalPreviewError}</p>}
-      {stored.error && <p role="alert">{stored.error}</p>}
-      <Group justify="flex-end" gap="xs" mt="sm"><Button variant="default" disabled={stored.busy} onClick={() => void close()}>{t("Cancel")}</Button><Button loading={stored.busy} disabled={!stored.editable} onClick={() => void save()}>{t("Save")}</Button></Group>
+        {hasDiagramAssistant && assistantOpen && (
+          <div className="note-diagram-aside">
+            <DiagramAssistantSlot context={{
+              paneId: paneMeta?.paneId ?? "Left",
+              spaceId: paneMeta?.spaceId ?? "",
+              noteId: paneMeta?.noteId ?? "",
+              kind: "mermaid",
+              editable: stored.editable,
+              getSource: () => sourceRef.current,
+              applyDraftSource: nextSource => { updateSource(nextSource); setDirty(true); },
+              saveAndApplySource: async nextSource => {
+                updateSource(nextSource);
+                const saved = await stored.saveData(nextSource);
+                if (saved) { setDirty(false); setAssistantOpen(false); setOpened(false); }
+                return saved;
+              },
+              captureCandidate: candidateSource => captureDiagram("mermaid", candidateSource, { theme: computedColorScheme }),
+            }}/>
+          </div>
+        )}
+      </div>
     </Modal>
   </NodeViewWrapper>;
 }

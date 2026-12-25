@@ -112,7 +112,7 @@ it('renders translated Korean titles, descriptions, and live status in CommandLi
   );
 
   const listbox = screen.getByRole('listbox', { name: '슬래시 명령어' });
-  const basicGroup = within(listbox).getByRole('group', { name: '기본' });
+  const basicGroup = within(listbox).getByRole('group', { name: '텍스트 · 목록' });
   expect(basicGroup).toBeTruthy();
   const options = within(listbox).getAllByRole('option');
   expect(options).toHaveLength(flatItems.length);
@@ -127,7 +127,8 @@ it('renders translated Korean titles, descriptions, and live status in CommandLi
   });
 
   const listboxText = listbox.textContent ?? '';
-  expect(listboxText).toContain('기본');
+  expect(listboxText).toContain('텍스트 · 목록');
+  expect(listboxText).toContain('그림 · 수식 · 파일');
   expect(listboxText).not.toMatch(/\bbasic\b/i);
   for (const item of flatItems) {
     expect(listboxText).not.toContain(item.title);

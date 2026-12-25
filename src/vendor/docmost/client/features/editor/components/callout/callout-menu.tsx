@@ -97,9 +97,13 @@ export function CalloutMenu({ editor, appendTo }: EditorMenuProps) {
       updateDelay={0}
       getReferencedVirtualElement={getReferencedVirtualElement}
       options={{
-        placement: "bottom",
-        // offset: 233, //      //         offset: [0, 10],
-        flip: false,
+        placement: "top",
+        offset: { mainAxis: 8 },
+        flip: {
+          fallbackPlacements: ["top", "bottom"],
+          padding: { top: 52, left: 8, right: 8, bottom: 72 },
+        },
+        shift: { padding: 8, crossAxis: true },
       }}
       shouldShow={shouldShow}
     >

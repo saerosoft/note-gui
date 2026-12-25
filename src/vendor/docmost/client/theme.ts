@@ -43,7 +43,7 @@ export const theme = createTheme({
   components: {
     Tooltip: Tooltip.extend({
       defaultProps: {
-        events: { hover: true, focus: true, touch: false },
+        events: { hover: true, focus: false, touch: false },
         withinPortal: true,
         position: "top",
         floatingStrategy: "fixed",

@@ -157,57 +157,62 @@ export default function DrawioView(props: NodeViewProps) {
             {hasDiagramAssistant && (
               <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>
             )}
+            <Button size="compact-sm" variant="default" disabled={stored.busy} onClick={() => void handleClose()}>{t("Cancel")}</Button>
+            <Button size="compact-sm" onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!canSave}>{t("Save to note")}</Button>
             <Modal.CloseButton aria-label={t("Close drawing")} disabled={stored.busy}/>
           </Group>
         </Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
-          {hasDiagramAssistant && assistantOpen && (
-            <div style={{ marginBottom: 12 }}>
-              <DiagramAssistantSlot context={{
-                paneId: paneMeta?.paneId ?? "Left",
-                spaceId: paneMeta?.spaceId ?? "",
-                noteId: paneMeta?.noteId ?? "",
-                kind: "drawio",
-                editable: stored.editable,
-                getSource: () => xml.current,
-                applyDraftSource: applyDraftXml,
-                saveAndApplySource: async nextXml => {
-                  applyDraftXml(nextXml);
-                  return apply(nextXml);
-                },
-                captureCandidate: candidateSource => captureDiagram("drawio", candidateSource, { theme: computedColorSchemeRef.current, drawioOrigin: originRef.current }),
-              }}/>
+          <div className="note-diagram-split note-diagram-split-full" data-assistant-open={hasDiagramAssistant && assistantOpen ? "true" : undefined}>
+            <div className="note-diagram-main">
+              {origin ? <>
+                <Text size="xs" c="dimmed" className="drawio-origin-note">{t("Diagrams are edited on {{host}}", { host: originHost })}</Text>
+                {frameStatus === "unreachable" && (
+                  <div className="drawio-unreachable" role="alert">
+                    <Text size="sm">{t("Could not connect to the Draw.io editor. You can retry or edit the XML source below.")}</Text>
+                    <Group gap="xs" mt="xs">
+                      <Button size="xs" variant="default" onClick={retryFrame}>{t("Retry")}</Button>
+                      <Button size="xs" variant="subtle" onClick={openXmlSource}>{t("View XML source")}</Button>
+                    </Group>
+                  </div>
+                )}
+                <div className="drawio-stage" hidden={frameStatus === "unreachable"}>
+                  {frameStatus === "loading" && (
+                    <div className="drawio-loading" role="status" aria-live="polite">
+                      <Loader size="sm"/>
+                      <Text size="sm" c="dimmed">{t("Loading Draw.io editor…")}</Text>
+                    </div>
+                  )}
+                  <iframe key={`${origin}:${reloadCount}`} ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&configure=1&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&lang=${drawioLang}&noSaveBtn=1&noExitBtn=1&saveAndExit=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
+                    sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas" onError={() => setFrameStatus("unreachable")}/>
+                </div>
+              </>
+                : <Text>{t("The Draw.io editor address is not configured. You can edit the XML source.")}</Text>}
+              <details ref={sourceDetailsRef} className="drawio-source" open={!origin || frameStatus === "unreachable" || undefined}><summary>{t("View XML source")}</summary>
+                <Textarea ref={sourceInputRef} label="Draw.io XML" value={initialXML} readOnly={!xmlEditable} autosize minRows={8} maxRows={12}
+                  onChange={event => { xml.current = event.currentTarget.value; setInitialXML(xml.current); setDirty(true); }}/>
+              </details>
+              {(stored.error || messageError) && <Text role="alert" c="red">{stored.error || messageError}</Text>}
             </div>
-          )}
-          {origin ? <>
-            <Text size="xs" c="dimmed" className="drawio-origin-note">{t("Diagrams are edited on {{host}}", { host: originHost })}</Text>
-            {frameStatus === "unreachable" && (
-              <div className="drawio-unreachable" role="alert">
-                <Text size="sm">{t("Could not connect to the Draw.io editor. You can retry or edit the XML source below.")}</Text>
-                <Group gap="xs" mt="xs">
-                  <Button size="xs" variant="default" onClick={retryFrame}>{t("Retry")}</Button>
-                  <Button size="xs" variant="subtle" onClick={openXmlSource}>{t("View XML source")}</Button>
-                </Group>
+            {hasDiagramAssistant && assistantOpen && (
+              <div className="note-diagram-aside">
+                <DiagramAssistantSlot context={{
+                  paneId: paneMeta?.paneId ?? "Left",
+                  spaceId: paneMeta?.spaceId ?? "",
+                  noteId: paneMeta?.noteId ?? "",
+                  kind: "drawio",
+                  editable: stored.editable,
+                  getSource: () => xml.current,
+                  applyDraftSource: applyDraftXml,
+                  saveAndApplySource: async nextXml => {
+                    applyDraftXml(nextXml);
+                    return apply(nextXml);
+                  },
+                  captureCandidate: candidateSource => captureDiagram("drawio", candidateSource, { theme: computedColorSchemeRef.current, drawioOrigin: originRef.current }),
+                }}/>
               </div>
             )}
-            <div className="drawio-stage" hidden={frameStatus === "unreachable"}>
-              {frameStatus === "loading" && (
-                <div className="drawio-loading" role="status" aria-live="polite">
-                  <Loader size="sm"/>
-                  <Text size="sm" c="dimmed">{t("Loading Draw.io editor…")}</Text>
-                </div>
-              )}
-              <iframe key={`${origin}:${reloadCount}`} ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&configure=1&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&lang=${drawioLang}&noSaveBtn=1&noExitBtn=1&saveAndExit=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
-                sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas" onError={() => setFrameStatus("unreachable")}/>
-            </div>
-          </>
-            : <Text>{t("The Draw.io editor address is not configured. You can edit the XML source.")}</Text>}
-          <details ref={sourceDetailsRef} className="drawio-source" open={!origin || frameStatus === "unreachable" || undefined}><summary>{t("View XML source")}</summary>
-            <Textarea ref={sourceInputRef} label="Draw.io XML" value={initialXML} readOnly={!xmlEditable} autosize minRows={8} maxRows={12}
-              onChange={event => { xml.current = event.currentTarget.value; setInitialXML(xml.current); setDirty(true); }}/>
-          </details>
-          {(stored.error || messageError) && <Text role="alert" c="red">{stored.error || messageError}</Text>}
-          <Group justify="flex-end" gap="xs" mt="sm"><Button variant="default" disabled={stored.busy} onClick={() => void handleClose()}>{t("Cancel")}</Button><Button onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!canSave}>{t("Save")}</Button></Group>
+          </div>
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>

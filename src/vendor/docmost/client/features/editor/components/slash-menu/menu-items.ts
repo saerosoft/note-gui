@@ -3,10 +3,12 @@ import type { CommandProps, SlashMenuGroupedItemsType } from "./types";
 import { docmostI18n as i18n } from "@knowledge/docmost/i18n";
 import { insertAndOpen } from "@knowledge/docmost/diagramOpenRequest";
 
-const CommandGroups: SlashMenuGroupedItemsType = { basic: [
+const CommandGroups: SlashMenuGroupedItemsType = {
+  "Text & lists": [
     {
       title: "Text",
       description: "Just start typing with plain text.",
+      group: "Text & lists",
       searchTerms: ["p", "paragraph"],
       icon: IconTypography,
       command: ({ editor, range }: CommandProps) => {
@@ -19,17 +21,9 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       },
     },
     {
-      title: "To-do list",
-      description: "Track tasks with a to-do list.",
-      searchTerms: ["todo", "task", "list", "check", "checkbox"],
-      icon: IconCheckbox,
-      command: ({ editor, range }: CommandProps) => {
-        editor.chain().focus().deleteRange(range).toggleTaskList().run();
-      },
-    },
-    {
       title: "Heading 1",
       description: "Big section heading.",
+      group: "Text & lists",
       searchTerms: ["title", "big", "large"],
       icon: IconH1,
       command: ({ editor, range }: CommandProps) => {
@@ -44,6 +38,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
       title: "Heading 2",
       description: "Medium section heading.",
+      group: "Text & lists",
       searchTerms: ["subtitle", "medium"],
       icon: IconH2,
       command: ({ editor, range }: CommandProps) => {
@@ -58,6 +53,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
       title: "Heading 3",
       description: "Small section heading.",
+      group: "Text & lists",
       searchTerms: ["subtitle", "small"],
       icon: IconH3,
       command: ({ editor, range }: CommandProps) => {
@@ -70,8 +66,19 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
       },
     },
     {
+      title: "To-do list",
+      description: "Track tasks with a to-do list.",
+      group: "Text & lists",
+      searchTerms: ["todo", "task", "list", "check", "checkbox"],
+      icon: IconCheckbox,
+      command: ({ editor, range }: CommandProps) => {
+        editor.chain().focus().deleteRange(range).toggleTaskList().run();
+      },
+    },
+    {
       title: "Bullet list",
       description: "Create a simple bullet list.",
+      group: "Text & lists",
       searchTerms: ["unordered", "point", "list"],
       icon: IconList,
       command: ({ editor, range }: CommandProps) => {
@@ -81,60 +88,28 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
       title: "Numbered list",
       description: "Create a list with numbering.",
+      group: "Text & lists",
       searchTerms: ["numbered", "ordered", "list", "ol"],
       icon: IconListNumbers,
       command: ({ editor, range }: CommandProps) => {
         editor.chain().focus().deleteRange(range).toggleOrderedList().run();
       },
     },
+  ],
+  "Blocks": [
     {
       title: "Quote",
       description: "Create block quote.",
+      group: "Blocks",
       searchTerms: ["blockquote", "quotes"],
       icon: IconBlockquote,
       command: ({ editor, range }: CommandProps) =>
         editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
     },
     {
-      title: "Code block",
-      description: "Insert code snippet.",
-      searchTerms: ["code", "codeblock"],
-      icon: IconCode,
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
-    },
-    {
-      title: "Divider",
-      description: "Insert horizontal rule divider",
-      searchTerms: ["horizontal rule", "hr"],
-      icon: IconMenu4,
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
-    },
-    {
-      title: "Page break",
-      description: "Insert a page break for printing.",
-      searchTerms: ["page", "break", "pagebreak", "print"],
-      icon: IconPageBreak,
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).setPageBreak().run(),
-    },
-    {
-      title: "Table",
-      description: "Insert a table.",
-      searchTerms: ["table", "rows", "columns"],
-      icon: IconTable,
-      command: ({ editor, range }: CommandProps) =>
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-          .run(),
-    },
-    {
       title: "Callout",
       description: "Insert callout notice.",
+      group: "Blocks",
       searchTerms: [
         "callout",
         "notice",
@@ -150,8 +125,79 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
         editor.chain().focus().deleteRange(range).toggleCallout().run(),
     },
     {
+      title: "Code block",
+      description: "Insert code snippet.",
+      group: "Blocks",
+      searchTerms: ["code", "codeblock"],
+      icon: IconCode,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
+    },
+    {
+      title: "Table",
+      description: "Insert a table.",
+      group: "Blocks",
+      searchTerms: ["table", "rows", "columns"],
+      icon: IconTable,
+      command: ({ editor, range }: CommandProps) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+          .run(),
+    },
+    {
+      title: "Divider",
+      description: "Insert horizontal rule divider",
+      group: "Blocks",
+      searchTerms: ["horizontal rule", "hr"],
+      icon: IconMenu4,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
+    },
+    {
+      title: "Page break",
+      description: "Insert a page break for printing.",
+      group: "Blocks",
+      searchTerms: ["page", "break", "pagebreak", "print"],
+      icon: IconPageBreak,
+      command: ({ editor, range }: CommandProps) =>
+        editor.chain().focus().deleteRange(range).setPageBreak().run(),
+    },
+  ],
+  "Diagrams, formulas & files": [
+    {
+      title: "Mermaid diagram",
+      description: "Insert a Mermaid flowchart, sequence, or ER diagram.",
+      group: "Diagrams, formulas & files",
+      searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "chart", "머메이드", "다이어그램", "차트"],
+      icon: IconChartDots,
+      command: ({ editor, range }: CommandProps) =>
+        insertAndOpen(editor, "mermaid", range),
+    },
+    {
+      title: "Excalidraw drawing",
+      description: "Insert an interactive hand-drawn Excalidraw canvas.",
+      group: "Diagrams, formulas & files",
+      searchTerms: ["excalidraw", "drawing", "sketch", "whiteboard", "드로잉", "스케치", "화이트보드", "그림"],
+      icon: IconBrush,
+      command: ({ editor, range }: CommandProps) =>
+        insertAndOpen(editor, "excalidraw", range),
+    },
+    {
+      title: "Draw.io diagram",
+      description: "Insert a Draw.io architecture or technical diagram.",
+      group: "Diagrams, formulas & files",
+      searchTerms: ["drawio", "draw.io", "diagram", "architecture", "드로우", "아키텍처", "도식"],
+      icon: IconSitemap,
+      command: ({ editor, range }: CommandProps) =>
+        insertAndOpen(editor, "drawio", range),
+    },
+    {
       title: "Formula",
       description: "Insert a formula on a line of its own.",
+      group: "Diagrams, formulas & files",
       searchTerms: ["formula", "math", "equation", "latex", "katex", "수식", "공식"],
       icon: IconMath,
       command: ({ editor, range }: CommandProps) => insertAndOpen(editor, "blockMath", range),
@@ -159,6 +205,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
       title: "Inline formula",
       description: "Insert a formula into the sentence.",
+      group: "Diagrams, formulas & files",
       searchTerms: ["formula", "math", "equation", "latex", "katex", "수식", "공식"],
       icon: IconMathFunction,
       command: ({ editor, range }: CommandProps) => insertAndOpen(editor, "inlineMath", range),
@@ -166,6 +213,7 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
     {
       title: "Attach file",
       description: "Upload and embed a file or image inline in this note.",
+      group: "Diagrams, formulas & files",
       searchTerms: ["file", "attachment", "upload", "pdf", "docx", "image", "파일", "첨부", "업로드"],
       icon: IconPaperclip,
       command: ({ editor, range }: CommandProps) => {
@@ -175,31 +223,8 @@ const CommandGroups: SlashMenuGroupedItemsType = { basic: [
         }
       },
     },
-    {
-      title: "Mermaid diagram",
-      description: "Insert a Mermaid flowchart, sequence, or ER diagram.",
-      searchTerms: ["mermaid", "diagram", "flowchart", "sequence", "chart", "머메이드", "다이어그램", "차트"],
-      icon: IconChartDots,
-      command: ({ editor, range }: CommandProps) =>
-        insertAndOpen(editor, "mermaid", range),
-    },
-    {
-      title: "Excalidraw drawing",
-      description: "Insert an interactive hand-drawn Excalidraw canvas.",
-      searchTerms: ["excalidraw", "drawing", "sketch", "whiteboard", "드로잉", "스케치", "화이트보드", "그림"],
-      icon: IconBrush,
-      command: ({ editor, range }: CommandProps) =>
-        insertAndOpen(editor, "excalidraw", range),
-    },
-    {
-      title: "Draw.io diagram",
-      description: "Insert a Draw.io architecture or technical diagram.",
-      searchTerms: ["drawio", "draw.io", "diagram", "architecture", "드로우", "아키텍처", "도식"],
-      icon: IconSitemap,
-      command: ({ editor, range }: CommandProps) =>
-        insertAndOpen(editor, "drawio", range),
-    },
-] };
+  ],
+};
 
 export const getSuggestionItems = ({
   query,

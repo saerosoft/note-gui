@@ -106,17 +106,17 @@ export const TableMenu = React.memo(
           if (element) element.style.zIndex = "35";
         }}
         options={{
-          placement: "bottom",
+          placement: "top",
           offset: {
-            mainAxis: 15,
+            mainAxis: 8,
           },
           flip: {
-            fallbackPlacements: ["bottom", "top"],
-            padding: { top: 35 + 15, left: 8, right: 8, bottom: -Infinity },
+            fallbackPlacements: ["top", "bottom"],
+            padding: { top: 52, left: 8, right: 8, bottom: 72 },
             boundary: editor.options.element as HTMLElement,
           },
           shift: {
-            padding: 8 + 15,
+            padding: 8,
             crossAxis: true,
           },
         }}

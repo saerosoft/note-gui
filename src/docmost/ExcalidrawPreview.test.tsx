@@ -136,7 +136,7 @@ it('uses the GUI language and reserves Escape for canvas editing while guarding 
   await waitFor(() => expect(question()?.textContent).toContain('여기서 바꾼 내용은 아직 노트에 들어가지 않았습니다.'));
   await answer('취소');
   expect(screen.getByRole('dialog')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
   await waitFor(() => expect(saveData).toHaveBeenCalledExactlyOnceWith('edited scene bytes'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
@@ -148,7 +148,7 @@ it('keeps an authorized read-only preview visible and disables drawing writes', 
   render(view()); await screen.findByRole('img');
   fireEvent.click(screen.getByRole('button', { name: '드로잉 보기' }));
   await screen.findByRole('dialog');
-  expect(screen.getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: '노트에 저장' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByRole('textbox', { name: 'Canvas text' }).hasAttribute('readonly')).toBe(true);
   expect(saveData).not.toHaveBeenCalled();
 });

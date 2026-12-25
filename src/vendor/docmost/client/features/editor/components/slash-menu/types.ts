@@ -6,10 +6,13 @@ export type CommandListProps = CommandProps & {
   items: SlashMenuGroupedItemsType;
   command: (item: SlashMenuItemType) => void;
   listId: string;
+  phoneSheet?: boolean;
+  onDismiss?: () => void;
 };
 export type SlashMenuItemType = {
   title: string;
   description: string;
+  group?: string;
   icon: ComponentType<{ size?: number }>;
   searchTerms: string[];
   command: (props: CommandProps) => void;

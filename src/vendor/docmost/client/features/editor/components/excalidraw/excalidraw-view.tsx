@@ -147,45 +147,55 @@ export default function ExcalidrawView(props: NodeViewProps) {
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
-    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={false} zIndex={1400}>
-      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Excalidraw</Modal.Title><Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/></Modal.Header><Modal.Body pos="relative">
-        <LoadingOverlay visible={stored.busy}/>
-        <Group justify="flex-end" wrap="nowrap" bg="var(--mantine-color-body)" p="xs">
-          {hasDiagramAssistant && (
-            <Button onClick={() => setAssistantOpen(value => !value)} variant={assistantOpen ? "filled" : "light"} size="compact-sm">{t("AI diagram assistant")}</Button>
-          )}
-          <Button onClick={() => void handleClose()} variant="default" size="compact-sm" disabled={stored.busy}>{t("Cancel")}</Button>
-          <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save")}</Button>
-        </Group>
-        {(stored.error || loadError) && <Text role="alert" c="red">{stored.error || loadError}</Text>}
-        {hasDiagramAssistant && assistantOpen && (
-          <div style={{ marginBottom: 12 }}>
-            <DiagramAssistantSlot context={{
-              paneId: paneMeta?.paneId ?? "Left",
-              spaceId: paneMeta?.spaceId ?? "",
-              noteId: paneMeta?.noteId ?? "",
-              kind: "excalidraw",
-              editable: stored.editable,
-              getSource: getCurrentSource,
-              applyDraftSource: applyAssistantSource,
-              saveAndApplySource: async nextSource => {
-                if (!(await applyAssistantSource(nextSource))) return false;
-                const saved = await stored.saveData(nextSource);
-                if (saved) { setDirty(false); setAssistantOpen(false); close(); }
-                return saved;
-              },
-              captureCandidate: candidateSource => captureDiagram("excalidraw", candidateSource, { theme: computedColorScheme }),
-            }}/>
+    <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={false} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
+      <Modal.Overlay/><Modal.Content>
+        <Modal.Header className="drawio-dialog-header">
+          <Modal.Title>Excalidraw</Modal.Title>
+          <Group gap="xs" wrap="nowrap" className="drawio-dialog-header-actions">
+            {hasDiagramAssistant && (
+              <Button onClick={() => setAssistantOpen(value => !value)} variant={assistantOpen ? "filled" : "light"} size="compact-sm">{t("AI diagram assistant")}</Button>
+            )}
+            <Button onClick={() => void handleClose()} variant="default" size="compact-sm" disabled={stored.busy}>{t("Cancel")}</Button>
+            <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save to note")}</Button>
+            <Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/>
+          </Group>
+        </Modal.Header>
+        <Modal.Body pos="relative" className="drawio-workspace">
+          <LoadingOverlay visible={stored.busy}/>
+          {(stored.error || loadError) && <Text role="alert" c="red" mb="xs">{stored.error || loadError}</Text>}
+          <div className="note-diagram-split note-diagram-split-full" data-assistant-open={hasDiagramAssistant && assistantOpen ? "true" : undefined}>
+            <div className="note-diagram-main note-diagram-canvas-host">
+              <Suspense fallback={<Text role="status">{t("Loading editor…")}</Text>}>
+                {excalidrawData && <ExcalidrawComponent langCode={excalidrawLanguageCode(i18n.resolvedLanguage || i18n.language)} excalidrawAPI={handleExcalidrawAPI} onChange={(elements, _appState, files) => {
+                  const fingerprint = `${elements.length}:${elements.reduce((sum, element) => sum + (element.version || 0), 0)}:${Object.keys(files).length}`;
+                  if (isInitialLoadRef.current) { lastFingerprintRef.current = fingerprint; isInitialLoadRef.current = false; return; }
+                  if (fingerprint !== lastFingerprintRef.current) { lastFingerprintRef.current = fingerprint; setDirty(true); }
+                }} initialData={{ ...excalidrawData, scrollToContent: true }} theme={computedColorScheme} viewModeEnabled={!stored.editable}/>}
+              </Suspense>
+            </div>
+            {hasDiagramAssistant && assistantOpen && (
+              <div className="note-diagram-aside">
+                <DiagramAssistantSlot context={{
+                  paneId: paneMeta?.paneId ?? "Left",
+                  spaceId: paneMeta?.spaceId ?? "",
+                  noteId: paneMeta?.noteId ?? "",
+                  kind: "excalidraw",
+                  editable: stored.editable,
+                  getSource: getCurrentSource,
+                  applyDraftSource: applyAssistantSource,
+                  saveAndApplySource: async nextSource => {
+                    if (!(await applyAssistantSource(nextSource))) return false;
+                    const saved = await stored.saveData(nextSource);
+                    if (saved) { setDirty(false); setAssistantOpen(false); close(); }
+                    return saved;
+                  },
+                  captureCandidate: candidateSource => captureDiagram("excalidraw", candidateSource, { theme: computedColorScheme }),
+                }}/>
+              </div>
+            )}
           </div>
-        )}
-        <div style={{ height: assistantOpen ? "60vh" : "80vh" }}><Suspense fallback={<Text role="status">{t("Loading editor…")}</Text>}>
-          {excalidrawData && <ExcalidrawComponent langCode={excalidrawLanguageCode(i18n.resolvedLanguage || i18n.language)} excalidrawAPI={handleExcalidrawAPI} onChange={(elements, _appState, files) => {
-            const fingerprint = `${elements.length}:${elements.reduce((sum, element) => sum + (element.version || 0), 0)}:${Object.keys(files).length}`;
-            if (isInitialLoadRef.current) { lastFingerprintRef.current = fingerprint; isInitialLoadRef.current = false; return; }
-            if (fingerprint !== lastFingerprintRef.current) { lastFingerprintRef.current = fingerprint; setDirty(true); }
-          }} initialData={{ ...excalidrawData, scrollToContent: true }} theme={computedColorScheme} viewModeEnabled={!stored.editable}/>} 
-        </Suspense></div>
-      </Modal.Body></Modal.Content>
+        </Modal.Body>
+      </Modal.Content>
     </Modal.Root>
     <Card radius="md" onClick={event => event.detail === 2 && void handleOpen()} p="xs" withBorder className={clsx(props.selected && "ProseMirror-selectednode")}>
       <ExcalidrawPreview source={stored.loaded ? stored.source : undefined} theme={computedColorScheme}/>

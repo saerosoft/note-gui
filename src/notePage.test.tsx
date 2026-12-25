@@ -153,7 +153,7 @@ describe('nothing hides, blocks or loses the rest of a note', () => {
     fireEvent.click(await screen.findByRole('button', { name: '원본 편집' }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Mermaid 원본' }), { target: { value: 'graph TD\n  A --> C' } });
     await pass(1_000);
-    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    fireEvent.click(screen.getByRole('button', { name: '노트에 저장' }));
     await pass(100);
     if (!server.files.length) fireEvent.click(within(question()!).getByRole('button', { name: '그래도 저장' }));
     await pass(3_000);
