@@ -244,7 +244,7 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
           </div>
         </>;
       }}</GlobalAppShell>
-      {searchOpened && spaceId && access.ready && !access.refreshing && !access.failure && <Modal opened onClose={() => setSearchOpened(false)} title={t('Search notes')} centered>
+      {searchOpened && spaceId && access.ready && !access.refreshing && !access.failure && <Modal opened onClose={() => setSearchOpened(false)} title={t('Search notes')} centered zIndex={1500}>
         <NotePicker key={spaceId} api={api} spaceId={spaceId} label={t('Note title')} selected={null}
           onSelect={note => { if (note) { open(note.id); setSearchOpened(false); } }}/>
       </Modal>}
