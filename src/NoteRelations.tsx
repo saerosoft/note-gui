@@ -4,8 +4,9 @@ import type { Note, NoteCoreApi, NoteRelationsApi, NoteSummary, Page, Relation, 
 import { NotePicker } from './NotePicker';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from './access';
+import { formatFailure } from './connection';
 import { activeNoteLocale } from './docmost/i18n';
-import { HostLink, useNoteAccess } from './hostRuntime';
+import { HostLink, useNoteAccess, useNoteHost } from './hostRuntime';
 import { ask } from './ask';
 import { undoable } from './undoable';
 import { useShortDateTime } from './dateTime';
@@ -34,6 +35,9 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   const { t } = useTranslation();
   const relationApi = suppliedRelations ?? api as NoteCoreApi & NoteRelationsApi;
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
+  const host = useNoteHost();
+  const readOffline = () => Boolean(host.isOffline?.()) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [offline, setOffline] = useState(readOffline);
   const short = useShortDateTime();
   /** Taken away here; the server hears of it when the time to undo is over. */
   const [removed, setRemoved] = useState<string[]>([]);
@@ -69,8 +73,18 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       generation.current++; setLoaded(false); setRelations({ items: [], nextCursor: null }); setTarget(null);
       setRefresh(value => value + 1);
     });
-    return () => { mounted.current = false; generation.current++; off(); stopRefresh(); };
-  }, []);
+    const syncOffline = () => setOffline(Boolean(host.isOffline?.()) || (typeof navigator !== 'undefined' && navigator.onLine === false));
+    syncOffline();
+    window.addEventListener('online', syncOffline);
+    window.addEventListener('offline', syncOffline);
+    window.addEventListener('note-host-controls-changed', syncOffline);
+    return () => {
+      mounted.current = false; generation.current++; off(); stopRefresh();
+      window.removeEventListener('online', syncOffline);
+      window.removeEventListener('offline', syncOffline);
+      window.removeEventListener('note-host-controls-changed', syncOffline);
+    };
+  }, [host]);
   useEffect(() => {
     if (revoked.current) return;
     let alive = true;
@@ -109,13 +123,28 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
     }, true);
   }
   function remove(relation: Relation) {
+    if (offline) return;
+    const fallback = t('Could not unlink “{{title}}”. Please try again.', { title: relation.title });
     const back = () => { if (mounted.current) setRemoved(values => values.filter(id => id !== relation.id)); };
     setRemoved(values => [...values, relation.id]);
     undoable({
       text: t('Unlinked “{{title}}”', { title: relation.title }),
       undo: back,
-      settle: () => void relationApi.removeRelation!(relation.id, relation.revision).then(async () => { if (current()) onRevision(await api.note(note.id)); })
-        .catch(failure => { back(); if (current()) setError((failure as Error).message); }),
+      failureMessage: fallback,
+      settle: async () => {
+        try {
+          await relationApi.removeRelation!(relation.id, relation.revision);
+          if (current()) onRevision(await api.note(note.id));
+        } catch (failure) {
+          back();
+          const message = formatFailure(failure, fallback);
+          if (current()) {
+            setError(message);
+            return;
+          }
+          throw new Error(message);
+        }
+      },
     });
   }
   const shown = relations.items.filter(value => !removed.includes(value.id));
@@ -139,7 +168,10 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
         <Button size="xs" disabled={busy || !loaded} onClick={() => void decide(value, 'ACCEPTED')}>{t('Accept relation')}</Button>
         <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => void decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
       </Group>}
-      {note.canEdit && value.reviewState !== 'PROPOSED' && relationApi.removeRelation && <Button size="compact-xs" variant="subtle" color="gray" disabled={busy || !loaded} aria-label={t('Unlink {{title}}', { title: value.title })} onClick={() => remove(value)}>{t('Unlink')}</Button>}
+      {note.canEdit && value.reviewState !== 'PROPOSED' && relationApi.removeRelation && <>
+        <Button size="compact-xs" variant="subtle" color="gray" disabled={busy || !loaded || offline} title={offline ? t('Unlinking is available while online.') : undefined} aria-label={t('Unlink {{title}}', { title: value.title })} onClick={() => remove(value)}>{t('Unlink')}</Button>
+        {offline && <p className="context-muted">{t('Unlinking is available while online.')}</p>}
+      </>}
     </article>)}
     {!shown.length && !busy && !error && <p>{t('No relations yet.')}</p>}
     {relations.nextCursor !== null && <Button disabled={busy || !loaded} onClick={() => { if (loaded) void perform(async isCurrent => {

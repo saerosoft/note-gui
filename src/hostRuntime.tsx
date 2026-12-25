@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, createNoteAccess, legacyAccess } from './access';
+import { errorCode } from './connection';
 import { clearSpaceCachedDrafts } from './draftCache';
 import type { NoteCoreGuiOptions, NoteDestination, NoteHost } from './host';
 import type { NoteCoreApi, NoteKnowledgeContextApi, NoteRelationsApi, Space } from './model';
@@ -12,6 +13,7 @@ export const NoteHostContext = createContext<NoteHost>(emptyHost);
 export const NoteDirtyContext = createContext<(dirty: boolean) => void>(() => {});
 export const NotePolicyContext = createContext<ReadonlyMap<string, NoteContentAccess> | undefined>(undefined);
 const readOperations = new Set(['spaces', 'tree', 'ancestors', 'note', 'findNotes', 'history', 'comments', 'properties', 'files', 'attachment', 'provenance', 'accumulations', 'currentKnowledge', 'accumulationChange', 'findRelationNotes', 'relations', 'relationEvidence', 'contentAccess', 'targets', 'list', 'state']);
+const noteScopedReadOperations = new Set(['note', 'ancestors', 'history', 'comments', 'properties', 'files', 'attachment']);
 // Without the right to change a note its text stays readable; only a refused read takes it away.
 const scopedActionOperations = new Set(['deleteAttachment', 'upload', 'save']);
 const identityLossCodes = ['UNAUTHENTICATED', 'UNAUTHORIZED'];
@@ -25,7 +27,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
   // Access loss retires the drafts of the spaces this mount read; identity loss retires every cached draft.
   const readSpaces = new Set<string>();
   const clearReadSpaceDrafts = () => readSpaces.forEach(spaceId => clearSpaceCachedDrafts(spaceId));
-  interface Refresh { generation: number; pending: Set<Promise<unknown>>; failures: { reason: unknown; core: boolean }[] }
+  interface Refresh { generation: number; pending: Set<Promise<unknown>>; failures: { reason: unknown; core: boolean; noteScoped: boolean }[] }
   let refreshing: Refresh | undefined;
   const notifyRefresh = access.refresh;
   async function refresh(scope: 'host' | 'authority') {
@@ -36,7 +38,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
       let notification!: Promise<void>;
       flushSync(() => { notification = notifyRefresh(); });
       try { await notification; } catch (failure) {
-        if (!cycle.failures.some(value => value.reason === failure)) cycle.failures.push({ reason: failure, core: true });
+        if (!cycle.failures.some(value => value.reason === failure)) cycle.failures.push({ reason: failure, core: true, noteScoped: false });
       }
       for (;;) {
         await Promise.resolve();
@@ -45,9 +47,14 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
         await Promise.allSettled([...cycle.pending]);
       }
       if (cycle.generation !== access.generation) throw new ApiError('Access changed during revalidation.', 'STALE_ACCESS');
-      const coreFailure = cycle.failures.find(value => value.core);
+      // A single revoked note returns NOT_FOUND on its own reads while the workspace stays reachable;
+      // Pane handles that note loss locally so authority refresh must not report a workspace outage.
+      const relevant = scope === 'authority'
+        ? cycle.failures.filter(value => !(value.noteScoped && errorCode(value.reason) === 'NOT_FOUND'))
+        : cycle.failures;
+      const coreFailure = relevant.find(value => value.core);
       if (coreFailure) throw coreFailure.reason;
-      if (scope === 'host' && cycle.failures.length) throw cycle.failures[0].reason;
+      if (scope === 'host' && relevant.length) throw relevant[0].reason;
     } finally { if (refreshing === cycle) refreshing = undefined; }
   }
   access.refresh = () => refresh('host');
@@ -56,7 +63,9 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
       const value = Reflect.get(target, key, receiver);
       if (typeof value !== 'function') return value;
       return (...args: unknown[]) => {
-        const cycle = readOperations.has(String(key)) ? refreshing : undefined;
+        const name = String(key);
+        const cycle = readOperations.has(name) ? refreshing : undefined;
+        const noteScoped = noteScopedReadOperations.has(name);
         const operation = (async () => {
           if (disposed || revoked) throw new ApiError('Access is no longer available.', 'ACCESS_DENIED');
           const generation = access.generation;
@@ -68,7 +77,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
           } catch (failure) {
             if (disposed || generation !== access.generation) throw new ApiError('Access changed while loading.', 'STALE_ACCESS');
             if (core && failure instanceof ApiError) {
-              const revokeCodes = scopedActionOperations.has(String(key))
+              const revokeCodes = scopedActionOperations.has(name)
                 ? ['UNAUTHENTICATED', 'UNAUTHORIZED']
                 : ['ACCESS_DENIED', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'FORBIDDEN'];
               if (revokeCodes.includes(failure.code)) {
@@ -81,7 +90,7 @@ export function createNoteSession(options: NoteCoreGuiOptions) {
         })();
         if (cycle && cycle.generation === access.generation) {
           cycle.pending.add(operation);
-          operation.then(() => cycle.pending.delete(operation), failure => { cycle.pending.delete(operation); cycle.failures.push({ reason: failure, core }); });
+          operation.then(() => cycle.pending.delete(operation), failure => { cycle.pending.delete(operation); cycle.failures.push({ reason: failure, core, noteScoped }); });
         }
         return operation;
       };

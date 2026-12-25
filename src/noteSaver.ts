@@ -1,4 +1,4 @@
-import { ApiError } from './access';
+import { errorCode } from './connection';
 import type { Note, NoteCoreApi } from './model';
 import type { Draft } from './paneState';
 import { acceptSave, refuseSave } from './paneState';
@@ -27,7 +27,7 @@ export interface NoteSaverHost {
 const SOON = 1_500;
 const RETRIES = [2_000, 5_000, 15_000, 30_000, 60_000];
 const DENIED = ['FORBIDDEN', 'ACCESS_DENIED', 'NOT_FOUND'];
-const codeOf = (failure: unknown) => failure instanceof ApiError ? failure.code : '';
+const codeOf = errorCode;
 
 /**
  * Saves the notes of one pane. Every note has one request at a time. A request whose answer got lost is repeated with the same
@@ -128,7 +128,7 @@ export class NoteSaver {
         const code = codeOf(failure);
         if (code === 'CONFLICT' && conflicts++ < 5) {
           try { await this.host.join(id, await this.host.api.note(id)); continue; }
-          catch (reason) { return codeOf(reason) === 'NOT_FOUND' ? this.#lost(id) : this.#fail(id, reason, true); }
+          catch (reason) { return DENIED.includes(codeOf(reason)) ? this.#lost(id) : this.#fail(id, reason, true); }
         }
         // The rights were read again meanwhile, so the answer was dropped; the same key brings it back.
         if (code === 'STALE_ACCESS' && stale++ < 3) continue;
@@ -153,7 +153,7 @@ export class NoteSaver {
       this.#state(id, 'refused', failure as Error);
       return false;
     } catch (reason) {
-      return codeOf(reason) === 'NOT_FOUND' ? this.#lost(id) : this.#fail(id, reason, true);
+      return DENIED.includes(codeOf(reason)) ? this.#lost(id) : this.#fail(id, reason, true);
     }
   }
 

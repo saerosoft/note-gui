@@ -60,5 +60,7 @@
   "New version available": "새 버전이 있습니다",
   "View": "보기",
   "AI response in progress": "AI 응답 작성 중",
-  "AI response ready": "AI 응답 준비됨"
+  "AI response ready": "AI 응답 준비됨",
+  "Could not delete the attachment. Please try again.": "첨부파일을 삭제하지 못했습니다. 다시 시도해 주세요.",
+  "The action could not be completed. Please try again.": "작업을 완료하지 못했습니다. 다시 시도해 주세요."
 }

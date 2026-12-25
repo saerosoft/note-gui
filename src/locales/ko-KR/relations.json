@@ -113,6 +113,8 @@
   "Replaces this note": "이 노트를 대체함",
   "Unlink {{title}}": "{{title}} 연결 해제",
   "Unlinked “{{title}}”": "“{{title}}” 연결을 해제했습니다",
+  "Unlinking is available while online.": "온라인에서 연결을 해제할 수 있습니다",
+  "Could not unlink “{{title}}”. Please try again.": "“{{title}}” 연결을 해제하지 못했습니다. 다시 시도해 주세요.",
   "This note is linked already.": "이미 연결된 노트입니다.",
   "Deleted the property “{{name}}”": "“{{name}}” 속성을 삭제했습니다",
   "Waiting to be read": "텍스트 읽기 대기 중",

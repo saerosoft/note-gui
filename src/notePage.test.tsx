@@ -19,6 +19,8 @@ class Server {
   gate: Promise<void> | undefined;
   reading: Promise<void> | undefined;
   answer: 'ok' | 'offline' | 'lost' | 'stale' | 'forbidden' = 'ok';
+  accessEpoch = 1;
+  filesNotFound = false;
   files: [string, string][] = [];
   constructor(...notes: [string, string, ...string[]][]) { for (const [id, title, ...text] of notes) this.notes.set(id, this.#note(id, title, doc(...text), 1)); }
   #note(id: string, title: string, bodyJson: JSONContent, revision: number): Note {
@@ -45,7 +47,7 @@ class Server {
   api(): NoteCoreApi {
     const page = { items: [], nextCursor: null };
     return {
-      spaces: async () => { if (this.answer === 'offline') throw new ApiError('서버에 연결하지 못했습니다.', 'NETWORK'); return [{ id: 'space', name: 'Workspace', myRole: 'OWNER' }]; }, tree: async () => page, ancestors: async () => [], findNotes: async () => [],
+      spaces: async () => { if (this.answer === 'offline') throw new ApiError('서버에 연결하지 못했습니다.', 'NETWORK'); return [{ id: 'space', name: 'Workspace', accessEpoch: this.accessEpoch, myRole: 'OWNER' }]; }, tree: async () => page, ancestors: async () => [], findNotes: async () => [],
       note: async (id: string) => {
         if (id.startsWith('new:')) return this.#note(id, '', doc(''), 0);
         const note = this.notes.get(id);
@@ -56,7 +58,12 @@ class Server {
       },
       save: (id: string, input: SaveNote) => this.save(id, input),
       create: vi.fn(), move: vi.fn(), history: async () => page, restore: vi.fn(), comments: async () => page, comment: vi.fn(),
-      properties: async () => [], setProperties: vi.fn(), deleteProperty: vi.fn(), files: async () => page, attachment: async () => new Blob(['x']),
+      properties: async () => [], setProperties: vi.fn(), deleteProperty: vi.fn(),
+      files: async (id: string) => {
+        if (this.filesNotFound && !this.notes.has(id)) throw Object.assign(new Error('요청한 정보를 찾을 수 없습니다.'), { errors: [{ extensions: { code: 'NOT_FOUND' } }] });
+        return page;
+      },
+      attachment: async () => new Blob(['x']),
       upload: async (id: string, file: File) => { this.files.push([id, file.name]); return { attachmentId: `file-${this.files.length}`, revision: 1, name: file.name, mimeType: file.type }; },
     } as unknown as NoteCoreApi;
   }
@@ -795,6 +802,24 @@ describe('when the right to read ends', () => {
     expect(words()).not.toContain('secret');
     fireEvent.click(within(place).getByRole('button'));
     expect(onBack).toHaveBeenCalled();
+  });
+  it('strips server text from an edited paragraph and never shows a false offline line when accessEpoch advances', async () => {
+    const server = new Server(['a', 'Secret plan', 'Known secret']);
+    const ended = vi.fn(); window.addEventListener('note-access-ended', ended);
+    await open(server);
+    type(' My appended note');
+    server.notes.delete('a');
+    server.filesNotFound = true;
+    server.accessEpoch = 2;
+    await act(async () => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(100); });
+    expect(await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).toBeTruthy();
+    expect(words()).not.toContain('Known secret');
+    expect(words()).toContain('My appended note');
+    expect(document.querySelector('.note-connection')).toBeNull();
+    expect(words()).not.toContain('연결이 끊겼습니다');
+    expect(ended).toHaveBeenCalled();
+    expect((ended.mock.calls[0][0] as CustomEvent).detail).toEqual({ noteId: 'a', words: 'My appended note' });
+    window.removeEventListener('note-access-ended', ended);
   });
 });
 

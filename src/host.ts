@@ -232,6 +232,8 @@ export interface NoteHost {
   onOpenAttachmentText?: (attachment: { id: string; fileName: string }) => void;
   /** Optional authorized native download; otherwise the GUI reads bytes through core.attachment. */
   attachmentUrl?: (id: string, revision: number) => string | undefined;
+  /** True when the host knows the device is offline (e.g., app offline mode or browser offline). */
+  isOffline?: () => boolean;
 }
 export type NoteColorScheme = 'light' | 'dark';
 /** Editor display language. Defaults to 'ko-KR'. */

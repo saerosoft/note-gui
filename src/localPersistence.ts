@@ -79,7 +79,7 @@ export function createLocalNoteApi(options: LocalNoteStoreOptions): NoteCoreApi 
       return transaction(false, store => {
         if (parentId) record(store, parentId);
         const notes = Object.values(store.notes).map(value => value.note);
-        return page(notes.filter(note => note.parentId === parentId).sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+        return page(notes.filter(note => note.parentId === parentId).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }) || a.id.localeCompare(b.id))
           .map(note => ({ id: note.id, title: note.title, parentId: note.parentId, revision: note.revision, hasChildren: notes.some(child => child.parentId === note.id) })), cursor, 50);
       });
     },
@@ -92,7 +92,7 @@ export function createLocalNoteApi(options: LocalNoteStoreOptions): NoteCoreApi 
     async findNotes(spaceId, query) {
       requireSpace(spaceId);
       return transaction(false, store => Object.values(store.notes).map(value => value.note).filter(note => note.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-        .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).slice(0, 20).map(({ id, title }) => ({ id, title })));
+        .sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }) || a.id.localeCompare(b.id)).slice(0, 20).map(({ id, title }) => ({ id, title })));
     },
     async create(input) {
       requireSpace(input.spaceId);

@@ -39,7 +39,8 @@ import type { Note, NoteCoreApi } from './model';
 import { acceptMetadata, canClose, editDraft, hasServerChanges, hydrateCachedDraft, openDraft, prepareSave, rebaseDraft, sameBody, type Draft } from './paneState';
 import { NoteSaver, type SaveState } from './noteSaver';
 import { recordRecentNote } from './recentNotes';
-import { isConnectionLoss, type Outage } from './connection';
+import { errorCode, formatFailure, isConnectionLoss, type Outage } from './connection';
+import { reportUndoFailure } from './undoable';
 import { survivesClosing } from './transport';
 import { replaceContent } from './editor/replaceContent';
 import Page from './vendor/docmost/client/pages/page/page';
@@ -92,7 +93,7 @@ import { readGlobalToolbarVisibility, subscribeGlobalToolbarVisibility, writeGlo
 
 // A note-level refusal: this note is gone or hidden from this user, while the workspace stays reachable.
 const noteLossCodes = ['NOT_FOUND', 'FORBIDDEN', 'ACCESS_DENIED'];
-const isNoteLoss = (failure: unknown) => failure instanceof ApiError && noteLossCodes.includes(failure.code);
+const isNoteLoss = (failure: unknown) => noteLossCodes.includes(errorCode(failure));
 
 function hasVisibleDialog(): boolean {
   if (typeof document === 'undefined') return false;
@@ -745,7 +746,11 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     await apiRef.current.deleteAttachment(id);
     foreign.erased(noteId, id);
     window.dispatchEvent(new CustomEvent('note-attachment-deleted', { detail: { fileId: id, noteId } }));
-  }, failure => { if (Object.keys(state.current).length) setError(failure.message); });
+  }, failure => {
+    const message = formatFailure(failure, t('Could not delete the attachment. Please try again.'));
+    if (Object.keys(state.current).length) setError(message);
+    else reportUndoFailure(message);
+  });
   /** Works wherever the page has the focus; it may be on nothing after a click on something that is gone. */
   const saveByKey = useRef(() => {});
   saveByKey.current = () => { const pane = paneRef.current; if (pane && !pane.closest('[hidden]') && pane.checkVisibility?.() !== false) void save(); };
