@@ -128,3 +128,42 @@ it('adds a property from an empty line and refuses a name that is there already'
   fireEvent.keyDown(screen.getByRole('textbox', { name: '값' }), { key: 'Enter' });
   await waitFor(() => expect(value.setProperties).toHaveBeenCalledExactlyOnceWith('note', [{ key: 'Place', valueType: 'TEXT', value: 'x' }], 4));
 });
+
+it('recovers an uncertain NETWORK write by reading instead of replaying it on blur', async () => {
+  const value = fixture();
+  value.setProperties.mockRejectedValueOnce(new ApiError('Ack lost after commit', 'NETWORK'));
+  show(value);
+  await screen.findByRole('button', { name: 'Owner 바꾸기: Alice' });
+  fireEvent.click(screen.getByRole('button', { name: '속성 추가' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '속성 이름' }), { target: { value: 'Region' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '값' }), { target: { value: 'Seoul' } });
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '값' }), { key: 'Enter' });
+  expect((await screen.findByRole('alert')).textContent).toContain('Ack lost after commit');
+  value.properties.mockResolvedValue([value.property, { id: 'region', key: 'Region', valueType: 'TEXT', value: 'Seoul' }]);
+  fireEvent.blur(screen.getByRole('textbox', { name: '값' }));
+  fireEvent.click(screen.getByRole('button', { name: '속성 다시 읽기' }));
+  expect(await screen.findByRole('button', { name: 'Region 바꾸기: Seoul' })).toBeTruthy();
+  expect(value.setProperties).toHaveBeenCalledTimes(1);
+  expect(value.onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 5 }));
+});
+
+it('retries a torn readback snapshot when the note revision advances during properties read', async () => {
+  const value = fixture();
+  let revision = 4;
+  let torn = false;
+  value.api.note = vi.fn().mockImplementation(async () => ({ ...value.note, revision }));
+  value.properties.mockImplementation(async () => {
+    if (torn) {
+      torn = false;
+      const stale = [{ ...value.property, value: 'Mine' }];
+      revision = 6;
+      return stale;
+    }
+    return [{ ...value.property, value: revision === 6 ? 'Concurrent' : 'Alice' }];
+  });
+  value.setProperties.mockImplementation(async () => { revision = 5; torn = true; });
+  show(value);
+  await write('Owner', 'Mine');
+  expect(await screen.findByRole('button', { name: 'Owner 바꾸기: Concurrent' })).toBeTruthy();
+  expect(value.onRevision).toHaveBeenLastCalledWith(expect.objectContaining({ revision: 6 }));
+});

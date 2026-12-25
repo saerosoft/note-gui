@@ -13,7 +13,7 @@ const NEW = '';
 const TYPES = { TEXT: 'Text', NUMBER: 'Number', BOOLEAN: 'Yes/No', DATE: 'Date' } as const;
 
 /** One line that is being written. `before` is the saved value it started from. */
-interface PropertyEdit { value: PropertyValue; before?: PropertyValue; error?: string; saving?: boolean }
+interface PropertyEdit { value: PropertyValue; before?: PropertyValue; error?: string; saving?: boolean; uncertain?: boolean; deleting?: boolean }
 export interface PropertyDraft {
   values: PropertyValue[]; revision: number; edits: Record<string, PropertyEdit>;
   /** Somebody would lose something. */ dirty: boolean; busy: boolean;
@@ -49,30 +49,58 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  async function readConsistent() {
+    for (let tries = 0; tries < 5; tries++) {
+      const before = await api.note(note.id);
+      const values = await api.properties(note.id);
+      const after = await api.note(note.id);
+      if (before.revision === after.revision) return { now: after, values };
+    }
+    throw new Error(t('Properties changed while reading. Please try again.'));
+  }
+
   useEffect(() => {
     let alive = true; let sequence = 0;
-    async function load() {
+    async function load(consistent = false) {
       const request = ++sequence, generation = access.generation;
+      const needsConsistent = consistent || attempt > 0 || Boolean(latest.current.state.error) || Object.values(latest.current.state.edits).some(edit => edit.uncertain);
       setLoading(true); update(() => ({ error: '' }));
       try {
-        const values = await api.properties(note.id);
-        if (alive && request === sequence && generation === access.generation) update(() => ({ values, revision: note.revision, loaded: { id: note.id, revision: note.revision, generation } }));
+        if (needsConsistent) {
+          const { now, values } = await readConsistent();
+          if (alive && request === sequence && generation === access.generation) {
+            update(({ edits }) => {
+              const nextEdits: Record<string, PropertyEdit> = {};
+              for (const [editKey, edit] of Object.entries(edits)) {
+                if (edit.uncertain) {
+                  const saved = values.find(item => item.key === edit.value.key);
+                  if (edit.deleting ? !saved : sameValue(saved, edit.value)) continue;
+                  nextEdits[editKey] = { ...edit, uncertain: false };
+                } else nextEdits[editKey] = edit;
+              }
+              return { values, edits: nextEdits, revision: now.revision, error: '', loaded: { id: now.id, revision: now.revision, generation } };
+            });
+            if (now.revision !== latest.current.note.revision) onRevision(now);
+          }
+        } else {
+          const values = await api.properties(note.id);
+          if (alive && request === sequence && generation === access.generation) update(() => ({ values, revision: note.revision, loaded: { id: note.id, revision: note.revision, generation } }));
+        }
       } catch (failure) { if (alive && request === sequence) update(() => ({ error: (failure as Error).message })); }
       finally { if (alive && request === sequence) setLoading(false); }
     }
     const { loaded } = latest.current.state;
-    if (attempt || loaded?.id !== note.id || loaded.revision !== note.revision || loaded.generation !== access.generation) void load();
-    const stop = access.onAccessRefresh(load);
+    if (attempt || loaded?.id !== note.id || loaded.revision !== note.revision || loaded.generation !== access.generation) void load(attempt > 0);
+    const stop = access.onAccessRefresh(() => load(false));
     return () => { alive = false; sequence++; stop(); };
   }, [api, note.id, note.revision, access, attempt]);
 
   // One change after the other: each one is a new version of the note.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  function change(key: string, edit: PropertyEdit, send: (revision: number) => Promise<void>, wanted: PropertyValue | undefined, done?: () => void) {
-    setEdit(key, { ...edit, saving: true, error: undefined });
+  function change(key: string, edit: PropertyEdit, send: (revision: number) => Promise<void>, wanted: PropertyValue | undefined, done?: () => void, deleting = false) {
+    setEdit(key, { ...edit, saving: true, uncertain: false, error: undefined });
     const generation = access.generation, alive = () => ownsTab() && generation === access.generation;
-    const read = async () => { const now = await api.note(note.id); return { now, values: await api.properties(note.id) }; };
-    const show = ({ now, values }: Awaited<ReturnType<typeof read>>) => {
+    const show = ({ now, values }: Awaited<ReturnType<typeof readConsistent>>) => {
       update(() => ({ values, revision: now.revision, error: '', loaded: { id: now.id, revision: now.revision, generation } }));
       onRevision(now);
     };
@@ -85,7 +113,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           catch (failure) {
             if (!(failure instanceof ApiError) || failure.code !== 'CONFLICT' || again === 3) throw failure;
             // The text of the note was saved meanwhile, or somebody else was faster. Only the same property is a real conflict.
-            const seen = await read(), theirs = seen.values.find(value => value.key === edit.value.key);
+            const seen = await readConsistent(), theirs = seen.values.find(value => value.key === edit.value.key);
             if (!alive()) return;
             if (sameValue(theirs, wanted)) break;
             if (!sameValue(theirs, edit.before)) {
@@ -97,7 +125,16 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           }
         }
       } catch (failure) {
-        if (alive()) setEdit(key, { ...edit, error: (failure as Error).message });
+        if (alive()) {
+          if (failure instanceof ApiError && failure.code === 'NETWORK') {
+            update(({ edits }) => ({
+              error: failure.message,
+              edits: { ...edits, [key]: { ...edit, saving: false, uncertain: true, deleting, error: undefined } },
+            }));
+          } else {
+            setEdit(key, { ...edit, saving: false, error: (failure as Error).message });
+          }
+        }
         return;
       }
       if (!alive()) return;
@@ -107,7 +144,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
         const { [key]: _, ...rest } = edits, others = values.filter(value => value.key !== edit.value.key), at = values.findIndex(value => value.key === edit.value.key);
         return { edits: rest, values: wanted ? [...others.slice(0, at < 0 ? undefined : at), wanted, ...(at < 0 ? [] : others.slice(at))] : others };
       });
-      try { const seen = await read(); if (alive()) show(seen); }
+      try { const seen = await readConsistent(); if (alive()) show(seen); }
       catch (failure) { if (alive()) update(() => ({ error: (failure as Error).message })); }
     });
   }
@@ -129,7 +166,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     change(value.key, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined, () => undoable({
       text: t('Deleted the property “{{name}}”', { name: value.key }),
       undo: () => { if (ownsTab()) change(value.key, { value }, revision => api.setProperties(note.id, [{ key: value.key, valueType: value.valueType, value: value.value } as PropertyValue], revision), value); },
-    }));
+    }), true);
   }
 
   const canWrite = note.canEdit && !dirty;
@@ -139,22 +176,22 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
 
   function writing(key: string, edit: PropertyEdit) {
     const { value, before } = edit;
-    const set = (patch: Partial<PropertyValue>) => setEdit(key, { ...edit, error: undefined, value: { ...value, ...patch } });
-    const leave = (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) save(key, edit); };
+    const set = (patch: Partial<PropertyValue>) => setEdit(key, { ...edit, uncertain: false, error: undefined, value: { ...value, ...patch } });
+    const leave = (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget) && !edit.uncertain) save(key, edit); };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
       event.preventDefault(); event.stopPropagation();
-      if (event.key === 'Escape') setEdit(key, undefined); else save(key, edit);
-      if (event.key === 'Escape' || !problem(edit)) backToLine(before ? key : NEW);
+      if (event.key === 'Escape') setEdit(key, undefined); else if (!edit.uncertain) save(key, edit);
+      if (event.key === 'Escape' || (!edit.uncertain && !problem(edit))) backToLine(before ? key : NEW);
     };
     const nameless = edit.error && !value.key.trim() || edit.error && !before && state.values.some(saved => saved.key === value.key.trim());
     return <div key={key} className="note-property" data-writing data-line={key} role="group" aria-label={before ? value.key : t('New property')} onBlur={leave} onKeyDown={onKeyDown}>
       {before ? <span className="note-property-name">{value.key}</span>
-        : <TextInput className="note-property-name" aria-label={t('Property name')} placeholder={t('Name')} data-autofocus={value.key ? undefined : true} autoFocus={!value.key} maxLength={100} value={value.key} error={nameless ? edit.error : undefined} onChange={event => set({ key: event.currentTarget.value })}/>}
+        : <TextInput className="note-property-name" aria-label={t('Property name')} placeholder={t('Name')} data-autofocus={value.key ? undefined : true} autoFocus={!edit.uncertain && !value.key} maxLength={100} value={value.key} error={nameless ? edit.error : undefined} onChange={event => set({ key: event.currentTarget.value })}/>}
       <div className="note-property-field">
         {value.valueType === 'BOOLEAN'
           ? <Switch aria-label={t('Value')} checked={value.value === 'true'} label={shown(value)} error={nameless ? undefined : edit.error} onChange={event => set({ value: String(event.currentTarget.checked) })}/>
-          : <TextInput aria-label={before ? value.key : t('Value')} placeholder={t('Value')} autoFocus={Boolean(value.key)} type={value.valueType === 'DATE' ? 'date' : 'text'} inputMode={value.valueType === 'NUMBER' ? 'decimal' : undefined}
+          : <TextInput aria-label={before ? value.key : t('Value')} placeholder={t('Value')} autoFocus={!edit.uncertain && Boolean(value.key)} type={value.valueType === 'DATE' ? 'date' : 'text'} inputMode={value.valueType === 'NUMBER' ? 'decimal' : undefined}
               value={value.value} error={nameless ? undefined : edit.error} onChange={event => set({ value: event.currentTarget.value })}/>}
         <NativeSelect aria-label={t('Type')} value={value.valueType} data={Object.entries(TYPES).map(([type, label]) => ({ value: type, label: t(label) }))}
           onChange={event => { const valueType = event.currentTarget.value as PropertyValue['valueType']; set({ valueType, value: valueType === 'BOOLEAN' ? String(value.value === 'true') : value.valueType === 'BOOLEAN' ? '' : value.value }); }}/>

@@ -64,6 +64,7 @@
   "Unlink selected": "선택 연결 해제",
   "Link note": "연결",
   "Note properties": "노트 속성",
+  "Properties changed while reading. Please try again.": "속성을 읽는 중에 변경되었습니다. 다시 시도해 주세요.",
   "Reload properties": "속성 다시 읽기",
   "Loading properties…": "속성을 읽는 중…",
   "Save note body changes before changing properties.": "노트 본문 변경을 먼저 저장한 뒤 속성을 변경해 주세요.",
