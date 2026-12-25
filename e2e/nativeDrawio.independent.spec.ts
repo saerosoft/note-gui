@@ -45,7 +45,7 @@ for (const width of [1600, 390]) test(`edits the actual native Draw.io canvas an
     await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
     const frame = page.frameLocator('iframe[title="Draw.io editor"]');
     await expect(frame.getByText(before, { exact: true })).toBeVisible();
-    const dialog = page.getByRole('dialog', { name: 'Draw.io', exact: true });
+    const dialog = page.getByRole('dialog', { name: '그림 그리기', exact: true });
     const geometry = await dialog.evaluate(element => ({ width: element.getBoundingClientRect().width, viewport: innerWidth }));
     expect(geometry.width).toBeGreaterThan(geometry.viewport * .9);
     const source = page.getByLabel('Draw.io XML', { exact: true });
@@ -62,7 +62,8 @@ for (const width of [1600, 390]) test(`edits the actual native Draw.io canvas an
     const editor = frame.locator('.mxCellEditor[contenteditable="true"]');
     await editor.fill(after); await editor.press('Control+Enter');
     await expect(source).toHaveValue(new RegExp(after));
-    await frame.getByText('Save', { exact: true }).click();
+    await expect(frame.getByText('Save', { exact: true })).toHaveCount(0);
+    await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
@@ -124,7 +125,7 @@ test('restores a native diagram revision without replacing the other same-note p
   await leftBody.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   const frame = page.frameLocator('iframe[title="Draw.io editor"]'); await frame.getByText('Original native shape', { exact: true }).dblclick();
   const editor = frame.locator('.mxCellEditor[contenteditable="true"]'); await editor.fill('Saved left-pane native shape'); await editor.press('Control+Enter');
-  await frame.getByText('Save', { exact: true }).click(); await left.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('dialog', { name: '그림 그리기', exact: true }).getByRole('button', { name: '저장', exact: true }).click(); await left.getByRole('button', { name: '저장', exact: true }).click();
   await expect(left.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   await left.getByRole('button', { name: '페이지 메뉴', exact: true }).click(); await left.getByRole('menuitem', { name: '페이지 이력', exact: true }).click();
   await left.getByRole('button', { name: /버전 2 · Same-note native panes/ }).click();
@@ -134,7 +135,7 @@ test('restores a native diagram revision without replacing the other same-note p
   await left.getByRole('button', { name: '노트 상세 닫기', exact: true }).click(); await leftBody.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   await expect(frame.getByText('Original native shape', { exact: true })).toBeVisible();
   await page.screenshot({ path: '.tmp/native-drawio-pane-restore.png', fullPage: true });
-  await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click(); await answerQuestion(page, '버리기');
+  await page.getByRole('button', { name: '그림 그리기 닫기', exact: true }).click(); await answerQuestion(page, '버리기');
   await right.getByRole('button', { name: '저장', exact: true }).click(); await expect(right.getByRole('alert')).toContainText('newer revision');
   await expect(rightBody).toHaveText(rightDraft!);
   const restored = await page.evaluate(async fixture => ({ note: await window.noteExample.api.note(fixture.id), bytes: await (await window.noteExample.api.attachment(fixture.original, 1)).text(), files: await window.noteExample.api.files(fixture.id, null) }), fixture);
@@ -165,11 +166,11 @@ test('retains actual native inline edits and undo history through a held attachm
   await frame.getByText('First unsaved native edit', { exact: true }).dblclick(); await editor.fill('Pending inline native edit');
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-hold-native-media')));
   let settled = false; const refreshing = page.evaluate(async () => window.noteExample.access.refresh()).then(() => { settled = true; });
-  await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeHidden(); expect(settled).toBe(false);
+  await expect(page.getByRole('dialog', { name: '그림 그리기', exact: true })).toBeHidden(); expect(settled).toBe(false);
   expect(await iframe.evaluate((element, original) => element === original, originalFrame)).toBe(true);
   await expect(frame.getByText('Pending inline native edit', { exact: true }).first()).toBeAttached();
   await page.evaluate(() => window.dispatchEvent(new Event('fixture-release-native-media'))); await refreshing;
-  await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '그림 그리기', exact: true })).toBeVisible();
   if (await editor.isVisible()) await editor.press('Control+Enter');
   await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(/Pending inline native edit/);
   await frame.getByTitle(/^Undo/).click(); await expect(frame.getByText('First unsaved native edit', { exact: true })).toBeVisible();

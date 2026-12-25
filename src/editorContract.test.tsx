@@ -253,7 +253,7 @@ describe('note-level access loss', () => {
 describe('diagram slash inserts', () => {
   it.each([
     ['mermaid', 'Mermaid 닫기'],
-    ['drawio', 'Draw.io 닫기'],
+    ['drawio', '그림 그리기 닫기'],
     ['excalidraw', '취소'],
   ])('opens the %s editor at once and removes the empty block when it is closed without saving', async (kind, closeName) => {
     const editor = await renderEditor();
@@ -271,8 +271,8 @@ describe('diagram slash inserts', () => {
     const editor = await renderEditor({ type: 'doc', content: [{ type: 'drawio' }, { type: 'paragraph' }] });
     expect(await screen.findByText('Draw.io 다이어그램을 편집하려면 더블 클릭하세요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '다이어그램 편집' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Draw.io 닫기' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Draw.io 닫기' })).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: '그림 그리기 닫기' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '그림 그리기 닫기' })).toBeNull());
     expect(editor.getJSON().content!.map(node => node.type)).toContain('drawio');
   });
 });

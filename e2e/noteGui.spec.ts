@@ -196,14 +196,14 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
   await insert('drawio');
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   const xml = '<mxfile><diagram name="Acceptance"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="API note" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
-  await expect(page.getByRole('dialog', { name: 'Draw.io', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '그림 그리기', exact: true })).toBeVisible();
   const graphical = await page.locator('iframe[title="Draw.io editor"]').count() > 0;
   let initialDrawioId: string | undefined;
   if (graphical) {
     // Prepare an isolated native shape fixture. Actual changes below happen in
     // the graphical editor; a configured embed never edits its source textarea.
     await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveJSProperty('readOnly', true);
-    await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click();
+    await page.getByRole('button', { name: '그림 그리기 닫기', exact: true }).click();
     const saved = await graphQL<{ knowledgeNote: { title: string; revision: number; spaceId: string; visibility: string; richBody: string } }>(page, 'query($id:UUID!){knowledgeNote(id:$id){title revision spaceId visibility richBody}}', { id });
     const current = saved.knowledgeNote;
     const csrf = await (await page.request.get('/api/csrf')).json();
@@ -225,7 +225,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
   }
   await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
   await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(xml);
-  await expect(page.getByRole('button', { name: 'Draw.io 닫기', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '그림 그리기 닫기', exact: true })).toBeInViewport();
   let updatedXml = xml.replace('API note', 'Reopened API note');
   if (graphical) {
     const frame = page.frameLocator('iframe[title="Draw.io editor"]');
@@ -237,7 +237,7 @@ test('round-trips editable Mermaid, Draw.io and Excalidraw attachment revisions'
     await editor.fill('Reopened API note'); await editor.press('Control+Enter');
     await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(/Reopened API note/);
     updatedXml = await page.getByLabel('Draw.io XML', { exact: true }).inputValue();
-    await frame.getByText('Save', { exact: true }).click();
+    await page.getByRole('dialog', { name: '그림 그리기', exact: true }).getByRole('button', { name: '저장', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   } else {
     await page.getByLabel('Draw.io XML', { exact: true }).fill(updatedXml);

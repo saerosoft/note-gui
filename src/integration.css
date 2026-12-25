@@ -210,9 +210,14 @@
 .drawio-dialog-viewport { inset: 0; }
 .drawio-dialog { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .drawio-dialog > header { flex-shrink: 0; }
+.drawio-dialog-header { gap: var(--mantine-spacing-sm); }
+.drawio-dialog-header-actions { margin-inline-start: auto; flex-shrink: 0; }
+.drawio-dialog-header-actions .mantine-Modal-close { margin-inline-start: 0; }
 .drawio-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.drawio-origin-note { margin-bottom: var(--mantine-spacing-xs); }
 .drawio-canvas { width: 100%; flex: 1; min-height: 300px; border: 0; }
-.drawio-source { flex-shrink: 0; max-height: 40dvh; overflow: auto; }
+.drawio-source { flex-shrink: 0; margin-top: var(--mantine-spacing-sm); max-height: 40dvh; overflow: auto; }
+.drawio-source > summary { cursor: pointer; padding: 4px 0; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 @media (max-width: 62em) {
   .note-gui-panes[data-split=true] { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .note-gui-panes[data-split=true] .note-gui-pane-root { min-height: 70dvh; }

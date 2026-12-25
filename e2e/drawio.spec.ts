@@ -86,7 +86,8 @@ test('edits graphical Draw.io text twice and preserves immutable attachment byte
           return entry.title !== '.scratchpad' || entry.data != null;
         }).length;
       })).toBe(0);
-      await frame.getByText('Save', { exact: true }).click();
+      await expect(frame.getByText('Save', { exact: true })).toHaveCount(0);
+      await page.getByRole('dialog', { name: '그림 그리기', exact: true }).getByRole('button', { name: '저장', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.getByRole('button', { name: '저장', exact: true }).click();
       await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
@@ -101,7 +102,7 @@ test('edits graphical Draw.io text twice and preserves immutable attachment byte
     expect([...external]).toEqual([]);
     await open(page, 'Reopened graphical edit');
     await page.screenshot({ path: '.tmp/browser/drawio-graphical-reopened.png', fullPage: true });
-    await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click();
+    await page.getByRole('button', { name: '그림 그리기 닫기', exact: true }).click();
   } finally { await archive(owner.request, created.id); await owner.close(); }
 });
 

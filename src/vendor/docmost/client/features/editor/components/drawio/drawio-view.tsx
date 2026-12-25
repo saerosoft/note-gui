@@ -20,7 +20,7 @@ export default function DrawioView(props: NodeViewProps) {
   const access = useNoteAccess();
   const assistant = useNoteAssistant();
   const paneMeta = useNotePaneMeta();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const stored = useDiagramSource(props);
   const { editable } = useAttachments();
   const canEdit = editable && props.editor.isEditable;
@@ -109,15 +109,24 @@ export default function DrawioView(props: NodeViewProps) {
   }, [opened, origin, canEdit, stored.editable, apply, handleClose]);
 
   const hasDiagramAssistant = Boolean(assistant?.bridge?.mountDiagramAssistant && stored.editable);
+  const drawioLang = (i18n.resolvedLanguage || i18n.language || "ko").toLowerCase().startsWith("ko") ? "ko" : "en";
+  const originHost = (() => {
+    if (!origin) return "";
+    try { return new URL(origin).host; } catch { return origin; }
+  })();
   return <NodeViewWrapper ref={stored.container} data-drag-handle contentEditable={false}>
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={!stored.busy} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
-      <Modal.Overlay/><Modal.Content><Modal.Header><Modal.Title>Draw.io</Modal.Title><Modal.CloseButton aria-label={t("Close Draw.io")} disabled={stored.busy}/></Modal.Header>
-        <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
-          {hasDiagramAssistant && (
-            <Group justify="flex-end" mb="xs">
+      <Modal.Overlay/><Modal.Content>
+        <Modal.Header className="drawio-dialog-header">
+          <Modal.Title>{t("Draw diagram")}</Modal.Title>
+          <Group gap="xs" wrap="nowrap" className="drawio-dialog-header-actions">
+            {hasDiagramAssistant && (
               <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>
-            </Group>
-          )}
+            )}
+            <Modal.CloseButton aria-label={t("Close drawing")} disabled={stored.busy}/>
+          </Group>
+        </Modal.Header>
+        <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
           {hasDiagramAssistant && assistantOpen && (
             <div style={{ marginBottom: 12 }}>
               <DiagramAssistantSlot context={{
@@ -136,8 +145,8 @@ export default function DrawioView(props: NodeViewProps) {
               }}/>
             </div>
           )}
-          {origin ? <><Text size="xs">{t("Opening this editor sends the diagram source to the approved {{origin}} address.", { origin })}</Text>
-            <iframe key={origin} ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
+          {origin ? <><Text size="xs" c="dimmed" className="drawio-origin-note">{t("Diagrams are edited on {{host}}", { host: originHost })}</Text>
+            <iframe key={origin} ref={setFrame} title="Draw.io editor" src={`${origin}/?embed=1&proto=json&spin=1&libraries=1&stealth=1&pwa=0&plugins=0&drafts=0&lang=${drawioLang}&noSaveBtn=1&noExitBtn=1&saveAndExit=0&chrome=${canEdit ? '1' : '0'}&ui=${computedColorScheme === "light" ? "kennedy" : "dark"}`}
               sandbox="allow-scripts allow-same-origin allow-downloads" className="drawio-canvas"/></>
             : <Text>{t("The Draw.io editor address is not configured. You can edit the XML source.")}</Text>}
           <details className="drawio-source" open={!origin || undefined}><summary>{t("View XML source")}</summary>

@@ -46,7 +46,7 @@ test('keeps human formatting and diagrams separate from current facts and histor
     expect(await (await owner.request.get(`/api/files/${current!.fileId}`)).text()).toBe(current!.originalXml);
     await page.getByRole('button', { name: '다이어그램 편집', exact: true }).click();
     await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveValue(current!.originalXml);
-    await page.getByRole('button', { name: 'Draw.io 닫기', exact: true }).click();
+    await page.getByRole('button', { name: '그림 그리기 닫기', exact: true }).click();
     await expect(page.getByLabel('Draw.io XML', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: '.tmp/browser/current-human-and-history.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });

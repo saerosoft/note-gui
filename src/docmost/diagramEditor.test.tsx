@@ -70,6 +70,12 @@ it('rejects Draw.io messages from another origin or window and accepts the appro
   expect(url.searchParams.get('pwa')).toBe('0');
   expect(url.searchParams.get('plugins')).toBe('0');
   expect(url.searchParams.get('drafts')).toBe('0');
+  expect(url.searchParams.get('lang')).toBe('ko');
+  expect(url.searchParams.get('noSaveBtn')).toBe('1');
+  expect(url.searchParams.get('noExitBtn')).toBe('1');
+  expect(url.searchParams.get('saveAndExit')).toBe('0');
+  expect(screen.getByRole('dialog', { name: '그림 그리기' })).toBeTruthy();
+  expect(screen.getByText('그림은 drawio.example.test에서 편집합니다')).toBeTruthy();
   act(() => { window.dispatchEvent(new MessageEvent('message', { origin: 'https://wrong.example.test', source: frame.contentWindow, data: JSON.stringify({ event: 'save', xml: changedXml }) })); });
   act(() => { window.dispatchEvent(new MessageEvent('message', { origin: 'https://drawio.example.test', source: window, data: JSON.stringify({ event: 'save', xml: changedXml }) })); });
   expect(value.upload).not.toHaveBeenCalled();
@@ -188,7 +194,7 @@ it('rejects messages without a verified frame window after configured Draw.io cl
   vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
   const value = client(); render(show('drawio', value)); await openDrawio();
   act(() => {
-    fireEvent.click(screen.getByRole('button', { name: 'Draw.io 닫기' }));
+    fireEvent.click(screen.getByRole('button', { name: '그림 그리기 닫기' }));
     window.dispatchEvent(new MessageEvent('message', { origin: 'https://drawio.example.test', source: null, data: JSON.stringify({ event: 'save', xml: changedXml }) }));
   });
   await act(async () => {});
@@ -403,7 +409,9 @@ it('keeps Draw.io offline without build-time fallback on initial null origin and
   expect(new URL(firstFrame.src).origin).toBe('https://first.example.test');
   const firstWindow = firstFrame.contentWindow;
 
-  fireEvent.click(screen.getByRole('button', { name: 'AI 다이어그램 보조' }));
+  const assistantBtn = screen.getByRole('button', { name: 'AI 다이어그램 보조' });
+  expect(assistantBtn.closest('.mantine-Modal-header')).not.toBeNull();
+  fireEvent.click(assistantBtn);
   await waitFor(() => expect(captured).toBeDefined());
 
   // Receive dirty autosave from first frame.
