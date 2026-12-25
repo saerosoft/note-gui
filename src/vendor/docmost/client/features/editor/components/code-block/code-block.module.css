@@ -4,8 +4,8 @@
 }
 
 .error {
-    color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-7));
-    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-gray-8));
+    color: var(--mantine-color-error);
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
     display: flex;
     align-items: center;
     justify-content: center;

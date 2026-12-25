@@ -83,8 +83,8 @@
       white-space: pre-wrap;
       overflow-wrap: break-word;
       text-align: start;
-      background-color: var(--mantine-color-gray-9);
-      color: var(--mantine-color-white);
+      background-color: var(--n-ink, var(--mantine-color-gray-9));
+      color: var(--n-surface, var(--mantine-color-white));
     }
 
     &:hover::after {

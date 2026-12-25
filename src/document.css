@@ -52,7 +52,8 @@
   --mantine-color-violet-light-color: var(--n-soft); --mantine-color-violet-text: var(--n-soft);
 }
 .note-gui-shell-wrap[data-chrome="document"] { height: 100%; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-[data-chrome="document"] .mantine-Button-root[data-variant="filled"] { color: var(--n-primary-ink); }
+[data-chrome="document"] .mantine-Button-root:is(:not([data-variant]), [data-variant="filled"]):not(:disabled, [data-disabled]):is(:not([style*="--button-bg"]), [style*="--mantine-primary-color-filled"], [style*="--mantine-color-blue-filled"]) { color: var(--n-primary-ink); }
+[data-chrome="document"] .mantine-ActionIcon-root:is(:not([data-variant]), [data-variant="filled"]):not(:disabled, [data-disabled]):is(:not([style*="--ai-bg"]), [style*="--mantine-primary-color-filled"], [style*="--mantine-color-blue-filled"]) { color: var(--n-primary-ink); }
 [data-chrome="document"] :is(button, a, input, summary):focus-visible { outline: 2px solid var(--n-accent); outline-offset: 1px; }
 
 /* Bar */

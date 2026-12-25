@@ -229,8 +229,8 @@
   right: 0;
   padding: 4px 8px;
   border-radius: 4px;
-  background: var(--mantine-color-dark-7);
-  color: var(--mantine-color-white);
+  background: var(--n-ink, var(--mantine-color-dark-7));
+  color: var(--n-surface, var(--mantine-color-white));
   font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
