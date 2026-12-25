@@ -1,24 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Group, TextInput } from '@mantine/core';
-import type { NoteRelationsApi, NoteSummary, RelationTargetPage } from './model';
+import { IconFileText } from '@tabler/icons-react';
+import type { NoteCoreApi, NoteRelationsApi, NoteSummary, RelationTargetPage } from './model';
 import { useNoteAccess } from './hostRuntime';
 import { ApiError } from './access';
 import { useTranslation } from 'react-i18next';
-import { activeNoteLocale } from './docmost/i18n';
+import './docmost/i18n';
+import { clearRecentNotes, readRecentNoteIds } from './recentNotes';
+
+const RECENT_LIMIT = 5;
+const SEARCH_LIMIT = 8;
 
 interface Props {
-  api: NoteRelationsApi; noteId: string; label: string; selected: NoteSummary | null;
+  api: NoteRelationsApi; coreApi?: Partial<Pick<NoteCoreApi, 'ancestors'>>; spaceId?: string;
+  noteId: string; label: string; selected: NoteSummary | null;
   onSelect: (note: NoteSummary | null) => void; disabled?: boolean; error?: string;
 }
 interface Revalidation { resolve: () => void; reject: (reason: unknown) => void }
 
 /** The server applies relation audience/owner rules before counting and paging. */
-export function RelationNotePicker({ api, noteId, label, selected, onSelect, disabled = false, error: fieldError }: Props) {
+export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selected, onSelect, disabled = false, error: fieldError }: Props) {
   const { t } = useTranslation();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
   const [answer, setAnswer] = useState<RelationTargetPage | null>(null);
+  const [folders, setFolders] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -29,6 +36,9 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
   const denied = useRef(false);
   const select = useRef(onSelect); select.current = onSelect;
   const cursor = cursors.at(-1) ?? null;
+  const trimmedQuery = query.trim();
+  const hasQuery = trimmedQuery.length > 0;
+
   useEffect(() => {
     function retire() {
       const pending = revalidation.current; revalidation.current = undefined;
@@ -37,18 +47,20 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
     }
     const lost = onAccessLost(() => {
       denied.current = true; generation.current++; retire();
-      setRevoked(true); setAnswer(null); setError(''); setLoading(false); select.current(null);
+      clearRecentNotes(spaceId);
+      setRevoked(true); setAnswer(null); setFolders({}); setError(''); setLoading(false); select.current(null);
     });
     const refresh = onAccessRefresh(() => {
       if (denied.current) return Promise.reject(new ApiError('Relation target access is no longer available.', 'ACCESS_DENIED'));
       generation.current++; retire(); typing.current = false;
-      setAnswer(null); setError(''); setLoading(true); setCursors([]); select.current(null);
+      setAnswer(null); setFolders({}); setError(''); setLoading(true); setCursors([]); select.current(null);
       const pending = new Promise<void>((resolve, reject) => { revalidation.current = { resolve, reject }; });
       setRefresh(value => value + 1);
       return pending;
     });
     return () => { generation.current++; retire(); lost(); refresh(); };
-  }, [onAccessLost, onAccessRefresh]);
+  }, [onAccessLost, onAccessRefresh, spaceId]);
+
   useEffect(() => {
     setAnswer(null); setError('');
     if (revoked || selected) { setLoading(!!revalidation.current && !revoked); return; }
@@ -61,7 +73,7 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
       setAnswer(null); setError('');
       setLoading(true);
       try {
-        const page = await api.findRelationNotes(noteId, query.trim(), cursor);
+        const page = await api.findRelationNotes(noteId, trimmedQuery, hasQuery ? cursor : null);
         if (alive && epoch === generation.current) {
           setAnswer(page);
           if (pending && pending === revalidation.current) { revalidation.current = undefined; pending.resolve(); }
@@ -78,14 +90,59 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
     const debounce = typing.current && !pending; typing.current = false; setLoading(true);
     if (debounce) timer = window.setTimeout(() => { void load(); }, 250); else void load();
     return () => { alive = false; generation.current++; window.clearTimeout(timer); };
-  }, [api, noteId, query, cursor, refresh, revoked, selected]);
+  }, [api, noteId, trimmedQuery, hasQuery, cursor, refresh, revoked, selected]);
+
+  const page = answer?.noteId === noteId ? answer : null;
+  const visibleItems = useMemo(() => {
+    if (!page) return [];
+    if (hasQuery) return page.items.slice(0, SEARCH_LIMIT);
+    const recentOrder = spaceId ? readRecentNoteIds(spaceId) : [];
+    if (!recentOrder.length) return page.items.slice(0, RECENT_LIMIT);
+    const rank = new Map(recentOrder.map((id, index) => [id, index]));
+    const prioritized = [...page.items].sort((a, b) => {
+      const ra = rank.get(a.id);
+      const rb = rank.get(b.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return 0;
+    });
+    return prioritized.slice(0, RECENT_LIMIT);
+  }, [page, hasQuery, spaceId]);
+
+  useEffect(() => {
+    const ancestorsFn = coreApi?.ancestors;
+    if (revoked || typeof ancestorsFn !== 'function' || !visibleItems.length) return;
+    const missing = visibleItems.filter(item => item.folder === undefined && !(item.id in folders));
+    if (!missing.length) return;
+    let alive = true;
+    const epoch = generation.current;
+    void Promise.all(missing.map(async item => {
+      try {
+        const chain = await ancestorsFn(item.id);
+        return [item.id, chain.at(-1)?.title ?? ''] as const;
+      } catch {
+        return [item.id, ''] as const;
+      }
+    })).then(entries => {
+      if (!alive || epoch !== generation.current || denied.current) return;
+      setFolders(current => {
+        const next = { ...current };
+        for (const [id, folder] of entries) next[id] = folder;
+        return next;
+      });
+    });
+    return () => { alive = false; };
+  }, [coreApi, visibleItems, folders, revoked]);
+
   if (revoked) return <p role="alert">{t('Access has changed. Reopen the note.')}</p>;
   if (selected && !revalidation.current) return <div className="note-picker">
     <span>{label}: <strong>{selected.title}</strong></span>
     <Button size="xs" variant="subtle" disabled={disabled} onClick={() => onSelect(null)}>{t('Choose again')}</Button>
     {fieldError && <p role="alert">{fieldError}</p>}
   </div>;
-  const page = answer?.noteId === noteId ? answer : null;
+
+  const showPager = Boolean(page && hasQuery && (cursors.length > 0 || page.nextCursor !== null));
   return <div className="note-picker" aria-busy={loading}>
     <TextInput
       label={label}
@@ -100,18 +157,33 @@ export function RelationNotePicker({ api, noteId, label, selected, onSelect, dis
     {loading && <p role="status">{t('Loading notes to link…')}</p>}
     {error && <div><p role="alert">{error}</p><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}>{t('Retry search')}</Button></div>}
     {page && <>
-      <p>{t('Linkable notes: {{total}}', { total: page.total.toLocaleString(activeNoteLocale()) })}</p>
-      {!page.items.length && <p>{page.total ? t('No targets remain on this page. Go back a page or change the search.') : t('No linkable notes found.')}</p>}
-      {page.items.length > 0 && <ul aria-label={t('{{label}} search results', { label })}>
-        {page.items.map(value => <li key={value.id}><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => onSelect(value)}>{value.title}</Button></li>)}
-      </ul>}
-      <Group aria-label={t('{{label}} pages', { label })}>
+      {!visibleItems.length && <p className="note-picker-empty">{page.total ? t('No targets remain on this page. Go back a page or change the search.') : t('No linkable notes found.')}</p>}
+      {visibleItems.length > 0 && <>
+        {!hasQuery && <p className="note-picker-caption">{t('Recently opened notes')}</p>}
+        <ul className="note-picker-list" aria-label={hasQuery ? t('{{label}} search results', { label }) : t('Recently opened notes')}>
+          {visibleItems.map(value => {
+            const folder = value.folder ?? folders[value.id] ?? '';
+            return <li key={value.id}>
+              <button type="button" className="note-picker-row" disabled={disabled || loading} onClick={() => onSelect(value)}>
+                <span className="note-picker-icon" aria-hidden="true" style={value.iconColor ? { color: value.iconColor } : undefined}>
+                  {value.icon || <IconFileText size={15} stroke={1.6}/>}
+                </span>
+                <span className="note-picker-row-text">
+                  <span className="note-picker-title">{value.title}</span>
+                  {folder && <span className="note-picker-folder">{folder}</span>}
+                </span>
+              </button>
+            </li>;
+          })}
+        </ul>
+      </>}
+      {showPager && <Group className="note-picker-pager" aria-label={t('{{label}} pages', { label })}>
         <Button size="xs" variant="subtle" disabled={disabled || loading || !cursors.length} onClick={() => { setAnswer(null); setCursors(value => value.slice(0, -1)); }}>{t('Previous targets')}</Button>
         <span>{t('Results page {{page}}', { page: cursors.length + 1 })}</span>
         <Button size="xs" variant="subtle" disabled={disabled || loading || page.nextCursor === null} onClick={() => {
           if (page.nextCursor !== null) { setAnswer(null); setCursors(value => [...value, page.nextCursor!]); }
         }}>{t('Next targets')}</Button>
-      </Group>
+      </Group>}
     </>}
   </div>;
 }

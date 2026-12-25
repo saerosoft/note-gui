@@ -6,15 +6,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NoteApi, NoteSummary, RelationTargetPage } from './model';
 import { NotePicker } from './NotePicker';
 import { clearAccess } from './transport';
+import { clearRecentNotes, recordRecentNote } from './recentNotes';
 
 beforeEach(() => {
   vi.useFakeTimers();
+  clearRecentNotes();
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearRecentNotes(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const firstPage: RelationTargetPage = {
-  noteId: 'anchor', total: 21, nextCursor: '20',
+  noteId: 'anchor', total: 174, nextCursor: '20',
   items: Array.from({ length: 20 }, (_, index) => ({ id: 'target-' + index, title: 'First page target ' + (index + 1) })),
 };
 function fixture(findRelationNotes = vi.fn().mockResolvedValue(firstPage)) {
@@ -28,22 +30,56 @@ function show(value: ReturnType<typeof fixture>, noteId = 'anchor') {
 }
 async function settle() { await act(async () => { await vi.advanceTimersByTimeAsync(300); }); }
 
-it('uses server-filtered target pages and totals, reaches the second page, and never calls generic note search', async () => {
-  const findRelationNotes = vi.fn().mockImplementation((_id: string, _query: string, cursor: string | null) => Promise.resolve(cursor
-    ? { noteId: 'anchor', total: 21, items: [{ id: 'last', title: 'Second page target' }], nextCursor: null }
-    : firstPage));
+it('caps empty-query suggestions at 5 recently opened notes, prioritizes recent history, renders folder/icon rows, and caps search results at 8', async () => {
+  recordRecentNote('space', 'target-12');
+  recordRecentNote('space', 'target-7');
+  const findRelationNotes = vi.fn().mockImplementation((_id: string, query: string, cursor: string | null) => {
+    if (!query) {
+      return Promise.resolve({
+        noteId: 'anchor',
+        total: 174,
+        nextCursor: '20',
+        items: Array.from({ length: 20 }, (_, index) => ({
+          id: 'target-' + index,
+          title: 'First page target ' + (index + 1),
+          folder: index === 7 ? '설계 폴더' : undefined,
+          icon: index === 7 ? '📘' : undefined,
+        })),
+      });
+    }
+    return Promise.resolve(cursor
+      ? { noteId: 'anchor', total: 12, items: [{ id: 'last', title: 'Second page target', folder: '운영' }], nextCursor: null }
+      : {
+          noteId: 'anchor',
+          total: 12,
+          nextCursor: '8',
+          items: Array.from({ length: 10 }, (_, index) => ({ id: 'hit-' + index, title: 'Search hit ' + (index + 1) })),
+        });
+  });
   const value = fixture(findRelationNotes);
   show(value); await settle();
-  expect(screen.getByText('연결 가능한 노트 21개')).toBeTruthy();
   expect(value.findNotes).not.toHaveBeenCalled();
   expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', '', null);
-  fireEvent.click(screen.getByRole('button', { name: '다음 대상' }));
-  expect(screen.queryByRole('button', { name: 'First page target 1' })).toBeNull();
+  expect(screen.queryByText(/연결 가능한 노트 174개/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '다음 대상' })).toBeNull();
+  const initialRows = screen.getAllByRole('listitem');
+  expect(initialRows).toHaveLength(5);
+  expect(initialRows[0].textContent).toContain('First page target 8');
+  expect(initialRows[0].textContent).toContain('설계 폴더');
+  expect(initialRows[0].textContent).toContain('📘');
+  expect(initialRows[1].textContent).toContain('First page target 13');
+
+  fireEvent.change(screen.getByRole('textbox', { name: '연결할 노트' }), { target: { value: 'hit' } });
   await settle();
-  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', '', '20');
+  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'hit', null);
+  expect(screen.getAllByRole('listitem')).toHaveLength(8);
+  fireEvent.click(screen.getByRole('button', { name: '다음 대상' }));
+  expect(screen.queryByRole('button', { name: 'Search hit 1' })).toBeNull();
+  await settle();
+  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'hit', '8');
   expect(screen.getByRole('button', { name: '다음 대상' })).toHaveProperty('disabled', true);
-  fireEvent.click(screen.getByRole('button', { name: 'Second page target' }));
-  expect(value.onSelect).toHaveBeenCalledExactlyOnceWith({ id: 'last', title: 'Second page target' });
+  fireEvent.click(screen.getByRole('button', { name: /Second page target/ }));
+  expect(value.onSelect).toHaveBeenCalledExactlyOnceWith({ id: 'last', title: 'Second page target', folder: '운영' });
 });
 
 it('resets paging for a new server search and rejects a late result from the previous page', async () => {
@@ -54,10 +90,11 @@ it('resets paging for a new server search and rejects a late result from the pre
     return Promise.resolve(firstPage);
   }));
   show(value); await settle();
+  fireEvent.change(screen.getByRole('textbox', { name: '연결할 노트' }), { target: { value: 'first' } }); await settle();
   fireEvent.click(screen.getByRole('button', { name: '다음 대상' })); await settle();
   fireEvent.change(screen.getByRole('textbox', { name: '연결할 노트' }), { target: { value: '  new  ' } }); await settle();
   expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'new', null);
-  expect(screen.getByRole('button', { name: '이전 대상' })).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('button', { name: '이전 대상' })).toBeNull();
   await act(async () => { finish({ noteId: 'anchor', total: 21, items: [{ id: 'old', title: 'Late previous target' }], nextCursor: null }); });
   expect(screen.getByRole('button', { name: 'New search target' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Late previous target' })).toBeNull();
@@ -67,16 +104,17 @@ it.each(['100000', '1e8', ''])('follows a numeric-looking opaque target cursor %
   const first = { noteId: 'anchor', total: 3, items: [{ id: 'first', title: 'First supplied target' }], nextCursor: cursor };
   const second = { noteId: 'anchor', total: 3, items: [{ id: 'second', title: 'Second supplied target' }], nextCursor: 'page:last' };
   const last = { noteId: 'anchor', total: 3, items: [{ id: 'last', title: 'Last supplied target' }], nextCursor: null };
-  const value = fixture(vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second).mockResolvedValueOnce(last).mockResolvedValueOnce(second));
+  const value = fixture(vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(first).mockResolvedValueOnce(second).mockResolvedValueOnce(last).mockResolvedValueOnce(second));
   show(value); await settle();
+  fireEvent.change(screen.getByRole('textbox', { name: '연결할 노트' }), { target: { value: 'supplied' } }); await settle();
   fireEvent.click(screen.getByRole('button', { name: '다음 대상' })); await settle();
-  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', '', cursor);
+  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'supplied', cursor);
   expect(screen.getByRole('button', { name: '다음 대상' })).toHaveProperty('disabled', false);
   fireEvent.click(screen.getByRole('button', { name: '다음 대상' })); await settle();
-  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', '', 'page:last');
+  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'supplied', 'page:last');
   expect(screen.getByRole('button', { name: 'Last supplied target' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '이전 대상' })); await settle();
-  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', '', cursor);
+  expect(value.findRelationNotes).toHaveBeenLastCalledWith('anchor', 'supplied', cursor);
   expect(screen.getByRole('button', { name: 'Second supplied target' })).toBeTruthy();
   expect(value.findNotes).not.toHaveBeenCalled();
 });

@@ -10,7 +10,7 @@ interface Props { api: NoteCoreApi & Partial<NoteRelationsApi>; relations?: Note
 /** Relation targets use their authorized selector; navigation keeps its existing readable-note search. */
 export function NotePicker(props: Props) {
   return props.relationNoteId
-     ? <RelationNotePicker key={props.spaceId + ':' + props.relationNoteId} api={props.relations ?? props.api as NoteRelationsApi} noteId={props.relationNoteId} label={props.label} selected={props.selected} onSelect={props.onSelect} disabled={props.disabled} error={props.error}/>
+     ? <RelationNotePicker key={props.spaceId + ':' + props.relationNoteId} api={props.relations ?? props.api as NoteRelationsApi} coreApi={props.api} spaceId={props.spaceId} noteId={props.relationNoteId} label={props.label} selected={props.selected} onSelect={props.onSelect} disabled={props.disabled} error={props.error}/>
     : <ReadableNotePicker {...props}/>;
 }
 

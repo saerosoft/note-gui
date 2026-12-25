@@ -38,6 +38,7 @@ import Aside from './vendor/docmost/client/components/layouts/global/aside';
 import type { Note, NoteCoreApi } from './model';
 import { acceptMetadata, canClose, editDraft, hasServerChanges, hydrateCachedDraft, openDraft, prepareSave, rebaseDraft, sameBody, type Draft } from './paneState';
 import { NoteSaver, type SaveState } from './noteSaver';
+import { recordRecentNote } from './recentNotes';
 import { isConnectionLoss, type Outage } from './connection';
 import { survivesClosing } from './transport';
 import { replaceContent } from './editor/replaceContent';
@@ -307,6 +308,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     if (state.current[id]) {
       left.current.delete(id);
       showTabs(values => values.includes(id) ? values : [...values, id]);
+      recordRecentNote(state.current[id].note.spaceId, id);
       activeRef.current = id; setActive(id); setBusy(false); onLocation(id); arrive(); void recheck(id);
       return;
     }
@@ -352,6 +354,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
       const old = activeRef.current;
       const replaced = tab === 'current' && old && !hasPanelText(old) && (autoSavePref.enabled || !state.current[old]?.dirty) ? old : null;
       showTabs(values => values.includes(id) ? values : replaced ? values.map(value => value === replaced ? id : value) : [...values, id]);
+      recordRecentNote(note.spaceId, note.id);
       activeRef.current = id; setActive(id);
       onLocation(id);
       if (replaced) { left.current.add(replaced); settleLeft(); }

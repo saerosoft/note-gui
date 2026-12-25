@@ -18,7 +18,16 @@ export interface TreeNote {
 }
 export interface Page<T> { items: T[]; nextCursor: string | null }
 export interface Space { id: string; name: string; accessEpoch: number; myRole: 'OWNER' | 'EDITOR' | 'VIEWER' }
-export interface NoteSummary { id: string; title: string }
+export interface NoteSummary {
+  id: string;
+  title: string;
+  /** Optional parent folder title shown beside or under the note title in pickers. */
+  folder?: string;
+  /** Optional host-owned note icon (for example an emoji) shown instead of the default page icon. */
+  icon?: string;
+  /** Optional CSS colour for the row icon. */
+  iconColor?: string;
+}
 export interface RelationTargetPage extends Page<NoteSummary> { noteId: string; total: number }
 export interface NotePresentation { bodyOrigin?: KnowledgeBodyOrigin }
 export interface Revision { id: string; revision: number; title: string; createdAt: string; bodyJson: JSONContent; editorName?: string | null; bodyOrigin?: KnowledgeBodyOrigin; presentation?: NotePresentation }

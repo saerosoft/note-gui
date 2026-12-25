@@ -115,11 +115,11 @@ it('pages all authorized immutable file revisions using the last file ID as the 
 
 it('uses the authorized relation-target query and the server hasNext flag instead of filtering generic notes', async () => {
   const items = [{ id: 'matching-target', title: 'Matching audience' }];
-  vi.mocked(graphql).mockResolvedValueOnce({ knowledgeRelationTargets: { noteId: 'anchor', total: 21, items, hasNext: true } });
-  expect(await api.findRelationNotes('anchor', '  needle  ', '20')).toEqual({ noteId: 'anchor', total: 21, items, nextCursor: '40' });
+  vi.mocked(graphql).mockResolvedValueOnce({ knowledgeRelationTargets: { noteId: 'anchor', total: 29, items, hasNext: true } });
+  expect(await api.findRelationNotes('anchor', '  needle  ', '20')).toEqual({ noteId: 'anchor', total: 29, items, nextCursor: '28' });
   expect(graphql).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining('knowledgeRelationTargets(noteId:$noteId,query:$query,offset:$offset,limit:20)'),
-    { noteId: 'anchor', query: 'needle', offset: 20 },
+    expect.stringContaining('knowledgeRelationTargets(noteId:$noteId,query:$query,offset:$offset,limit:$limit)'),
+    { noteId: 'anchor', query: 'needle', offset: 20, limit: 8 },
   );
   expect(vi.mocked(graphql).mock.calls[0][0]).not.toContain('knowledgeNotes(');
 });

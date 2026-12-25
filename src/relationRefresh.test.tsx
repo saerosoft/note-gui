@@ -53,7 +53,8 @@ it.each([
       expect(screen.queryByText('연결 가능한 노트를 찾지 못했습니다.')).toBeNull();
     } else {
       expect(result.error).toBeNull(); expect(screen.getByRole('button', { name: 'Installed current target' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: '이전 대상' })).toHaveProperty('disabled', true);
+      expect(screen.queryByText('2페이지')).toBeNull();
+      expect(screen.queryByRole('button', { name: '이전 대상' })).toBeNull();
     }
     expect((screen.getByLabelText('Relation target') as HTMLInputElement).value).toBe('private');
     expect(screen.queryByText('Response before selection/page reset')).toBeNull();

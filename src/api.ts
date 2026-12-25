@@ -46,15 +46,16 @@ export const api: NoteApi = {
   async findRelationNotes(noteId, query, cursor) {
     const offset = Number(cursor ?? 0);
     const text = query.trim();
+    const limit = text ? 8 : 20;
     if (!Number.isInteger(offset) || offset < 0 || offset > 100000 || text.length > 200) {
       throw new ApiError(docmostI18n.t('Check the search text and target page.'), 'INVALID_INPUT');
     }
     const value = (await graphql<{ knowledgeRelationTargets: Omit<RelationTargetPage, 'nextCursor'> & { hasNext: boolean } }>(
-      'query($noteId:UUID!,$query:String,$offset:Int!){knowledgeRelationTargets(noteId:$noteId,query:$query,offset:$offset,limit:20){noteId total hasNext items{id title}}}',
-      { noteId, query: text || null, offset },
+      'query($noteId:UUID!,$query:String,$offset:Int!,$limit:Int!){knowledgeRelationTargets(noteId:$noteId,query:$query,offset:$offset,limit:$limit){noteId total hasNext items{id title}}}',
+      { noteId, query: text || null, offset, limit },
     )).knowledgeRelationTargets;
     if (value.noteId !== noteId) throw new ApiError(docmostI18n.t('Could not confirm the list of notes to link. Please search again.'), 'RESPONSE_MISMATCH');
-    return { noteId: value.noteId, total: value.total, items: value.items, nextCursor: value.hasNext ? String(offset + 20) : null };
+    return { noteId: value.noteId, total: value.total, items: value.items, nextCursor: value.hasNext ? String(offset + limit) : null };
   },
   async provenance(note) {
     const value = await graphql<WireProvenance>(

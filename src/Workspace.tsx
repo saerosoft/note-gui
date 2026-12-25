@@ -14,6 +14,7 @@ import { useNoteAssistant } from './assistantRuntime';
 import { useNoteNavigation } from './navigationRuntime';
 import { printLoaded } from './printing';
 import { useSpaceAccess } from './useSpaceAccess';
+import { clearRecentNotes } from './recentNotes';
 import { isRefusal, type Outage } from './connection';
 import { ConnectionLine } from './NoteNotices';
 import { useNoteAppearance } from './appearance';
@@ -72,7 +73,7 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     if (access.ready && !accessLost.current) setSpaceId(current => spaces.some(value => value.id === current) ? current : spaces[0]?.id || null);
   }, [spaces, access.ready]);
   useEffect(() => onAccessLost(() => {
-    accessLost.current = true; setSpaceId(null); setLeft(null); setRight(null); setSearchOpened(false);
+    accessLost.current = true; clearRecentNotes(); setSpaceId(null); setLeft(null); setRight(null); setSearchOpened(false);
     dirty.current = { left: false, right: false };
     reportDirty(false);
     setError(t('Check your sign-in or space access. Sign in with the same account on the main screen and refresh to reopen the requested space and note.'));
