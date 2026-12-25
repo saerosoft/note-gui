@@ -177,6 +177,9 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
     openNote: (noteId: string, openOptions?: NoteOpenOptions) => {
       if (!disposed) navigationController.openNote(noteId, openOptions);
     },
+    renameNote: (fromId: string, toId: string) => {
+      if (!disposed) navigationController.renameNote(fromId, toId);
+    },
     closeNote: (noteId: string) => {
       if (!disposed) navigationController.closeNote(noteId);
     },

@@ -20,6 +20,8 @@ import type { Revision } from "@knowledge/model";
 
 interface Props {
   pageId: string;
+  currentRevision?: number;
+  currentTitle?: string;
   historyItems: Revision[];
   isLoading: boolean;
   hasNextPage: boolean;
@@ -28,7 +30,7 @@ interface Props {
   confirmRestore: (id: string) => void;
 }
 
-function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPage, canRestore, confirmRestore }: Props) {
+function HistoryList({ pageId, currentRevision, currentTitle, historyItems, isLoading, hasNextPage, fetchNextPage, canRestore, confirmRestore }: Props) {
   const { t } = useTranslation();
   const [activeHistoryId, setActiveHistoryId] = useAtom(activeHistoryIdAtom);
   const setActiveHistoryPrevId = useSetAtom(activeHistoryPrevIdAtom);
@@ -98,12 +100,17 @@ function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPa
 
   useEffect(() => {
     if (historyItems.length > 0 && !activeHistoryId) {
-      setActiveHistoryId(historyItems[0].id);
-      setActiveHistoryPrevId(historyItems[1]?.id ?? "");
+      const initialIndex =
+        historyItems.length >= 2 && currentRevision !== undefined && historyItems[0].revision === currentRevision
+          ? 1
+          : 0;
+      setActiveHistoryId(historyItems[initialIndex].id);
+      setActiveHistoryPrevId(historyItems[initialIndex + 1]?.id ?? "");
     }
   }, [
     historyItems,
     activeHistoryId,
+    currentRevision,
     setActiveHistoryId,
     setActiveHistoryPrevId,
   ]);
@@ -115,6 +122,13 @@ function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPa
   if (historyItems.length === 0) {
     return <>{t("No page history saved yet.")}</>;
   }
+
+  const isCurrentVersion = (item: Revision) =>
+    currentRevision !== undefined
+    && item.revision === currentRevision
+    && (historyItems.length >= 2 || (currentTitle !== undefined && item.title === currentTitle));
+  const activeRevision = historyItems.find((item) => item.id === activeHistoryId);
+  const activeIsCurrent = Boolean(activeRevision && isCurrentVersion(activeRevision));
 
   return (
     <div>
@@ -135,7 +149,7 @@ function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPa
             canCompare={historyItems.length >= 2}
             onToggleCompare={handleToggleCompare}
             onStartCompare={handleStartCompare}
-            onRestore={canRestore ? handleRestoreItem : undefined}
+            onRestore={canRestore && !isCurrentVersion(historyItem) ? handleRestoreItem : undefined}
           />
         ))}
         {hasNextPage && <Button disabled={isLoading} onClick={fetchNextPage}>{t("Load more history")}</Button>}
@@ -166,7 +180,7 @@ function HistoryList({ pageId, historyItems, isLoading, hasNextPage, fetchNextPa
           <>
             <Divider />
             <Group p="xs" wrap="nowrap">
-              <Button size="compact-md" disabled={!canRestore || !activeHistoryId} onClick={() => confirmRestore(activeHistoryId)}>
+              <Button size="compact-md" disabled={!canRestore || !activeHistoryId || activeIsCurrent} onClick={() => confirmRestore(activeHistoryId)}>
                 {t("Restore")}
               </Button>
             </Group>

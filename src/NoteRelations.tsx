@@ -54,6 +54,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, panelVisi
   const [loaded, setLoaded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pickerReset, setPickerReset] = useState(0);
+  const [pickerRefresh, setPickerRefresh] = useState(0);
   const [accessLost, setAccessLost] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const visibleProp = useRef(panelVisible);
@@ -148,7 +149,10 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, panelVisi
       settle: async () => {
         try {
           await relationApi.removeRelation!(relation.id, relation.revision);
-          if (current()) onRevision(await api.note(note.id));
+          if (current()) {
+            setPickerRefresh(value => value + 1);
+            onRevision(await api.note(note.id));
+          }
         } catch (failure) {
           back();
           const message = formatFailure(failure, fallback);
@@ -209,8 +213,8 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, panelVisi
         if (isCurrent()) onRevision(updated);
       }, true);
     }}>
-      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); setRefusal(undefined); } }} disabled={busy} error={targetError} resetKey={pickerReset}/>
-      <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} error={refusal?.field === 'predicate' ? refusal.message : undefined} onChange={value => { if (value && current()) { setPredicate(value as RelationPredicate); setRefusal(undefined); } }} allowDeselect={false}/>
+      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); setRefusal(undefined); } }} disabled={busy} error={targetError} resetKey={pickerReset} refreshKey={pickerRefresh}/>
+      <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} error={refusal?.field === 'predicate' ? <span role="alert">{refusal.message}</span> : undefined} onChange={value => { if (value && current()) { setPredicate(value as RelationPredicate); setRefusal(undefined); } }} allowDeselect={false}/>
       <TextInput type="date" label={t('Effective from')} value={validFrom} onChange={event => { if (current()) setValidFrom(event.currentTarget.value); }}/>
       <TextInput type="date" label={t('Effective until')} value={validTo} min={validFrom || undefined} onChange={event => { if (current()) setValidTo(event.currentTarget.value); }}/>
       {refusal && refusal.field !== 'predicate' && <p role="alert">{refusal.message}</p>}

@@ -203,8 +203,8 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
   const askHref = spaceId ? destination({ kind: 'ask', spaceId }) : undefined;
   return <NotePolicyContext.Provider value={access.policies}><div className="note-gui-root" data-chrome={chrome}>
     {access.failure && refused && <Alert color="red" role="alert">{access.failure.message} <Button onClick={() => void access.recheck()}>{t('Recheck access')}</Button></Alert>}
-    {!document && (!access.ready || access.refreshing) && <Text p="md" role="status">{t('Checking access…')}</Text>}
-    <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={document ? !access.ready && !!access.failure : !access.ready || access.refreshing || !!access.failure}>
+    {!document && !access.ready && <Text p="md" role="status">{t('Checking access…')}</Text>}
+    <div className="note-gui-shell-wrap" data-chrome={chrome} hidden={document ? !access.ready && !!access.failure : !access.ready || !!access.failure}>
       <GlobalAppShell embedded={embedded} document={document} header={{
         homeHref: destination({ kind: 'home' }), askHref,
         onNavigate: navigate, onSearch: () => setSearchOpened(true), searchDisabled: !spaceId,

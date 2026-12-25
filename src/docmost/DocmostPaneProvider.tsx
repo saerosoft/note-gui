@@ -15,7 +15,7 @@ export function DocmostPaneProvider({ children }: { children: ReactNode }) {
       Menu: Menu.extend({ defaultProps: { withinPortal: false, portalProps: { target: `[data-docmost-pane-root="${portalId}"]` } } }),
       Modal: Modal.extend({ defaultProps: { withinPortal: true, portalProps: { target: `[data-docmost-pane-root="${portalId}"]` } } }),
       Popover: Popover.extend({ defaultProps: { withinPortal: false } }),
-      Tooltip: Tooltip.extend({ defaultProps: { withinPortal: false } }),
+      Tooltip: Tooltip.extend({ defaultProps: { withinPortal: true, zIndex: 1400 } }),
     } }} forceColorScheme={colorScheme}>{children}</MantineProvider>
   </I18nextProvider></Provider></div>;
 }

@@ -1,7 +1,6 @@
 .tableWrapper {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(100%, max-content);
+  display: block;
   margin-top: 1rem;
   margin-bottom: 1rem;
   max-width: 100%;
@@ -26,8 +25,6 @@
   }
 
   & table {
-    grid-column: 1;
-    grid-row: 1;
     width: 100%;
   }
 
@@ -35,38 +32,20 @@
     padding-bottom: 4px;
   }
 
-  &[data-overflow-right="true"]::after,
-  &[data-overflow-left="true"]::before {
-    content: "";
-    grid-column: 1;
-    grid-row: 1;
-    position: sticky;
-    width: 28px;
-    height: 100%;
-    pointer-events: none;
-    z-index: 3;
+  /* Viewport-anchored edge fade masks never drift into scrolled columns */
+  &[data-overflow-right="true"]:not([data-overflow-left="true"]) {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
   }
 
-  &[data-overflow-right="true"]::after {
-    right: 0;
-    justify-self: end;
-    background: linear-gradient(
-      to right,
-      transparent,
-      light-dark(rgba(255, 255, 255, 0.92), rgba(24, 24, 27, 0.92))
-    );
-    box-shadow: inset -6px 0 8px -6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.55));
+  &[data-overflow-left="true"]:not([data-overflow-right="true"]) {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px);
+    mask-image: linear-gradient(to right, transparent 0, #000 28px);
   }
 
-  &[data-overflow-left="true"]::before {
-    left: 0;
-    justify-self: start;
-    background: linear-gradient(
-      to left,
-      transparent,
-      light-dark(rgba(255, 255, 255, 0.92), rgba(24, 24, 27, 0.92))
-    );
-    box-shadow: inset 6px 0 8px -6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.55));
+  &[data-overflow-left="true"][data-overflow-right="true"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
   }
 }
 

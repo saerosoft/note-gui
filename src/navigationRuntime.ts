@@ -2,12 +2,14 @@ import { createContext, useContext } from 'react';
 import type { NoteOpenOptions } from './host';
 
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
+export type WorkspaceRenameNoteHandler = (fromId: string, toId: string) => void;
 export type WorkspaceCloseNoteHandler = (noteId: string) => void;
 export type PaneDismissDetailsHandler = () => boolean;
 export interface PaneLeaving { blocks: () => boolean; words: () => string; saveAll: () => Promise<boolean>; discard: () => void }
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
+  renameNote: (fromId: string, toId: string) => void;
   closeNote: (noteId: string) => void;
   dismissNoteDetails: () => boolean;
   showNoteHistory: () => boolean;
@@ -21,6 +23,7 @@ export interface NoteNavigationController {
   settlePane: (paneId: string) => Promise<boolean>;
   discardPane: (paneId: string) => void;
   register: (handler: WorkspaceOpenNoteHandler) => () => void;
+  registerRename: (handler: WorkspaceRenameNoteHandler) => () => void;
   registerClose: (handler: WorkspaceCloseNoteHandler) => () => void;
   registerDismissDetails: (paneId: string, handler: PaneDismissDetailsHandler) => () => void;
   registerShowHistory: (paneId: string, handler: () => boolean) => () => void;
@@ -34,6 +37,7 @@ export function createNavigationController(): NoteNavigationController {
   // An address can name a note for each side before the workspace is there.
   let pending: { noteId: string; options?: NoteOpenOptions }[] = [];
   const isRight = (options?: NoteOpenOptions) => options?.pane === 'right';
+  const renameHandlers = new Set<WorkspaceRenameNoteHandler>();
   const closeHandlers = new Set<WorkspaceCloseNoteHandler>();
   const dismissDetailsHandlers = new Map<string, PaneDismissDetailsHandler>();
   const showHistoryHandlers = new Map<string, () => boolean>();
@@ -60,6 +64,16 @@ export function createNavigationController(): NoteNavigationController {
         handler(trimmed, options);
       } else {
         pending = [...pending.filter(value => isRight(value.options) !== isRight(options)), { noteId: trimmed, options }];
+      }
+    },
+    renameNote(fromId, toId) {
+      if (disposed) return;
+      const from = fromId.trim();
+      const to = toId.trim();
+      if (!from || !to || from === to) return;
+      pending = pending.map(value => value.noteId === from ? { ...value, noteId: to } : value);
+      for (const listener of [...renameHandlers]) {
+        listener(from, to);
       }
     },
     closeNote(noteId) {
@@ -105,6 +119,13 @@ export function createNavigationController(): NoteNavigationController {
         if (handler === nextHandler) handler = null;
       };
     },
+    registerRename(nextHandler) {
+      if (disposed) return () => {};
+      renameHandlers.add(nextHandler);
+      return () => {
+        renameHandlers.delete(nextHandler);
+      };
+    },
     registerClose(nextHandler) {
       if (disposed) return () => {};
       closeHandlers.add(nextHandler);
@@ -130,6 +151,7 @@ export function createNavigationController(): NoteNavigationController {
       disposed = true;
       handler = null;
       pending = [];
+      renameHandlers.clear();
       closeHandlers.clear();
       dismissDetailsHandlers.clear();
       showHistoryHandlers.clear();

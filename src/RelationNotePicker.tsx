@@ -14,12 +14,12 @@ const SEARCH_LIMIT = 8;
 interface Props {
   api: NoteRelationsApi; coreApi?: Partial<Pick<NoteCoreApi, 'ancestors'>>; spaceId?: string;
   noteId: string; label: string; selected: NoteSummary | null;
-  onSelect: (note: NoteSummary | null) => void; disabled?: boolean; error?: string; resetKey?: number;
+  onSelect: (note: NoteSummary | null) => void; disabled?: boolean; error?: string; resetKey?: number; refreshKey?: number;
 }
 interface Revalidation { resolve: () => void; reject: (reason: unknown) => void }
 
 /** The server applies relation audience/owner rules before counting and paging. */
-export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selected, onSelect, disabled = false, error: fieldError, resetKey = 0 }: Props) {
+export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selected, onSelect, disabled = false, error: fieldError, resetKey = 0, refreshKey = 0 }: Props) {
   const { t } = useTranslation();
   const listId = useId();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
@@ -37,11 +37,17 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
   const typing = useRef(false);
   const denied = useRef(false);
   const lastResetKey = useRef(resetKey);
+  const lastRefreshKey = useRef(refreshKey);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const select = useRef(onSelect); select.current = onSelect;
   const cursor = cursors.at(-1) ?? null;
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length > 0;
+  const focusOption = (index: number) => {
+    const row = listRef.current?.querySelector<HTMLButtonElement>(`[id="${CSS.escape(`${listId}-opt-${index}`)}"]`);
+    row?.focus();
+  };
 
   useEffect(() => {
     if (resetKey === lastResetKey.current) return;
@@ -54,6 +60,14 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
     setActiveIndex(-1);
     setRefresh(value => value + 1);
   }, [resetKey]);
+
+  useEffect(() => {
+    if (refreshKey === lastRefreshKey.current) return;
+    lastRefreshKey.current = refreshKey;
+    typing.current = false;
+    setError('');
+    setRefresh(value => value + 1);
+  }, [refreshKey]);
 
   useEffect(() => {
     function retire() {
@@ -173,6 +187,7 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
   const showPager = Boolean(page && hasQuery && (cursors.length > 0 || page.nextCursor !== null));
   return <div className="note-picker" aria-busy={loading}>
     <TextInput
+      ref={inputRef}
       label={label}
       description={t('Only notes in the same space and visibility can be linked. Private notes must also share an owner.')}
       placeholder={t('Search by note title or body')}
@@ -187,12 +202,16 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
         if (event.nativeEvent.isComposing) return;
         if (event.key === 'ArrowDown' && visibleItems.length > 0) {
           event.preventDefault();
-          setActiveIndex(current => (current + 1) % visibleItems.length);
+          const next = (activeIndex + 1) % visibleItems.length;
+          setActiveIndex(next);
+          focusOption(next);
           return;
         }
         if (event.key === 'ArrowUp' && visibleItems.length > 0) {
           event.preventDefault();
-          setActiveIndex(current => (current <= 0 ? visibleItems.length - 1 : current - 1));
+          const next = activeIndex <= 0 ? visibleItems.length - 1 : activeIndex - 1;
+          setActiveIndex(next);
+          focusOption(next);
           return;
         }
         if (event.key === 'Home' && activeIndex >= 0 && visibleItems.length > 0) {
@@ -236,7 +255,39 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
                 data-active={active || undefined}
                 aria-current={active ? 'true' : undefined}
                 disabled={disabled || loading}
+                onFocus={() => setActiveIndex(idx)}
                 onMouseEnter={() => setActiveIndex(idx)}
+                onKeyDown={event => {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    const next = (idx + 1) % visibleItems.length;
+                    setActiveIndex(next);
+                    focusOption(next);
+                  } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    if (idx === 0) {
+                      setActiveIndex(-1);
+                      inputRef.current?.focus();
+                    } else {
+                      const prev = idx - 1;
+                      setActiveIndex(prev);
+                      focusOption(prev);
+                    }
+                  } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    setActiveIndex(0);
+                    focusOption(0);
+                  } else if (event.key === 'End') {
+                    event.preventDefault();
+                    const last = visibleItems.length - 1;
+                    setActiveIndex(last);
+                    focusOption(last);
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setActiveIndex(-1);
+                    inputRef.current?.focus();
+                  }
+                }}
                 onClick={() => onSelect(value)}>
                 <span className="note-picker-icon" aria-hidden="true" style={value.iconColor ? { color: value.iconColor } : undefined}>
                   {value.icon || <IconFileText size={15} stroke={1.6}/>}

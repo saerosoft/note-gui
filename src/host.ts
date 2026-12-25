@@ -340,6 +340,8 @@ export interface MountedNoteGui {
   setDrawioOrigin?: (origin: string | undefined, options?: { disabled?: boolean }) => void;
   /** Opens a note in a tab (or focuses its existing tab) in place without remounting the workspace. */
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
+  /** Rebinds an open local note tab to its server-assigned id in place without rebuilding the editor or losing cursor/undo state. */
+  renameNote?: (fromId: string, toId: string) => void;
   /** Closes an open note tab across panes without confirmation and clears its cached local draft (e.g. after archival/deletion). */
   closeNote: (noteId: string) => void;
   /** Synchronously closes only the active pane's visible Note Details aside, returning true only when consumed. Preserves pending edits, focus, peer tabs, and dirty state, and yields to open dialogs or non-details asides. */

@@ -185,7 +185,8 @@ it('says that the relation exists already and keeps the form with its choices', 
   fireEvent.change(await screen.findByRole('textbox', { name: '연결할 노트' }), { target: { value: 'Tar' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Target note' }));
   fireEvent.click(screen.getByRole('button', { name: '관계 추가' }));
-  expect(await screen.findByText('이미 연결된 노트입니다.')).toBeTruthy();
+  expect(await screen.findByText('이미 같은 관계가 있습니다.')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toBe('이미 같은 관계가 있습니다.');
   expect(screen.getByText('Target note')).toBeTruthy();
   expect(screen.getByRole('button', { name: '관계 추가' })).toHaveProperty('disabled', false);
   expect(value.relations).toHaveBeenCalledOnce();

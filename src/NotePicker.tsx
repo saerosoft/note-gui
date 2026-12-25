@@ -5,12 +5,12 @@ import type { NoteCoreApi, NoteRelationsApi, NoteSummary } from './model';
 import { RelationNotePicker } from './RelationNotePicker';
 import { useNoteAccess } from './hostRuntime';
 
-interface Props { api: NoteCoreApi & Partial<NoteRelationsApi>; relations?: NoteRelationsApi; spaceId: string; label: string; selected: NoteSummary | null; onSelect: (note: NoteSummary | null) => void; exclude?: string[]; disabled?: boolean; relationNoteId?: string; error?: string; resetKey?: number }
+interface Props { api: NoteCoreApi & Partial<NoteRelationsApi>; relations?: NoteRelationsApi; spaceId: string; label: string; selected: NoteSummary | null; onSelect: (note: NoteSummary | null) => void; exclude?: string[]; disabled?: boolean; relationNoteId?: string; error?: string; resetKey?: number; refreshKey?: number }
 
 /** Relation targets use their authorized selector; navigation keeps its existing readable-note search. */
 export function NotePicker(props: Props) {
   return props.relationNoteId
-     ? <RelationNotePicker key={props.spaceId + ':' + props.relationNoteId} api={props.relations ?? props.api as NoteRelationsApi} coreApi={props.api} spaceId={props.spaceId} noteId={props.relationNoteId} label={props.label} selected={props.selected} onSelect={props.onSelect} disabled={props.disabled} error={props.error} resetKey={props.resetKey}/>
+     ? <RelationNotePicker key={props.spaceId + ':' + props.relationNoteId} api={props.relations ?? props.api as NoteRelationsApi} coreApi={props.api} spaceId={props.spaceId} noteId={props.relationNoteId} label={props.label} selected={props.selected} onSelect={props.onSelect} disabled={props.disabled} error={props.error} resetKey={props.resetKey} refreshKey={props.refreshKey}/>
     : <ReadableNotePicker {...props}/>;
 }
 

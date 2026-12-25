@@ -13,6 +13,8 @@ import { activeHistoryIdAtom, comparePairAtom, diffCountsAtom, highlightChangesA
 interface Props {
   api: NoteCoreApi;
   noteId: string;
+  currentRevision?: number;
+  currentTitle?: string;
   history: Page<Revision>;
   busy: boolean;
   canRestore: boolean;
@@ -170,7 +172,7 @@ export function buildCompactRevisionDiff(current: Revision, previous?: Revision)
   };
 }
 
-export function DocmostHistory({ api, noteId, history, busy, canRestore, onRestore, onLoadMore }: Props) {
+export function DocmostHistory({ api, noteId, currentRevision, currentTitle, history, busy, canRestore, onRestore, onLoadMore }: Props) {
   const { t } = useTranslation();
   const active = useAtomValue(activeHistoryIdAtom);
   const pair = useAtomValue(comparePairAtom);
@@ -191,9 +193,14 @@ export function DocmostHistory({ api, noteId, history, busy, canRestore, onResto
     [current, previous],
   );
 
+  const isCurrentVersion = (revision: Revision) =>
+    currentRevision !== undefined
+    && revision.revision === currentRevision
+    && (history.items.length >= 2 || (currentTitle !== undefined && revision.title === currentTitle));
+
   return <AttachmentContext.Provider value={{ api, noteId, editable: false }}>
-    <HistoryList pageId={noteId} historyItems={history.items} isLoading={busy} hasNextPage={history.nextCursor !== null} fetchNextPage={onLoadMore} canRestore={canRestore}
-      confirmRestore={id => { const revision = history.items.find(item => item.id === id); if (canRestore && revision) onRestore(revision); }}/>
+    <HistoryList pageId={noteId} currentRevision={currentRevision} currentTitle={currentTitle} historyItems={history.items} isLoading={busy} hasNextPage={history.nextCursor !== null} fetchNextPage={onLoadMore} canRestore={canRestore}
+      confirmRestore={id => { const revision = history.items.find(item => item.id === id); if (canRestore && revision && !isCurrentVersion(revision)) onRestore(revision); }}/>
     {current && compactDiff && <>
       {(current.presentation?.bodyOrigin ?? current.bodyOrigin) === 'LEGACY_UNCLASSIFIED' && <p className="legacy-body-notice">{t('This version is an existing body whose authorship classification needs review. Restoring keeps both the source and its authorship classification.')}</p>}
       <Paper withBorder p="xs" mt="sm" radius="md" className="note-history-diff-card">

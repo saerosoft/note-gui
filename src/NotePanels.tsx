@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Tabs, Text, UnstyledButton } from '@mantine/core';
+import { Badge, Button, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import './docmost/i18n';
 import CommentListWithTabs from './vendor/docmost/client/features/comment/components/comment-list-with-tabs';
@@ -122,12 +122,22 @@ export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored
     });
   }
   const failure = error || commentDraft.error;
+  const commentCount = comments.total ?? (loaded && panel === 'comments' ? (comments.nextCursor !== null ? `${comments.items.length}+` : comments.items.length) : undefined);
+  const commentTab = (
+    <Tabs.Tab
+      value="comments"
+      aria-label={t('Comments')}
+      rightSection={commentCount !== undefined ? <Badge size="xs" variant="light" color="gray" aria-hidden="true">{commentCount}</Badge> : undefined}
+    >
+      {t('Comments')}
+    </Tabs.Tab>
+  );
   if (quiet) {
     const tab = panel === 'comments' || panel === 'history' || panel === 'outline' ? panel : 'info';
     const groups = groupRevisions(history.items);
     return <aside className="note-panels" aria-label={t('Note details')}>
       <Tabs value={tab} onChange={value => select(value === 'info' ? 'properties' : value)}><Tabs.List aria-label={t('Note detail panels')}>
-        <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="info">{t('Info')}</Tabs.Tab><Tabs.Tab value="outline">{t('Outline')}</Tabs.Tab>
+        {commentTab}<Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="info">{t('Info')}</Tabs.Tab><Tabs.Tab value="outline">{t('Outline')}</Tabs.Tab>
       </Tabs.List></Tabs>
       {failure && <p role="alert">{failure} {!busy && !commentDraft.busy && <Button size="compact-xs" variant="subtle" onClick={() => void retryRead()}>{t('Try again')}</Button>}</p>}
       {visited.includes('comments') && <div hidden={tab !== 'comments'} className="note-panel-content">{commentList}</div>}
@@ -152,14 +162,14 @@ export function NotePanels({ api, removedFile, onRemoveFile, note, dirty, stored
   }
   return <aside className="note-panels" aria-label={t('Note details')}>
     <Tabs value={panel} onChange={select}><Tabs.List aria-label={t('Note detail panels')}>
-       <Tabs.Tab value="comments">{t('Comments')}</Tabs.Tab><Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="properties">{t('Properties')}</Tabs.Tab>{relations && <Tabs.Tab value="relations">{t('Relations')}</Tabs.Tab>}<Tabs.Tab value="attachments">{t('Files')}</Tabs.Tab>{associations && <Tabs.Tab value="associations">{t('Note links')}</Tabs.Tab>}
+       {commentTab}<Tabs.Tab value="history">{t('History')}</Tabs.Tab><Tabs.Tab value="properties">{t('Properties')}</Tabs.Tab>{relations && <Tabs.Tab value="relations">{t('Relations')}</Tabs.Tab>}<Tabs.Tab value="attachments">{t('Files')}</Tabs.Tab>{associations && <Tabs.Tab value="associations">{t('Note links')}</Tabs.Tab>}
     </Tabs.List></Tabs>
     {(error || commentDraft.error) && <p role="alert">{error || commentDraft.error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
     {(error || commentDraft.error) && !busy && !commentDraft.busy && <Button variant="subtle" onClick={() => void retryRead()}>{t('Reload note details')}</Button>}
     {visited.includes('comments') && <div hidden={panel !== 'comments'} className="note-panel-content">{commentList}</div>}
     {visited.includes('history') && <div hidden={panel !== 'history'} className="note-panel-content">
       {dirty && <p>{t('Save your current changes before restoring.')}</p>}
-      <DocmostHistory api={api} noteId={note.id} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
+      <DocmostHistory api={api} noteId={note.id} currentRevision={note.revision} currentTitle={note.title} history={history} busy={busy || !loaded} canRestore={note.canEdit && loaded && !dirty && !busy}
         onRestore={async revision => { if (await ask({ title: t('Restore version {{revision}} as a new version?', { revision: revision.revision }), confirm: t('Restore') }) !== null) void perform(async () => {
           const current = stored ? await stored() : note.revision;
           if (current !== null) onRestore(await api.restore(note.id, revision.revision, current));

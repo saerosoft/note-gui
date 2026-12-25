@@ -295,12 +295,13 @@
 .note-relation { padding: 4px 0 10px; }
 .note-relation > p { margin: 0; color: var(--mantine-color-dimmed); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .note-relation > .mantine-Button-root:first-child { max-width: 100%; margin-left: -8px; }
+.note-comment-tabs { display: none; }
 .note-relation-unlink { flex-shrink: 0; width: auto; }
 .note-relation-unlink:disabled {
   background: transparent !important;
-  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
-  color: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2)) !important;
-  opacity: 0.78;
+  border: 1px solid light-dark(#cfd4da, var(--mantine-color-dark-4));
+  color: light-dark(#525860, #a6acb4) !important;
+  opacity: 0.92;
 }
 .note-relation-offline-note {
   margin: 2px 0 0;

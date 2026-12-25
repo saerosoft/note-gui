@@ -16,7 +16,7 @@ const blue: MantineColorsTuple = [
   "#458bf2",
   "#2b7af1",
   "#0b60d8",
-  "#1b72f2",
+  "#0b5bd3",
   "#0056c1",
   "#004aac",
 ];

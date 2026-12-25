@@ -209,3 +209,34 @@ it('shows recently updated caption before any note is opened, navigates with arr
   await settle();
   expect(input.value).toBe('');
 });
+
+it('moves focus from the search input into candidate buttons on ArrowDown/ArrowUp and refreshes candidates without clearing query on refreshKey', async () => {
+  const value = fixture();
+  const view = render(
+    <MantineProvider env="test">
+      <NotePicker api={value.api} spaceId="space" relationNoteId="anchor" label="연결할 노트" selected={null} onSelect={value.onSelect} refreshKey={0}/>
+    </MantineProvider>,
+  );
+  await settle();
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: '연결할 노트' });
+  input.focus();
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  const firstBtn = screen.getByRole('button', { name: 'First page target 1' });
+  expect(document.activeElement).toBe(firstBtn);
+  fireEvent.keyDown(firstBtn, { key: 'ArrowDown' });
+  const secondBtn = screen.getByRole('button', { name: 'First page target 2' });
+  expect(document.activeElement).toBe(secondBtn);
+  fireEvent.keyDown(secondBtn, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(firstBtn);
+  fireEvent.keyDown(firstBtn, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(input);
+
+  const callsBefore = value.findRelationNotes.mock.calls.length;
+  view.rerender(
+    <MantineProvider env="test">
+      <NotePicker api={value.api} spaceId="space" relationNoteId="anchor" label="연결할 노트" selected={null} onSelect={value.onSelect} refreshKey={1}/>
+    </MantineProvider>,
+  );
+  await settle();
+  expect(value.findRelationNotes.mock.calls.length).toBeGreaterThan(callsBefore);
+});

@@ -911,6 +911,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }
   /** A new note gets its id from the server with its first save; the open text goes on under that id. */
   function rename(from: string, to: string) {
+    if (from === to) return;
+    if (!state.current[from] && !tabsRef.current.includes(from) && activeRef.current !== from) return;
     const moved = <T,>(values: Record<string, T>) => {
       if (!(from in values)) return values;
       const next = { ...values, [to]: values[from] };
@@ -921,12 +923,19 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
     editorKeys.current[to] = editorKeys.current[from] ?? from;
     tabOwners.current = moved(tabOwners.current);
     lastEditVersionRef.current = moved(lastEditVersionRef.current);
-    commit(moved); setCommentDrafts(moved); setPropertyDrafts(moved); setSaveStates(moved); setJoined(moved);
+    commit(values => {
+      const next = moved(values);
+      const entry = next[to];
+      if (!entry || entry.note.id === to) return next;
+      return { ...next, [to]: { ...entry, note: { ...entry.note, id: to } } };
+    });
+    setCommentDrafts(moved); setPropertyDrafts(moved); setSaveStates(moved); setJoined(moved);
     tabsRef.current = tabsRef.current.map(id => id === from ? to : id); setTabs(tabsRef.current);
     clearCachedDraft(from);
     if (state.current[to]?.dirty) { flushDirtyDraftsToCache(); saver.edited(to); }
     if (activeRef.current === from) { activeRef.current = to; setActive(to); onLocation(to); }
   }
+  const renameRef = useRef(rename); renameRef.current = rename;
 
   function acceptRestore(note: Note) {
     const current = state.current[note.id];
@@ -1049,7 +1058,9 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
   }), [navigation, paneId]);
   useEffect(() => {
     if (!navigation) return;
-    return navigation.registerClose(forceCloseNote);
+    const stopClose = navigation.registerClose(forceCloseNote);
+    const stopRename = navigation.registerRename((from, to) => renameRef.current(from, to));
+    return () => { stopClose(); stopRename(); };
   }, [navigation, forceCloseNote]);
   function close(id: string) {
     closeTabs([id]);
@@ -1399,8 +1410,8 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
             </ActionIcon>
           </Tooltip>
         )}
-        <Menu position="bottom-end" withinPortal zIndex={1400}><Menu.Target><Tooltip label={t('Page menu')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Tooltip></Menu.Target>
-          <Menu.Dropdown style={{ maxHeight: 'min(72vh, 520px)', overflowY: 'auto' }}>
+        <Menu position="bottom-end" withinPortal zIndex={1400} middlewares={{ flip: true, shift: { padding: 8 } }}><Menu.Target><Tooltip label={t('Page menu')} position="bottom"><ActionIcon variant="subtle" color="gray" aria-label={t('Page menu')}><IconDots size={20}/></ActionIcon></Tooltip></Menu.Target>
+          <Menu.Dropdown style={{ maxHeight: 'calc(100dvh - 72px)', maxWidth: 'calc(100vw - 16px)', overflowY: 'auto' }}>
             {headerActions.map(action => paneWidth < action.minWidth && (
               <Menu.Item key={action.label} leftSection={action.icon} onClick={action.run}>{action.label}</Menu.Item>
             ))}
@@ -1411,7 +1422,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
              {relations && <Menu.Item leftSection={<IconGitBranch size={16}/>} onClick={() => openDetails('relations')}>{t('Relations')}</Menu.Item>}
              {associations && <Menu.Item leftSection={<IconLink size={16}/>} onClick={() => openDetails('associations')}>{t('Note links')}</Menu.Item>}
             <Menu.Item leftSection={<IconPaperclip size={16}/>} onClick={() => openDetails('attachments')}>{t('Attached files')}</Menu.Item>
-             {knowledgeContext && <Menu.Item leftSection={<IconInfoCircle size={16}/>} onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>{t('Current summary, evidence, and history')}</Menu.Item>}
+             {paneWidth < 670 && knowledgeContext && <Menu.Item leftSection={<IconInfoCircle size={16}/>} onClick={() => { setOpenedKnowledge(true); setDetails('knowledge'); }}>{t('Current summary, evidence, and history')}</Menu.Item>}
             <Menu.Divider/>
             <Menu.Item leftSection={showToolbar ? <IconEyeOff size={16}/> : <IconEye size={16}/>} onClick={toggleToolbarVisibility}>{showToolbar ? t('Hide formatting toolbar') : t('Show formatting toolbar')}</Menu.Item>
             <Menu.Divider/>
@@ -1438,7 +1449,7 @@ export function Pane({ api: suppliedApi, paneId, requestedId, request, onLocatio
                       </Menu.Item>
                     </Fragment>
                   ))}
-                  {hostActions?.onDelete && !hasExtraTrash && (
+                  {paneWidth < 720 && hostActions?.onDelete && !hasExtraTrash && (
                     <>
                       <Menu.Divider/>
                       <Menu.Item leftSection={<IconTrash size={16}/>} color="red" onClick={() => hostActions.onDelete?.(active)}>

@@ -55,6 +55,18 @@ export function MobileEditorToolbar({ onOpenAssistant, notice }: MobileEditorToo
   useEffect(() => onAccessLost(() => setSheetOpen(false)), [onAccessLost]);
 
   useEffect(() => {
+    if (!sheetOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [sheetOpen]);
+
+  useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
     const syncOffset = () => {

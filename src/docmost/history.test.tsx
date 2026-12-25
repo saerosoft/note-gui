@@ -111,6 +111,20 @@ it('keeps the revision viewer read-only and blocks restore while the current pan
   expect(value.restore).not.toHaveBeenCalled();
 });
 
+it('selects the previous version first and disables restore on the currently open version', async () => {
+  const currentNote: Note = { ...note, revision: 2 };
+  const history = vi.fn().mockResolvedValue({ items: revisions, nextCursor: null });
+  const restore = vi.fn().mockResolvedValue({ ...currentNote, revision: 3 });
+  render(<DocmostPaneProvider><NotePanels api={{ ...api, history, restore, comments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }} note={currentNote} panel="history" dirty={false} onRestore={vi.fn()} onOpen={vi.fn()} onRevision={vi.fn()}/></DocmostPaneProvider>);
+  const diffRegion = await screen.findByRole('region', { name: '주요 변경 내용' });
+  // Auto-selects revision 1 (previous) instead of current revision 2, so restore is enabled for the older revision.
+  expect(diffRegion.textContent).toContain('Old body');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '복원' }).disabled).toBe(false);
+  // Selecting current revision 2 disables Restore.
+  fireEvent.click(screen.getByRole('button', { name: /버전 2 · Title 2/ }));
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '복원' }).disabled).toBe(true));
+});
+
 it('keeps history selection and comment drafts independent for the same note in two panes', async () => {
   const client = { ...api, history: vi.fn().mockResolvedValue({ items: revisions, nextCursor: null }), comments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) };
   function pane(id: string) { return <DocmostPaneProvider><section aria-label={id}><NotePanels api={client} note={note} dirty={false} onRestore={vi.fn()} onOpen={vi.fn()} onRevision={vi.fn()}/></section></DocmostPaneProvider>; }
