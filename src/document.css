@@ -210,3 +210,29 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
   .note-source-offer { min-height: 44px; font-size: 12px; }
 }
 [data-chrome="document"] .ProseMirror a:not([class*="mention" i]) { color: var(--n-accent); border-bottom-color: color-mix(in srgb, var(--n-accent) 35%, transparent); }
+
+/* The panel "Info": what stands at a file, a relation and a source */
+.note-file-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+[data-chrome="document"] .note-attachments article .note-file-state { grid-column: 1 / -1; }
+[data-chrome="document"] .note-attachments article .note-file-state[data-reading="FAILED"] { color: var(--n-ink); }
+[data-chrome="document"] .note-attachments article .note-file-state button { min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--n-accent); font-size: 12px; }
+.note-relation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+.note-relation > :not(button) { grid-column: 1 / -1; grid-row: auto; }
+.note-relation > button:first-child { justify-self: start; }
+.note-relation > button:last-child:not(:first-child) { grid-area: 1 / 2; }
+[data-chrome="document"] .note-info .note-evidence { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--n-line); border-radius: 8px; }
+[data-chrome="document"] .note-info .note-evidence blockquote { margin: 0; padding: 0; border: 0; color: var(--n-ink); line-height: 1.55; white-space: pre-wrap; }
+[data-chrome="document"] .note-info .note-evidence .evidence-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 2px 8px; font-size: 12px; }
+[data-chrome="document"] .note-info :is(.accumulation-item, .current-knowledge-item) { margin: 0; padding: 10px 0; border: 0; border-top: 1px solid var(--n-line); border-radius: 0; background: transparent; }
+[data-chrome="document"] .note-info :is(.accumulation-item h3, .accumulation-item p, .current-knowledge-item p) { margin: 0; font-size: 13px; }
+[data-chrome="document"] .note-info details:not(.note-info-section) > summary { padding: 4px 0; color: var(--n-muted); font-size: 12px; cursor: pointer; }
+.note-outline { display: flex; flex-direction: column; gap: 1px; }
+.note-outline > button { padding: 6px 10px; border-radius: 6px; color: var(--n-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.note-outline > button:hover { background: var(--n-hover); }
+.note-byline > button { padding: 0; border: 0; background: transparent; color: var(--n-accent, var(--mantine-color-anchor)); font: inherit; cursor: pointer; }
+.note-byline > button:hover { text-decoration: underline; }
+.note-taken { max-width: 640px; margin-inline: auto; }
+.note-taken pre { max-height: 40vh; overflow: auto; padding: 12px; border: 1px solid var(--n-line, var(--mantine-color-default-border)); border-radius: 8px; font: inherit; font-size: 14px; white-space: pre-wrap; text-align: left; }
+@media (pointer: coarse), (max-width: 47.99em) {
+  .note-outline > button, .note-taken button, [data-chrome="document"] .note-attachments article .note-file-state button, .note-relation > button { min-height: 44px; }
+}

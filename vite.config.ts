@@ -33,9 +33,24 @@ function formulaFonts(): Plugin {
   } };
 }
 
+/** The words that the Korean texts of the pinned Excalidraw lack; without them it speaks English in these places. */
+function excalidrawKorean(): Plugin {
+  const words = {
+    search: { title: '캔버스에서 찾기', noMatch: '찾은 글자가 없습니다', singleResult: '개 찾음', multipleResults: '개 찾음', placeholder: '캔버스의 글자 찾기…' },
+    quickSearch: { placeholder: '빠른 검색' },
+    fontList: { badge: { old: '예전' }, sceneFonts: '이 그림에서 쓰는 글꼴', availableFonts: '쓸 수 있는 글꼴', empty: '글꼴이 없습니다' },
+  };
+  return { name: 'excalidraw-korean', enforce: 'pre', transform(code, id) {
+    if (!/excalidraw[^?]*\/locales\/ko-KR[^/]*\.js/.test(id)) return;
+    const texts = /(\w+) as default/.exec(code)?.[1];
+    if (!texts) throw new Error('The Korean texts of Excalidraw have another form than expected.');
+    return { code: `${code}\nObject.assign(${texts}, ${JSON.stringify(words)});`, map: null };
+  } };
+}
+
 export default defineConfig({
   base: process.env.NOTE_GUI_BASE_PATH || '/',
-  plugins: [react(), excalidrawFonts(), formulaFonts()],
+  plugins: [react(), excalidrawFonts(), formulaFonts(), excalidrawKorean()],
   define: { 'import.meta.env.VITE_WEB_PORT': JSON.stringify(webPort) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src/vendor/docmost/client', import.meta.url)), '@knowledge': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

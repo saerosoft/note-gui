@@ -1,6 +1,6 @@
 {
   "name": "@saerosoft/note-gui",
-  "version": "0.21.6",
+  "version": "0.21.7",
   "private": false,
   "repository": {
     "type": "git",
@@ -14,6 +14,10 @@
   "exports": {
     ".": { "types": "./dist/types/index.d.ts", "import": "./dist/note-gui.js" },
     "./style.css": { "types": "./dist/types/style.css.d.ts", "default": "./dist/note-gui.css" },
+    "./drawing": {
+      "types": "./dist/types/drawing.d.ts",
+      "import": "./dist/drawing.js"
+    },
     "./kms": { "types": "./dist/types/kms.d.ts", "import": "./dist/kms.js" }
   },
   "files": ["dist", "LICENSE", "NOTICE", "CONTRACT.md", "OPERATIONS.md"],

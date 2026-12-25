@@ -47,5 +47,14 @@
   "Bullet list": "글머리 기호",
   "Numbered list": "번호 목록",
   "Edited": "변경됨",
-  "The file could not be opened.": "파일을 열지 못했습니다."
+  "The file could not be opened.": "파일을 열지 못했습니다.",
+  "You can no longer read this note": "이 노트를 더 이상 볼 수 없습니다",
+  "It was deleted, or it is no longer shared with you.": "삭제되었거나 더 이상 나에게 공유되지 않습니다.",
+  "This is what you wrote and what is not saved. Copy it before you go on.": "내가 썼지만 저장하지 못한 내용입니다. 나가기 전에 복사해 두세요.",
+  "To the note list": "노트 목록으로",
+  "You can no longer read a note in which you wrote something that is not saved.": "볼 수 없게 된 노트에 저장하지 못한 내용이 있습니다.",
+  "Copying failed. Select the text and copy it.": "복사하지 못했습니다. 글을 선택해 직접 복사해 주세요.",
+  "Outline": "목차",
+  "Headings in the text appear here.": "본문에 제목을 넣으면 여기에 목차가 생깁니다.",
+  "Details": "자세히"
 }

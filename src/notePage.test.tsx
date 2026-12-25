@@ -759,3 +759,55 @@ describe('the tabs of a note page', () => {
     expect(within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['제목 없음', 'Other']);
   });
 });
+
+describe('when the right to read ends', () => {
+  const words = () => document.body.textContent ?? '';
+  it('takes the note away at once and offers what was written and not saved', async () => {
+    const server = new Server(['a', 'Secret plan', 'Known secret']);
+    const ended = vi.fn(); window.addEventListener('note-access-ended', ended);
+    await open(server);
+    server.answer = 'offline';
+    act(() => { const { doc: body } = editor().state; editor().commands.insertContentAt(body.content.size, doc('My own words').content!); });
+    await pass(2_000);
+    server.answer = 'ok'; server.notes.delete('a');
+    await act(async () => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(20_000); });
+    expect(await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).toBeTruthy();
+    expect(words()).not.toContain('Secret plan'); expect(words()).not.toContain('Known secret');
+    expect(words()).toContain('My own words');
+    expect(ended).toHaveBeenCalled(); expect((ended.mock.calls[0][0] as CustomEvent).detail).toEqual({ noteId: 'a', words: 'My own words' });
+    expect(JSON.stringify(localStorage)).not.toContain('Known secret');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    fireEvent.click(screen.getByRole('button', { name: '저장하지 않은 내용 복사' }));
+    await pass(50);
+    expect(writeText).toHaveBeenCalledWith('My own words');
+    window.removeEventListener('note-access-ended', ended);
+  });
+  it('with nothing unsaved leaves one button, to the note list', async () => {
+    const server = new Server(['a', 'Secret plan', 'Known secret']);
+    const onBack = vi.fn();
+    await open(server, 'a', {}, { noteActions: { onBack } });
+    await pass(60_000);
+    server.notes.delete('a');
+    await act(async () => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(3_000); });
+    const place = (await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).parentElement!;
+    expect(within(place).getAllByRole('button').map(button => button.textContent)).toEqual(['노트 목록으로']);
+    expect(words()).not.toContain('secret');
+    fireEvent.click(within(place).getByRole('button'));
+    expect(onBack).toHaveBeenCalled();
+  });
+});
+
+it('lists the headings of the text in the panel and goes to one', async () => {
+  const server = new Server(['a', 'Plan', 'One']);
+  server.write('a', () => ({ bodyJson: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Goals' }] }, doc('x').content![0], { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Dates' }] }] } }));
+  await open(server);
+  act(() => { fireEvent.click(screen.getByRole('button', { name: /노트 정보|댓글/ })); });
+  fireEvent.click(await screen.findByRole('tab', { name: '목차' }));
+  const outline = await screen.findByRole('navigation', { name: '목차' });
+  expect(within(outline).getAllByRole('button').map(button => button.textContent)).toEqual(['Goals', 'Dates']);
+  const went = vi.fn(); Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: function (this: HTMLElement) { went(this.textContent); } });
+  fireEvent.click(within(outline).getByRole('button', { name: 'Dates' }));
+  await pass(50);
+  expect(went).toHaveBeenCalledWith('Dates');
+});

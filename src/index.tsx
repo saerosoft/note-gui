@@ -159,6 +159,7 @@ export function mountNoteGui(container: HTMLElement, options: NoteGuiOptions | N
   return {
     hasUnsavedChanges: () => !disposed && dirty,
     blocksLeaving: () => !disposed && navigationController.blocksLeaving(),
+    unsavedWords: () => disposed ? '' : navigationController.unsavedWords(),
     saveAll: async () => disposed || navigationController.saveAll(),
     setAppearance: (appearance: NoteAppearance) => {
       if (disposed) return;

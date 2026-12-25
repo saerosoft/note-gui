@@ -103,6 +103,7 @@ The package exports are:
 | --- | --- | --- |
 | `.` | `dist/note-gui.js`, with `dist/types/index.d.ts` | ES module and public TypeScript declarations |
 | `./style.css` | `dist/note-gui.css` | Required Mantine, native editor and integration styles |
+| `./drawing` | `dist/drawing.js`, with `dist/types/drawing.d.ts` | `drawDiagram(kind, source, options)`: draws a stored diagram on a page without the editor |
 | `./kms` | `dist/kms.js`, with `dist/types/kms.d.ts` | Complete compatibility adapter, KMS routes and access notifications |
 
 The module exports `mountNoteCoreGui`, `mountNoteGui`, `createNoteAccess`,

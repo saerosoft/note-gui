@@ -40,6 +40,32 @@ export function ConnectionLine({ kept, onRetry }: { kept: boolean; onRetry: () =
   </div>;
 }
 
+interface Taken { /** What this person wrote and the server does not have. */ words: string; copied: string; onCopy: () => void }
+
+/** Stands in the place of a note whose right to read has ended. Of the note itself nothing is left. */
+export function TakenNote({ words, copied, onCopy, onBack }: Taken & { onBack: () => void }) {
+  const { t } = useTranslation();
+  return <div className="empty note-taken" role="alert">
+    <h2>{t('You can no longer read this note')}</h2>
+    <p>{t('It was deleted, or it is no longer shared with you.')}</p>
+    {words && <><p>{t('This is what you wrote and what is not saved. Copy it before you go on.')}</p><pre>{words}</pre></>}
+    <Group gap="xs">
+      {words && <Button size="compact-md" onClick={onCopy}>{t('Copy unsaved text')}</Button>}
+      <Button size="compact-md" variant="default" onClick={onBack}>{t('To the note list')}</Button>
+    </Group>
+    {copied && <Text size="sm" role="status">{copied}</Text>}
+  </div>;
+}
+
+/** The same words while another note is open. */
+export function TakenWords({ copied, onCopy, onDiscard }: Taken & { onDiscard: () => void }) {
+  const { t } = useTranslation();
+  return <Alert color="yellow" role="alert" radius={0} className="note-notice" withCloseButton closeButtonLabel={t('Discard')} onClose={onDiscard}>
+    <Group gap="xs"><Text size="sm">{t('You can no longer read a note in which you wrote something that is not saved.')}</Text><Button size="compact-sm" variant="default" onClick={onCopy}>{t('Copy unsaved text')}</Button></Group>
+    {copied && <Text size="sm" role="status">{copied}</Text>}
+  </Alert>;
+}
+
 /** The note that was asked for cannot be shown. */
 export function MissingNote({ failure, onRetry, onBack }: { failure: Error; onRetry: () => void; onBack?: () => void }) {
   const { t } = useTranslation();

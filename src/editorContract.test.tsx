@@ -203,7 +203,7 @@ describe('aside', () => {
 });
 
 describe('note-level access loss', () => {
-  it('keeps the unsaved text and offers to copy it when saving finds the note gone', async () => {
+  it('takes the note away and offers the unsaved words when saving finds the note gone', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const noteApi = makeApi();
@@ -213,26 +213,27 @@ describe('note-level access loss', () => {
     act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' unsaved words'); });
     await waitFor(() => expect(mounted!.getActiveDraft()?.dirty).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
-    const alert = await screen.findByText(/이 노트에 접근할 수 없게 되었습니다\./);
-    expect(alert.textContent).toContain('탭을 닫기 전에 복사해 두세요');
+    const place = (await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).parentElement!;
+    expect(place.textContent).toContain('나가기 전에 복사해 두세요');
+    expect(place.textContent).toContain('unsaved words');
     expect(screen.queryByText(/로그인 또는 워크스페이스 접근 권한/)).toBeNull();
-    expect(editor.getText()).toContain('unsaved words');
-    expect(editor.isEditable).toBe(false);
+    expect(screen.queryByDisplayValue('Architecture')).toBeNull();
+    expect(document.querySelector('[data-note-editor="body"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '저장하지 않은 내용 복사' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Architecture\n\nInitial body unsaved words'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Initial body unsaved words'));
     expect(await screen.findByText('저장하지 않은 내용을 복사했습니다.')).toBeTruthy();
   });
 
-  it('keeps a note with unsaved changes open with the note-level message when a reload finds it gone', async () => {
+  it('takes a note with unsaved changes away and keeps the words when a reload finds it gone', async () => {
     const noteApi = makeApi();
     const { editor, access } = await mountGui(noteApi);
     act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' unsaved words'); });
     await waitFor(() => expect(mounted!.getActiveDraft()?.dirty).toBe(true));
     vi.mocked(noteApi.note).mockRejectedValue(new ApiError('요청한 정보를 찾을 수 없습니다.', 'NOT_FOUND'));
     await act(async () => { await expect(access.refresh()).rejects.toMatchObject({ code: 'NOT_FOUND' }); });
-    expect(await screen.findByText(/이 노트에 접근할 수 없게 되었습니다\./)).toBeTruthy();
-    expect(mounted!.getActiveDraft()?.noteId).toBe('note-1');
-    expect(editor.getText()).toContain('unsaved words');
+    const place = (await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).parentElement!;
+    expect(mounted!.getActiveDraft()).toBeNull();
+    expect(place.textContent).toContain('unsaved words');
     expect(screen.getByRole('button', { name: '저장하지 않은 내용 복사' })).toBeTruthy();
   });
 
@@ -240,11 +241,12 @@ describe('note-level access loss', () => {
     const { editor, context } = await mountGui(makeApi());
     fireEvent.click(await screen.findByRole('button', { name: 'AI 작성 보조' }));
     await waitFor(() => expect(context()).toBeDefined());
+    const slot = context()!;
     act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' draft'); });
-    act(() => context()!.reportNoteAccessLost());
-    expect(await screen.findByText(/이 노트에 접근할 수 없게 되었습니다\./)).toBeTruthy();
+    act(() => slot.reportNoteAccessLost());
+    expect(await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '저장하지 않은 내용 복사' })).toBeTruthy();
-    expect(await context()!.applyPatchWithResult({ title: 'x' })).toMatchObject({ applied: false, refusal: { code: 'NOT_EDITABLE' } });
+    expect(await slot.applyPatchWithResult({ title: 'x' })).toMatchObject({ applied: false, refusal: { code: 'NOT_EDITABLE' } });
   });
 });
 

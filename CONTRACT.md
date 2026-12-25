@@ -1,6 +1,6 @@
 # Note GUI host contract
 
-This contract defines the `version/0.21` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.21.6`). It adds the note-only layout `chrome: 'document'` with its host-owned address, automatic saving for everybody, and the joining of parallel changes. The 0.20 release added optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
+This contract defines the `version/0.21` release line (`@saerosoft/note-gui` published via GitHub Packages npm at `https://npm.pkg.github.com`; current version `0.21.7`). It adds the note-only layout `chrome: 'document'` with its host-owned address, automatic saving for everybody, and the joining of parallel changes. The 0.20 release added optional per-image sizing. The 0.19 release added optional `disableDrawio?: boolean` mount options and `MountedNoteGui.setDrawioOrigin?(origin, options?)` for explicit Draw.io disable and in-place origin updates without build-time `VITE_DRAWIO_ORIGIN` fallback, building on prior additive minor contracts (`0.18`–`0.10`, including `NoteDiagramCaptureResult.pngBlob`, host-neutral assistant bridge hooks, locale/runtime `drawioOrigin`, and appearance) while preserving backward compatibility with compatible prior hosts. Release metadata alone does not establish qualification or publication.
 The core/context/relations split and explicit host bindings added to the former
 0.6 package establish the reusable contract foundation. Release versioning and qualification
 follow [OPERATIONS.md](OPERATIONS.md) and `package.json`; no blanket compatibility
@@ -64,6 +64,7 @@ interface MountedNoteGui {
   unmount(): void;
   hasUnsavedChanges(): boolean;
   blocksLeaving(): boolean;
+  unsavedWords(): string;
   saveAll(): Promise<boolean>;
   setAppearance(appearance: NoteAppearance): void;
   setLocale(locale: NoteLocale): void;
@@ -276,6 +277,12 @@ tab and never on a narrow screen. The panel has the tabs comments, history and i
   typed in the meantime go on under the new id.
 - **Leaving**: `saveAll()` sends everything that is unsaved and resolves to `true` when it
   has arrived. `blocksLeaving()` is `true` only while text would be lost by leaving now.
+- **End of a right**: when the server refuses an open note, its title, text and tab go at once and the window event
+  `note-access-ended` carries `{ noteId, words }`; `unsavedWords()` returns what this person wrote and did not save.
+- **Files and facts**: `NoteFile` has `reading`, `hasText` and `ownerName`; `onOpenAttachmentText` opens the text that was
+  read from a file. A fact of `getFacts` may be `{ text, onSelect }`. `showTechnicalDetails()` adds the locator of a quote.
+- **Relations**: with `removeRelation` in the relations API a relation can be removed, with undo.
+- **Drawings elsewhere**: the entry `/drawing` exports `drawDiagram(kind, source, options)` for pages without the editor.
 - **Host parts**: `noteActions` adds `onBack`, `getFacts`, `mountInfo` and `mountBelow`;
   menu items accept `first`, `header` and `phone` (`'more'` puts an entry one step deeper there). The host announces changes with the
   window events `note-moved`, `note-changed`, `note-host-controls-changed` and

@@ -26,3 +26,8 @@ it.each(['ko', 'ko-KR', 'ko-kr'])('maps Korean GUI language %s to the bundled SD
   expect(excalidrawLanguageCode('en')).toBe('en');
   expect(excalidrawLanguageCode('ja-JP')).toBe('ja-JP');
 });
+
+it('has Korean words for the panel that finds text, which the pinned SDK lacks', async () => {
+  const [load] = Object.values(import.meta.glob<{ default: { search?: Record<string, string> } }>('../../node_modules/@excalidraw/excalidraw/dist/prod/locales/ko-KR-*.js'));
+  expect((await load()).default.search).toMatchObject({ title: '캔버스에서 찾기', placeholder: '캔버스의 글자 찾기…' });
+});

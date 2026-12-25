@@ -71,9 +71,9 @@ it('uses the same host clock for current items, history and their source evidenc
   await screen.findByText('Earlier statement');
   const expected = '2026. 10. 27. 오전 9:00 (Asia/Seoul)';
   const applied = [...view.container.querySelectorAll('time')];
-  expect(applied).toHaveLength(3);
-  for (const item of applied) expect(item.textContent).toBe(expected);
+  expect(applied).toHaveLength(4);
+  for (const item of applied) expect(item.title || item.textContent).toBe(expected);
   const sources = [...view.container.querySelectorAll('.note-evidence')];
   expect(sources).toHaveLength(2);
-  for (const source of sources) expect(source.textContent).toContain('원본 발생 ' + expected + ' · 효력 시점 ' + expected);
+  for (const source of sources) expect(source.querySelector('time')!.title).toBe(expected);
 });

@@ -1,4 +1,5 @@
 import { askDiscard, QuestionDialog } from './ask';
+import { UndoToast } from './undoable';
 import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ActionIcon, Alert, Button, Modal, Text, Tooltip } from '@mantine/core';
 import { IconLayoutColumns, IconLayoutSidebar } from '@tabler/icons-react';
@@ -244,5 +245,6 @@ export function Workspace({ api: suppliedApi, location, onLocationChange, userNa
     </div>
     {document && (unsent.length > 0 || access.failure && !refused) && <ConnectionLine kept={unsent.every(outage => outage.kept)} onRetry={() => { void access.recheck(); unsent.forEach(outage => outage.retry()); }}/>}
     <QuestionDialog/>
+    <UndoToast/>
   </div></NotePolicyContext.Provider>;
 }

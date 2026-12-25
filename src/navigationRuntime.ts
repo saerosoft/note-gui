@@ -4,7 +4,7 @@ import type { NoteOpenOptions } from './host';
 export type WorkspaceOpenNoteHandler = (noteId: string, options?: NoteOpenOptions) => void;
 export type WorkspaceCloseNoteHandler = (noteId: string) => void;
 export type PaneDismissDetailsHandler = () => boolean;
-export interface PaneLeaving { blocks: () => boolean; saveAll: () => Promise<boolean>; discard: () => void }
+export interface PaneLeaving { blocks: () => boolean; words: () => string; saveAll: () => Promise<boolean>; discard: () => void }
 
 export interface NoteNavigationController {
   openNote: (noteId: string, options?: NoteOpenOptions) => void;
@@ -14,6 +14,7 @@ export interface NoteNavigationController {
   setActivePane: (paneId: string) => void;
   registerLeaving: (paneId: string, pane: PaneLeaving) => () => void;
   blocksLeaving: () => boolean;
+  unsavedWords: () => string;
   saveAll: () => Promise<boolean>;
   /** Saves one pane that is about to close; false while it holds something that is not stored. */
   settlePane: (paneId: string) => Promise<boolean>;
@@ -67,6 +68,7 @@ export function createNavigationController(): NoteNavigationController {
       return () => { if (leaving.get(paneId) === pane) leaving.delete(paneId); };
     },
     blocksLeaving: () => [...leaving.values()].some(pane => pane.blocks()),
+    unsavedWords: () => [...leaving.values()].map(pane => pane.words()).filter(Boolean).join('\n\n'),
     saveAll: async () => (await Promise.all([...leaving.values()].map(pane => pane.saveAll()))).every(Boolean),
     settlePane: async paneId => {
       const pane = leaving.get(paneId);

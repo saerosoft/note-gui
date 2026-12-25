@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNoteAccess } from './access';
+import { ask } from './ask';
 import { mountNoteCoreGui, type MountedNoteGui } from './index';
 import type { Note, NoteCoreApi, NoteKnowledgeContextApi } from './model';
 import { docmostI18n } from './docmost/i18n';
@@ -213,11 +214,11 @@ describe('MountedNoteGui.dismissNoteDetails', () => {
     expect(mounted!.dismissNoteDetails?.()).toBe(false);
     expect(aside.hidden).toBe(false);
 
-    // Switch to Note Details (Properties) and open its inner deletion confirmation modal.
+    // Switch to Note Details (Properties) and open its a question of the product above it.
     fireEvent.click(screen.getByRole('button', { name: 'Page menu' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Properties' }));
-    const deleteBtn = await within(aside).findByRole('button', { name: /Delete|삭제/i });
-    fireEvent.click(deleteBtn);
+    await within(aside).findByRole('button', { name: /Delete|삭제/i });
+    act(() => { void ask({ title: 'Sure?', confirm: 'Go on' }); });
     await screen.findByRole('dialog');
 
     // While dialog is open, dismissNoteDetails must yield (return false) and keep Note Details open.
