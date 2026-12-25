@@ -162,6 +162,108 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     const value = { ...edit.value, key: edit.before ? edit.value.key : edit.value.key.trim(), value: edit.value.valueType === 'NUMBER' ? edit.value.value.trim() : edit.value.value };
     change(key, { ...edit, value }, revision => api.setProperties(note.id, [value], revision), value);
   }
+  /** Re-reads the server state after an uncertain NETWORK write and saves in the same step if the write did not land. */
+  function retryUncertain(key: string, edit: PropertyEdit) {
+    if (edit.saving) return;
+    if (untouched(edit)) { setEdit(key, undefined); return; }
+    const error = problem(edit);
+    if (error) { setEdit(key, { ...edit, uncertain: false, error }); return; }
+    const value = { ...edit.value, key: edit.before ? edit.value.key : edit.value.key.trim(), value: edit.value.valueType === 'NUMBER' ? edit.value.value.trim() : edit.value.value };
+    const normalized: PropertyEdit = { ...edit, value };
+    setEdit(key, { ...normalized, saving: true, error: undefined });
+    const generation = access.generation, alive = () => ownsTab() && generation === access.generation;
+    const show = ({ now, values }: Awaited<ReturnType<typeof readConsistent>>) => {
+      update(() => ({ values, revision: now.revision, error: '', loaded: { id: now.id, revision: now.revision, generation } }));
+      onRevision(now);
+    };
+    queue.current = queue.current.then(async () => {
+      if (!alive()) return;
+      let seen: Awaited<ReturnType<typeof readConsistent>>;
+      try {
+        seen = await readConsistent();
+      } catch (failure) {
+        if (alive()) {
+          update(({ edits }) => ({
+            error: (failure as Error).message,
+            edits: { ...edits, [key]: { ...normalized, saving: false, uncertain: true, error: undefined } },
+          }));
+        }
+        return;
+      }
+      if (!alive()) return;
+      const saved = seen.values.find(item => item.key === value.key);
+      const wanted = edit.deleting ? undefined : value;
+      if (edit.deleting ? !saved : sameValue(saved, wanted)) {
+        update(({ edits }) => {
+          const { [key]: _, ...rest } = edits;
+          return { values: seen.values, edits: rest, revision: seen.now.revision, error: '', loaded: { id: seen.now.id, revision: seen.now.revision, generation } };
+        });
+        onRevision(seen.now);
+        return;
+      }
+      if (!sameValue(saved, edit.before)) {
+        show(seen);
+        setEdit(key, {
+          ...normalized,
+          before: saved,
+          saving: false,
+          uncertain: false,
+          error: saved
+            ? t('Somebody else changed this to “{{value}}”. Leave the field again to replace it.', { value: saved.value })
+            : t('Somebody else deleted this property. Leave the field again to restore it.'),
+        });
+        return;
+      }
+      try {
+        let revision = seen.now.revision;
+        const send = edit.deleting
+          ? (rev: number) => api.deleteProperty(note.id, saved?.id ?? value.id!, rev)
+          : (rev: number) => api.setProperties(note.id, [value], rev);
+        for (let again = 0; ; again++) {
+          try { await send(revision); break; }
+          catch (failure) {
+            if (!(failure instanceof ApiError) || failure.code !== 'CONFLICT' || again === 3) throw failure;
+            const latestSeen = await readConsistent(), theirs = latestSeen.values.find(item => item.key === value.key);
+            if (!alive()) return;
+            if (edit.deleting ? !theirs : sameValue(theirs, wanted)) break;
+            if (!sameValue(theirs, edit.before)) {
+              show(latestSeen);
+              setEdit(key, {
+                ...normalized,
+                before: theirs,
+                saving: false,
+                uncertain: false,
+                error: theirs
+                  ? t('Somebody else changed this to “{{value}}”. Leave the field again to replace it.', { value: theirs.value })
+                  : t('Somebody else deleted this property. Leave the field again to restore it.'),
+              });
+              return;
+            }
+            revision = latestSeen.now.revision;
+          }
+        }
+      } catch (failure) {
+        if (alive()) {
+          if (failure instanceof ApiError && failure.code === 'NETWORK') {
+            update(({ edits }) => ({
+              error: failure.message,
+              edits: { ...edits, [key]: { ...normalized, saving: false, uncertain: true, error: undefined } },
+            }));
+          } else {
+            setEdit(key, { ...normalized, saving: false, uncertain: false, error: (failure as Error).message });
+          }
+        }
+        return;
+      }
+      if (!alive()) return;
+      update(({ values, edits }) => {
+        const { [key]: _, ...rest } = edits, others = values.filter(item => item.key !== value.key), at = values.findIndex(item => item.key === value.key);
+        return { error: '', edits: rest, values: wanted ? [...others.slice(0, at < 0 ? undefined : at), wanted, ...(at < 0 ? [] : others.slice(at))] : others };
+      });
+      try { const after = await readConsistent(); if (alive()) show(after); }
+      catch (failure) { if (alive()) update(() => ({ error: (failure as Error).message })); }
+    });
+  }
   function remove(value: PropertyValue) {
     change(value.key, { value, before: value }, revision => api.deleteProperty(note.id, value.id!, revision), undefined, () => undoable({
       text: t('Deleted the property “{{name}}”', { name: value.key }),
@@ -181,8 +283,10 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
       event.preventDefault(); event.stopPropagation();
-      if (event.key === 'Escape') setEdit(key, undefined); else if (!edit.uncertain) save(key, edit);
-      if (event.key === 'Escape' || (!edit.uncertain && !problem(edit))) backToLine(before ? key : NEW);
+      if (event.key === 'Escape') setEdit(key, undefined);
+      else if (edit.uncertain) retryUncertain(key, edit);
+      else save(key, edit);
+      if (event.key === 'Escape' || !problem(edit)) backToLine(before ? key : NEW);
     };
     const nameless = edit.error && !value.key.trim() || edit.error && !before && state.values.some(saved => saved.key === value.key.trim());
     return <div key={key} className="note-property" data-writing data-line={key} role="group" aria-label={before ? value.key : t('New property')} onBlur={leave} onKeyDown={onKeyDown}>

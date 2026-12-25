@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, Group, TextInput } from '@mantine/core';
 import { IconFileText } from '@tabler/icons-react';
 import type { NoteCoreApi, NoteRelationsApi, NoteSummary, RelationTargetPage } from './model';
@@ -14,13 +14,14 @@ const SEARCH_LIMIT = 8;
 interface Props {
   api: NoteRelationsApi; coreApi?: Partial<Pick<NoteCoreApi, 'ancestors'>>; spaceId?: string;
   noteId: string; label: string; selected: NoteSummary | null;
-  onSelect: (note: NoteSummary | null) => void; disabled?: boolean; error?: string;
+  onSelect: (note: NoteSummary | null) => void; disabled?: boolean; error?: string; resetKey?: number;
 }
 interface Revalidation { resolve: () => void; reject: (reason: unknown) => void }
 
 /** The server applies relation audience/owner rules before counting and paging. */
-export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selected, onSelect, disabled = false, error: fieldError }: Props) {
+export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selected, onSelect, disabled = false, error: fieldError, resetKey = 0 }: Props) {
   const { t } = useTranslation();
+  const listId = useId();
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
   const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -30,14 +31,29 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [revoked, setRevoked] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const generation = useRef(0);
   const revalidation = useRef<Revalidation | undefined>(undefined);
   const typing = useRef(false);
   const denied = useRef(false);
+  const lastResetKey = useRef(resetKey);
+  const listRef = useRef<HTMLUListElement>(null);
   const select = useRef(onSelect); select.current = onSelect;
   const cursor = cursors.at(-1) ?? null;
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length > 0;
+
+  useEffect(() => {
+    if (resetKey === lastResetKey.current) return;
+    lastResetKey.current = resetKey;
+    typing.current = false;
+    setQuery('');
+    setCursors([]);
+    setAnswer(null);
+    setError('');
+    setActiveIndex(-1);
+    setRefresh(value => value + 1);
+  }, [resetKey]);
 
   useEffect(() => {
     function retire() {
@@ -48,12 +64,12 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
     const lost = onAccessLost(() => {
       denied.current = true; generation.current++; retire();
       clearRecentNotes(spaceId);
-      setRevoked(true); setAnswer(null); setFolders({}); setError(''); setLoading(false); select.current(null);
+      setRevoked(true); setAnswer(null); setFolders({}); setError(''); setLoading(false); setActiveIndex(-1); select.current(null);
     });
     const refresh = onAccessRefresh(() => {
       if (denied.current) return Promise.reject(new ApiError('Relation target access is no longer available.', 'ACCESS_DENIED'));
       generation.current++; retire(); typing.current = false;
-      setAnswer(null); setFolders({}); setError(''); setLoading(true); setCursors([]); select.current(null);
+      setAnswer(null); setFolders({}); setError(''); setLoading(true); setCursors([]); setActiveIndex(-1); select.current(null);
       const pending = new Promise<void>((resolve, reject) => { revalidation.current = { resolve, reject }; });
       setRefresh(value => value + 1);
       return pending;
@@ -62,7 +78,7 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
   }, [onAccessLost, onAccessRefresh, spaceId]);
 
   useEffect(() => {
-    setAnswer(null); setError('');
+    setAnswer(null); setError(''); setActiveIndex(-1);
     if (revoked || selected) { setLoading(!!revalidation.current && !revoked); return; }
     let alive = true;
     let timer = 0;
@@ -93,11 +109,12 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
   }, [api, noteId, trimmedQuery, hasQuery, cursor, refresh, revoked, selected]);
 
   const page = answer?.noteId === noteId ? answer : null;
-  const visibleItems = useMemo(() => {
-    if (!page) return [];
-    if (hasQuery) return page.items.slice(0, SEARCH_LIMIT);
+  const { visibleItems, hasRecentHistory } = useMemo(() => {
+    if (!page) return { visibleItems: [] as NoteSummary[], hasRecentHistory: false };
+    if (hasQuery) return { visibleItems: page.items.slice(0, SEARCH_LIMIT), hasRecentHistory: false };
     const recentOrder = spaceId ? readRecentNoteIds(spaceId) : [];
-    if (!recentOrder.length) return page.items.slice(0, RECENT_LIMIT);
+    const hasMatch = recentOrder.length > 0 && page.items.some(item => recentOrder.includes(item.id));
+    if (!hasMatch) return { visibleItems: page.items.slice(0, RECENT_LIMIT), hasRecentHistory: false };
     const rank = new Map(recentOrder.map((id, index) => [id, index]));
     const prioritized = [...page.items].sort((a, b) => {
       const ra = rank.get(a.id);
@@ -107,8 +124,18 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
       if (rb !== undefined) return 1;
       return 0;
     });
-    return prioritized.slice(0, RECENT_LIMIT);
+    return { visibleItems: prioritized.slice(0, RECENT_LIMIT), hasRecentHistory: true };
   }, [page, hasQuery, spaceId]);
+
+  useEffect(() => {
+    setActiveIndex(current => (current >= visibleItems.length ? -1 : current));
+  }, [visibleItems.length]);
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    const row = listRef.current?.querySelector<HTMLElement>(`[id="${CSS.escape(`${listId}-opt-${activeIndex}`)}"]`);
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, listId]);
 
   useEffect(() => {
     const ancestorsFn = coreApi?.ancestors;
@@ -142,6 +169,7 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
     {fieldError && <p role="alert">{fieldError}</p>}
   </div>;
 
+  const listCaption = hasRecentHistory ? t('Recently opened notes') : t('Recently updated notes');
   const showPager = Boolean(page && hasQuery && (cursors.length > 0 || page.nextCursor !== null));
   return <div className="note-picker" aria-busy={loading}>
     <TextInput
@@ -151,20 +179,65 @@ export function RelationNotePicker({ api, coreApi, spaceId, noteId, label, selec
       value={query}
       disabled={disabled}
       maxLength={200}
+      aria-controls={visibleItems.length > 0 ? listId : undefined}
+      aria-activedescendant={activeIndex >= 0 && visibleItems[activeIndex] ? `${listId}-opt-${activeIndex}` : undefined}
       error={fieldError ? <span role="alert">{fieldError}</span> : undefined}
-      onChange={event => { typing.current = event.currentTarget.value !== query; setQuery(event.currentTarget.value); setCursors([]); setAnswer(null); setError(''); }}
-      onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}/>
+      onChange={event => { typing.current = event.currentTarget.value !== query; setQuery(event.currentTarget.value); setCursors([]); setAnswer(null); setError(''); setActiveIndex(-1); }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'ArrowDown' && visibleItems.length > 0) {
+          event.preventDefault();
+          setActiveIndex(current => (current + 1) % visibleItems.length);
+          return;
+        }
+        if (event.key === 'ArrowUp' && visibleItems.length > 0) {
+          event.preventDefault();
+          setActiveIndex(current => (current <= 0 ? visibleItems.length - 1 : current - 1));
+          return;
+        }
+        if (event.key === 'Home' && activeIndex >= 0 && visibleItems.length > 0) {
+          event.preventDefault();
+          setActiveIndex(0);
+          return;
+        }
+        if (event.key === 'End' && activeIndex >= 0 && visibleItems.length > 0) {
+          event.preventDefault();
+          setActiveIndex(visibleItems.length - 1);
+          return;
+        }
+        if (event.key === 'Escape' && activeIndex >= 0) {
+          event.preventDefault();
+          setActiveIndex(-1);
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (!disabled && !loading && visibleItems.length > 0) {
+            const chosen = visibleItems[activeIndex >= 0 ? activeIndex : 0];
+            if (chosen) onSelect(chosen);
+          }
+        }
+      }}/>
     {loading && <p role="status">{t('Loading notes to link…')}</p>}
     {error && <div><p role="alert">{error}</p><Button size="xs" variant="subtle" disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}>{t('Retry search')}</Button></div>}
     {page && <>
       {!visibleItems.length && <p className="note-picker-empty">{page.total ? t('No targets remain on this page. Go back a page or change the search.') : t('No linkable notes found.')}</p>}
       {visibleItems.length > 0 && <>
-        {!hasQuery && <p className="note-picker-caption">{t('Recently opened notes')}</p>}
-        <ul className="note-picker-list" aria-label={hasQuery ? t('{{label}} search results', { label }) : t('Recently opened notes')}>
-          {visibleItems.map(value => {
+        {!hasQuery && <p className="note-picker-caption">{listCaption}</p>}
+        <ul ref={listRef} id={listId} className="note-picker-list" aria-label={hasQuery ? t('{{label}} search results', { label }) : listCaption}>
+          {visibleItems.map((value, idx) => {
             const folder = value.folder ?? folders[value.id] ?? '';
+            const active = idx === activeIndex;
             return <li key={value.id}>
-              <button type="button" className="note-picker-row" disabled={disabled || loading} onClick={() => onSelect(value)}>
+              <button
+                id={`${listId}-opt-${idx}`}
+                type="button"
+                className="note-picker-row"
+                data-active={active || undefined}
+                aria-current={active ? 'true' : undefined}
+                disabled={disabled || loading}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => onSelect(value)}>
                 <span className="note-picker-icon" aria-hidden="true" style={value.iconColor ? { color: value.iconColor } : undefined}>
                   {value.icon || <IconFileText size={15} stroke={1.6}/>}
                 </span>

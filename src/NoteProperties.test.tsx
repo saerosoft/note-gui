@@ -147,6 +147,29 @@ it('recovers an uncertain NETWORK write by reading instead of replaying it on bl
   expect(value.onRevision).toHaveBeenCalledWith(expect.objectContaining({ revision: 5 }));
 });
 
+it('reconciles and saves in one Enter press after an uncertain NETWORK write when the first write did not land', async () => {
+  const value = fixture();
+  value.setProperties
+    .mockRejectedValueOnce(new ApiError('Ack lost', 'NETWORK'))
+    .mockImplementationOnce(async (_id: string, [saved]: PropertyValue[]) => {
+      value.properties.mockResolvedValue([value.property, { ...saved, id: 'region-saved' }]);
+    });
+  show(value);
+  await screen.findByRole('button', { name: 'Owner 바꾸기: Alice' });
+  fireEvent.click(screen.getByRole('button', { name: '속성 추가' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '속성 이름' }), { target: { value: 'Region' } });
+  const field = screen.getByRole('textbox', { name: '값' });
+  fireEvent.change(field, { target: { value: 'Busan' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect((await screen.findByRole('alert')).textContent).toContain('Ack lost');
+
+  // Press Enter once after network recovers: reads consistent state, sees write never landed, saves in the same step.
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '값' }), { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: 'Region 바꾸기: Busan' })).toBeTruthy();
+  expect(value.setProperties).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('retries a torn readback snapshot when the note revision advances during properties read', async () => {
   const value = fixture();
   let revision = 4;

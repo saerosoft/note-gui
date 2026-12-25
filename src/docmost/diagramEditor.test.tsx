@@ -669,3 +669,55 @@ it('keeps Draw.io modal, node view, draft, and Save/Undo intact when a portaled 
   await waitFor(() => expect(editor?.getJSON().content?.[1].attrs?.fileId).toBe('new-immutable-file'));
   observer.disconnect();
 });
+
+it('shows loading state, disables Save until init, responds to configure to hide GitHub link, and falls back after 10s with Retry and XML editing', async () => {
+  vi.stubEnv('VITE_DRAWIO_ORIGIN', 'https://drawio.example.test');
+  const value = client();
+  render(show('drawio', value));
+  const openBtn = await screen.findByRole('button', { name: '다이어그램 편집' });
+  await waitFor(() => expect(openBtn.hasAttribute('disabled')).toBe(false));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(openBtn);
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+    const dialog = screen.getByRole('dialog', { name: '그림 그리기' });
+
+    // Loading state visible and Save disabled before Draw.io answers.
+    expect(dialog.querySelector('[role="status"]')?.textContent).toContain('Draw.io 편집기를 불러오는 중');
+    const saveBtn = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+    expect(saveBtn.disabled).toBe(true);
+
+    // 10s without init -> unreachable alert with Retry and XML source fallback.
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    const alert = dialog.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Draw.io 편집기에 연결하지 못했습니다');
+    const xmlArea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draw.io XML' });
+    expect(xmlArea.readOnly).toBe(false);
+    expect(saveBtn.disabled).toBe(true);
+
+    // Editing XML enables Save even while unreachable.
+    fireEvent.change(xmlArea, { target: { value: changedXml } });
+    expect(saveBtn.disabled).toBe(false);
+
+    // Retry resets to loading and responds to configure + init to hide GitHub link and enable Save.
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(dialog.querySelector('[role="status"]')?.textContent).toContain('Draw.io 편집기를 불러오는 중');
+    const frame = screen.getByTitle<HTMLIFrameElement>('Draw.io editor');
+    expect(new URL(frame.src).searchParams.get('configure')).toBe('1');
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://drawio.example.test', source: frame.contentWindow, data: JSON.stringify({ event: 'configure' }) }));
+    });
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('github.com/jgraph/drawio'),
+      'https://drawio.example.test',
+    );
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://drawio.example.test', source: frame.contentWindow, data: JSON.stringify({ event: 'init' }) }));
+    });
+    expect(dialog.querySelector('[role="status"]')).toBeNull();
+    expect(saveBtn.disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

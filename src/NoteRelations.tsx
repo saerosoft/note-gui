@@ -24,14 +24,14 @@ const INCOMING: Record<RelationPredicate, string> = { RELATED_TO: 'Related note'
 const KINDS: Partial<Record<RelationKind, string>> = { INFERRED: 'Inferred', UNCERTAIN: 'Uncertain' };
 const STATES: Partial<Record<RelationReviewState, string>> = { PROPOSED: 'Pending review', REJECTED: 'Rejected' };
 
-interface Props { api: NoteCoreApi; relations?: NoteRelationsApi; note: Note; onOpen: (id: string) => void; onRevision: (note: Note) => void }
+interface Props { api: NoteCoreApi; relations?: NoteRelationsApi; note: Note; panelVisible?: boolean; onOpen: (id: string) => void; onRevision: (note: Note) => void }
 
 /** Typed relation assertions of a note: a person records accepted relations here and decides relations extracted from evidence. */
 export function NoteRelations(props: Props) {
   return <NoteRelationsPanel key={props.note.id + ':' + props.note.spaceId + ':' + props.note.visibility} {...props}/>;
 }
 
-function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, onRevision }: Props) {
+function NoteRelationsPanel({ api, relations: suppliedRelations, note, panelVisible = true, onOpen, onRevision }: Props) {
   const { t } = useTranslation();
   const relationApi = suppliedRelations ?? api as NoteCoreApi & NoteRelationsApi;
   const { onAccessLost, onAccessRefresh } = useNoteAccess();
@@ -53,7 +53,11 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [pickerReset, setPickerReset] = useState(0);
   const [accessLost, setAccessLost] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const visibleProp = useRef(panelVisible);
+  visibleProp.current = panelVisible;
   const mounted = useRef(false);
   const revoked = useRef(false);
   const generation = useRef(0);
@@ -61,6 +65,16 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   const formOpened = useRef(false);
   function current(epoch = generation.current) {
     return mounted.current && !revoked.current && generation.current === epoch;
+  }
+  function isVisible() {
+    if (!visibleProp.current) return false;
+    const el = containerRef.current;
+    if (!el || !el.isConnected) return false;
+    if (el.closest('[hidden]')) return false;
+    for (let detail = el.closest('details'); detail; detail = detail.parentElement?.closest('details') ?? null) {
+      if (!detail.open) return false;
+    }
+    return true;
   }
   useEffect(() => {
     mounted.current = true;
@@ -140,7 +154,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
           const message = formatFailure(failure, fallback);
           if (current()) {
             setError(message);
-            return;
+            if (isVisible()) return;
           }
           throw new Error(message);
         }
@@ -149,9 +163,12 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
   }
   const shown = relations.items.filter(value => !removed.includes(value.id));
   if (accessLost) return <p role="alert">{t('Access has changed. Reopen the note.')}</p>;
-  return <>
-    {error && <p role="alert">{error}</p>}{busy && <p role="status">{t('Processing…')}</p>}
-    {error && !busy && <Button variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>{t('Reload relations')}</Button>}
+  return <div ref={containerRef} className="note-relations">
+    {error && <div className="note-relation-error">
+      <p role="alert">{error}</p>
+      {!busy && <Button size="compact-xs" variant="subtle" onClick={() => { if (current()) setRefresh(value => value + 1); }}>{t('Reload relations')}</Button>}
+    </div>}
+    {busy && <p role="status">{t('Processing…')}</p>}
     {shown.map(value => <article className="note-relation" key={`${note.id}:${note.revision}:${value.id}`}>
       <Button variant="subtle" size="compact-sm" onClick={() => { if (current()) onOpen(value.targetNoteId); }}>{value.title}</Button>
       <p>
@@ -169,8 +186,8 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
         <Button size="xs" variant="outline" disabled={busy || !loaded} onClick={() => void decide(value, 'REJECTED')}>{t('Reject relation')}</Button>
       </Group>}
       {note.canEdit && value.reviewState !== 'PROPOSED' && relationApi.removeRelation && <>
-        <Button size="compact-xs" variant="subtle" color="gray" disabled={busy || !loaded || offline} title={offline ? t('Unlinking is available while online.') : undefined} aria-label={t('Unlink {{title}}', { title: value.title })} onClick={() => remove(value)}>{t('Unlink')}</Button>
-        {offline && <p className="context-muted">{t('Unlinking is available while online.')}</p>}
+        <Button className="note-relation-unlink" size="compact-xs" variant="subtle" color="gray" disabled={busy || !loaded || offline} title={offline ? t('Unlinking is available while online.') : undefined} aria-label={t('Unlink {{title}}', { title: value.title })} onClick={() => remove(value)}>{t('Unlink')}</Button>
+        {offline && <p className="note-relation-offline-note context-muted">{t('Unlinking is available while online.')}</p>}
       </>}
     </article>)}
     {!shown.length && !busy && !error && <p>{t('No relations yet.')}</p>}
@@ -184,7 +201,7 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
       void perform(async isCurrent => {
         await relationApi.relate(note.id, target.id, predicate, { validFrom: validFrom ? new Date(validFrom).toISOString() : null, validTo: validTo ? new Date(validTo).toISOString() : null });
         if (!isCurrent()) return;
-        setTarget(null); setValidFrom(''); setValidTo('');
+        setTarget(null); setValidFrom(''); setValidTo(''); setPickerReset(value => value + 1);
         const page = await relationApi.relations(note.id, null);
         if (!isCurrent()) return;
         setRelations(page);
@@ -192,14 +209,14 @@ function NoteRelationsPanel({ api, relations: suppliedRelations, note, onOpen, o
         if (isCurrent()) onRevision(updated);
       }, true);
     }}>
-      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); setRefusal(undefined); } }} disabled={busy} error={targetError}/>
+      <NotePicker api={api} relations={relationApi} spaceId={note.spaceId} relationNoteId={note.id} label={t('Note to link')} selected={target} onSelect={value => { if (current()) { setTarget(value); setTargetError(''); setRefusal(undefined); } }} disabled={busy} error={targetError} resetKey={pickerReset}/>
       <Select label={t('Relation')} data={PREDICATES.map(item => ({ ...item, label: t(item.label) }))} value={predicate} error={refusal?.field === 'predicate' ? refusal.message : undefined} onChange={value => { if (value && current()) { setPredicate(value as RelationPredicate); setRefusal(undefined); } }} allowDeselect={false}/>
       <TextInput type="date" label={t('Effective from')} value={validFrom} onChange={event => { if (current()) setValidFrom(event.currentTarget.value); }}/>
       <TextInput type="date" label={t('Effective until')} value={validTo} min={validFrom || undefined} onChange={event => { if (current()) setValidTo(event.currentTarget.value); }}/>
       {refusal && refusal.field !== 'predicate' && <p role="alert">{refusal.message}</p>}
       <Button type="submit" disabled={busy || !loaded || !target || !!targetError}>{t('Add relation')}</Button>
     </form>}
-  </>;
+  </div>;
 }
 
 function SupportingEvidence({ api, relationId }: { api: NoteRelationsApi; relationId: string }) {

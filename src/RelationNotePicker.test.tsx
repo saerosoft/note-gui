@@ -180,3 +180,32 @@ it('keeps the ordinary tree destination picker on its existing generic search co
   fireEvent.click(screen.getByRole('button', { name: 'Generic target' }));
   expect(value.onSelect).toHaveBeenCalledExactlyOnceWith({ id: 'generic', title: 'Generic target' });
 });
+
+it('shows recently updated caption before any note is opened, navigates with arrow keys and Enter, and resets query when resetKey advances', async () => {
+  const value = fixture();
+  const view = render(
+    <MantineProvider env="test">
+      <NotePicker api={value.api} spaceId="space" relationNoteId="anchor" label="연결할 노트" selected={null} onSelect={value.onSelect} resetKey={0}/>
+    </MantineProvider>,
+  );
+  await settle();
+  expect(screen.getByText('최근 수정된 노트')).toBeTruthy();
+
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: '연결할 노트' });
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(value.onSelect).toHaveBeenCalledWith({ id: 'target-1', title: 'First page target 2' });
+
+  fireEvent.change(input, { target: { value: 'keep-me' } });
+  await settle();
+  expect(input.value).toBe('keep-me');
+
+  view.rerender(
+    <MantineProvider env="test">
+      <NotePicker api={value.api} spaceId="space" relationNoteId="anchor" label="연결할 노트" selected={null} onSelect={value.onSelect} resetKey={1}/>
+    </MantineProvider>,
+  );
+  await settle();
+  expect(input.value).toBe('');
+});

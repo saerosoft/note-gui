@@ -218,3 +218,32 @@ it('hides the delete button only when NoteFile.canDelete is explicitly false', a
   expect(memberArticle.querySelector('button[aria-label="첨부 삭제"]')).not.toBeNull();
   expect(defaultArticle.querySelector('button[aria-label="첨부 삭제"]')).not.toBeNull();
 });
+
+it('polls pending attachment extraction status until settled and then stops polling', async () => {
+  vi.useFakeTimers();
+  try {
+    const value = fixture();
+    value.files
+      .mockResolvedValueOnce(page([{ ...file('doc', 1), reading: 'WAITING' }]))
+      .mockResolvedValueOnce(page([{ ...file('doc', 1), reading: 'READING' }]))
+      .mockResolvedValueOnce(page([{ ...file('doc', 1), reading: 'READ' }]));
+    render(<NoteAttachments api={value.api} noteId="note" revision={1}/>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByText('텍스트 읽기 대기 중')).toBeTruthy();
+    expect(value.files).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_600); });
+    expect(screen.getByText('텍스트를 읽는 중')).toBeTruthy();
+    expect(value.files).toHaveBeenCalledTimes(2);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_600); });
+    expect(screen.getByText('검색에 반영됨')).toBeTruthy();
+    expect(value.files).toHaveBeenCalledTimes(3);
+
+    // Settled: advancing further must not poll again.
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(value.files).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -187,20 +187,22 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 
 @media (max-width: 47.99em) {
   [data-chrome="document"] [data-page-header] { height: 48px; padding: 0 4px; }
-  [data-chrome="document"] article .mantine-Container-root { padding: 12px 16px 32px; }
+  [data-chrome="document"] article .mantine-Container-root { padding: 12px 16px calc(5rem + env(safe-area-inset-bottom, 0px)); }
   [data-chrome="document"] .ProseMirror { font-size: 16px; }
   [data-chrome="document"] .page-title .ProseMirror h1 { font-size: 26px; }
   [data-chrome="document"] [data-note-editor="body"] h1 { font-size: 22px; }
   [data-chrome="document"] [data-note-editor="body"] h2 { font-size: 19px; }
   [data-chrome="document"] .note-gui-page aside { width: 100%; border: 0; box-shadow: none; }
   [data-chrome="document"] .note-panels [role=tab] { min-height: 44px; padding-inline: 14px; font-size: 14px; }
+  [data-chrome="document"] .note-panel-content { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  [data-chrome="document"] .note-knowledge-panels { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
   /* Below the text are the tools, right above the keyboard. */
   .note-connection { order: -1; border-top: 0; border-bottom: 1px solid var(--n-line); text-wrap: balance; }
   [data-chrome="document"] .note-revision-text h1.mantine-Title-root { font-size: 26px; }
   /* Above the tools at the lower edge. */
   .note-closed-tab { bottom: 64px; width: max-content; }
   .note-revision-bar { flex-wrap: wrap; padding: 8px 12px 8px 16px; }
-  .note-revision-text > div { padding: 12px 16px 32px; }
+  .note-revision-text > div { padding: 12px 16px calc(5rem + env(safe-area-inset-bottom, 0px)); }
   .note-info-section > summary { padding-block: 13px; }
   /* Menus come from below, where the thumb is. */
   [data-chrome="document"] .mantine-Menu-dropdown {
@@ -217,10 +219,11 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 [data-chrome="document"] .note-attachments article .note-file-state { grid-column: 1 / -1; }
 [data-chrome="document"] .note-attachments article .note-file-state[data-reading="FAILED"] { color: var(--n-ink); }
 [data-chrome="document"] .note-attachments article .note-file-state button { min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--n-accent); font-size: 12px; }
-.note-relation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+.note-relation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 2px; }
 .note-relation > :not(button) { grid-column: 1 / -1; grid-row: auto; }
 .note-relation > button:first-child { justify-self: start; }
-.note-relation > button:last-child:not(:first-child) { grid-area: 1 / 2; }
+.note-relation > .note-relation-unlink,
+.note-relation > button:last-child:not(:first-child) { grid-area: 1 / 2; justify-self: end; width: auto; }
 [data-chrome="document"] .note-info .note-evidence { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--n-line); border-radius: 8px; }
 [data-chrome="document"] .note-info .note-evidence blockquote { margin: 0; padding: 0; border: 0; color: var(--n-ink); line-height: 1.55; white-space: pre-wrap; }
 [data-chrome="document"] .note-info .note-evidence .evidence-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 2px 8px; font-size: 12px; }

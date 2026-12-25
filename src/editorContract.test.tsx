@@ -216,11 +216,12 @@ describe('note-level access loss', () => {
     const place = (await screen.findByRole('heading', { name: '이 노트를 더 이상 볼 수 없습니다' })).parentElement!;
     expect(place.textContent).toContain('나가기 전에 복사해 두세요');
     expect(place.textContent).toContain('unsaved words');
+    expect(place.textContent).not.toContain('Initial body');
     expect(screen.queryByText(/로그인 또는 워크스페이스 접근 권한/)).toBeNull();
     expect(screen.queryByDisplayValue('Architecture')).toBeNull();
     expect(document.querySelector('[data-note-editor="body"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '저장하지 않은 내용 복사' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Initial body unsaved words'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('unsaved words'));
     expect(await screen.findByText('저장하지 않은 내용을 복사했습니다.')).toBeTruthy();
   });
 

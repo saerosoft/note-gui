@@ -349,3 +349,45 @@ it('shows the delayed unlink failure alert in the toast when the relations panel
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   expect((await screen.findByRole('alert')).textContent).toContain('“Contract” 연결을 해제하지 못했습니다.');
 });
+
+it('surfaces the delayed unlink failure toast when the relations panel stays mounted inside a hidden drawer', async () => {
+  const value = fixture();
+  const settled = { ...(await value.relations()).items[1], legacyPredicate: null, provenance: 'Human-authored note relation', actorLabel: 'Local member', createdAt: '2025-03-02T03:00:00Z' };
+  value.relations.mockResolvedValue({ items: [settled], nextCursor: null });
+  const removeRelation = vi.fn().mockRejectedValueOnce(new Error('Offline failure'));
+  Object.assign(value.api, { removeRelation });
+  const view = render(
+    <MantineProvider>
+      <div hidden={false}>
+        <NoteRelations api={value.api} note={value.note} panelVisible={true} onOpen={vi.fn()} onRevision={value.onRevision}/>
+      </div>
+      <UndoToast key="toast"/>
+    </MantineProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Contract 연결 해제' }));
+  view.rerender(
+    <MantineProvider>
+      <div hidden={true}>
+        <NoteRelations api={value.api} note={value.note} panelVisible={false} onOpen={vi.fn()} onRevision={value.onRevision}/>
+      </div>
+      <UndoToast key="toast"/>
+    </MantineProvider>,
+  );
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  await waitFor(() => {
+    const toast = document.querySelector('.note-closed-tab[role="alert"]');
+    expect(toast?.textContent).toContain('Offline failure');
+  });
+});
+
+it('clears the picker query after adding a relation so the same target can be searched again', async () => {
+  const value = fixture();
+  show(value);
+  const input = await screen.findByRole<HTMLInputElement>('textbox', { name: '연결할 노트' });
+  fireEvent.change(input, { target: { value: 'Tar' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Target note' }));
+  fireEvent.click(screen.getByRole('button', { name: '관계 추가' }));
+  await waitFor(() => expect(value.relate).toHaveBeenCalledTimes(1));
+  const reopenedInput = await screen.findByRole<HTMLInputElement>('textbox', { name: '연결할 노트' });
+  expect(reopenedInput.value).toBe('');
+});

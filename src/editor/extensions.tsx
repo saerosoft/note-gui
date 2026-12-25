@@ -1,4 +1,5 @@
 import { Extension, Mark, Node, mergeAttributes, type Attributes } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import { StarterKit } from '@tiptap/starter-kit';
 import { TaskList, TaskItem, OrderedList } from '@tiptap/extension-list';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
@@ -217,6 +218,74 @@ function tableCellAttributes(parentAttrs: Attributes): Attributes {
   return attrs;
 }
 
+const TableScrollCue = Extension.create({
+  name: 'tableScrollCue',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        view(editorView) {
+          const observed = new Set<HTMLElement>();
+          const updateWrapper = (wrapper: HTMLElement) => {
+            const overflow = wrapper.scrollWidth - wrapper.clientWidth > 2;
+            const left = overflow && wrapper.scrollLeft > 2;
+            const right = overflow && wrapper.scrollLeft + wrapper.clientWidth < wrapper.scrollWidth - 2;
+            const setBool = (name: string, on: boolean) => {
+              if (on) {
+                if (wrapper.getAttribute(name) !== 'true') wrapper.setAttribute(name, 'true');
+              } else if (wrapper.hasAttribute(name)) {
+                wrapper.removeAttribute(name);
+              }
+            };
+            setBool('data-table-overflow', overflow);
+            setBool('data-overflow-left', left);
+            setBool('data-overflow-right', right);
+          };
+          const onScroll = (event: Event) => {
+            if (event.currentTarget instanceof HTMLElement) updateWrapper(event.currentTarget);
+          };
+          const resizeObserver = typeof ResizeObserver === 'undefined'
+            ? undefined
+            : new ResizeObserver(entries => {
+                for (const entry of entries) {
+                  if (entry.target instanceof HTMLElement) updateWrapper(entry.target);
+                }
+              });
+          const sync = () => {
+            const current = new Set<HTMLElement>();
+            editorView.dom.querySelectorAll<HTMLElement>('.tableWrapper').forEach(wrapper => {
+              current.add(wrapper);
+              if (!observed.has(wrapper)) {
+                observed.add(wrapper);
+                wrapper.addEventListener('scroll', onScroll, { passive: true });
+                resizeObserver?.observe(wrapper);
+              }
+              updateWrapper(wrapper);
+            });
+            for (const wrapper of observed) {
+              if (!current.has(wrapper)) {
+                observed.delete(wrapper);
+                wrapper.removeEventListener('scroll', onScroll);
+                resizeObserver?.unobserve(wrapper);
+              }
+            }
+          };
+          sync();
+          window.addEventListener('resize', sync);
+          return {
+            update: sync,
+            destroy() {
+              window.removeEventListener('resize', sync);
+              resizeObserver?.disconnect();
+              for (const wrapper of observed) wrapper.removeEventListener('scroll', onScroll);
+              observed.clear();
+            },
+          };
+        },
+      }),
+    ];
+  },
+});
+
 export function editorExtensions() {
   return [
     StarterKit.configure({ link: false, orderedList: false, codeBlock: false, dropcursor: { width: 2, color: false, class: 'note-drop-line' } }),
@@ -233,6 +302,7 @@ export function editorExtensions() {
     Table.configure({ resizable: true }), TableRow,
     TableCell.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
     TableHeader.extend({ addAttributes() { return tableCellAttributes(this.parent?.() || {}); } }),
+    TableScrollCue,
     Attachment.extend({
       addAttributes() { return { fileId: { default: null }, title: { default: '' }, alt: { default: '' } }; },
       addNodeView() {

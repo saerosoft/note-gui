@@ -1,10 +1,73 @@
 .tableWrapper {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
   margin-top: 1rem;
   margin-bottom: 1rem;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(rgba(55, 53, 47, 0.32), rgba(255, 255, 255, 0.32)) transparent;
+
+  &::-webkit-scrollbar {
+    height: 7px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: light-dark(rgba(55, 53, 47, 0.06), rgba(255, 255, 255, 0.06));
+    border-radius: 999px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: light-dark(rgba(55, 53, 47, 0.32), rgba(255, 255, 255, 0.34));
+    border-radius: 999px;
+  }
+
   & table {
-    overflow-x: hidden;
-    min-width: 700px !important;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+  }
+
+  &[data-table-overflow="true"] {
+    padding-bottom: 4px;
+  }
+
+  &[data-overflow-right="true"]::after,
+  &[data-overflow-left="true"]::before {
+    content: "";
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    width: 28px;
+    height: 100%;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  &[data-overflow-right="true"]::after {
+    right: 0;
+    justify-self: end;
+    background: linear-gradient(
+      to right,
+      transparent,
+      light-dark(rgba(255, 255, 255, 0.92), rgba(24, 24, 27, 0.92))
+    );
+    box-shadow: inset -6px 0 8px -6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.55));
+  }
+
+  &[data-overflow-left="true"]::before {
+    left: 0;
+    justify-self: start;
+    background: linear-gradient(
+      to left,
+      transparent,
+      light-dark(rgba(255, 255, 255, 0.92), rgba(24, 24, 27, 0.92))
+    );
+    box-shadow: inset 6px 0 8px -6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.55));
   }
 }
 
@@ -23,17 +86,23 @@
   table {
     border-collapse: collapse;
     margin: 0;
-    table-layout: fixed;
+    table-layout: auto;
     width: 100%;
+
+    &[style*="min-width"] {
+      table-layout: fixed;
+    }
 
     td,
     th {
       border: 1px solid #ced4da;
       box-sizing: border-box;
-      min-width: 1em;
-      padding: 3px 5px;
+      min-width: 84px;
+      padding: 5px 8px;
       position: relative;
       vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: keep-all;
 
       &:first-of-type:not(a) {
         margin-top: 0;
