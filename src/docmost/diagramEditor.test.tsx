@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MantineProvider, useComputedColorScheme } from '@mantine/core';
@@ -722,6 +724,170 @@ it('shows loading state, disables Save until init, responds to configure to hide
     expect(dialog.querySelector('[role="status"]')).toBeNull();
     expect(saveBtn.disabled).toBe(false);
   } finally {
+    cleanup();
+    vi.runOnlyPendingTimers();
     vi.useRealTimers();
   }
+});
+
+it.each([
+  ['drawio', '다이어그램 편집', '그림 그리기', '그림 그리기 닫기', 'Draw diagram', 'Close drawing'],
+  ['mermaid', '원본 편집', 'Mermaid', 'Mermaid 닫기', 'Mermaid', 'Close Mermaid'],
+] as const)('keeps %s modal header structured for responsive 2-row wrapping with a non-filled aria-pressed AI toggle and single primary Save CTA', async (kind, openKo, titleKo, closeKo, titleEn, closeEn) => {
+  const source = kind === 'mermaid' ? 'graph TD\n A --> B' : xml;
+  const value = client(source);
+  const controller = createAssistantController(
+    { mountDiagramAssistant: () => () => {} },
+    vi.fn(),
+  );
+  const renderModal = () => render(
+    <NoteAssistantContext.Provider value={controller}>
+      <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'diagram-note' }}>
+        {show(kind, value)}
+      </NotePaneMetaContext.Provider>
+    </NoteAssistantContext.Provider>,
+  );
+
+  renderModal();
+  const openBtn = await screen.findByRole('button', { name: openKo });
+  await waitFor(() => expect(openBtn.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(openBtn);
+
+  const dialog = await screen.findByRole('dialog', { name: titleKo });
+  const header = dialog.querySelector<HTMLElement>('.drawio-dialog-header');
+  expect(header).not.toBeNull();
+
+  // Direct children order enables single-row desktop and clean 2-row narrow layout (Title + Close on Row 1, Actions on Row 2).
+  const titleEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-title');
+  const actionsEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-header-actions');
+  const closeEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-close');
+  expect(titleEl?.textContent).toBe(titleKo);
+  expect(actionsEl).not.toBeNull();
+  expect(closeEl?.getAttribute('aria-label')).toBe(closeKo);
+
+  const aiBtn = screen.getByRole('button', { name: 'AI 다이어그램 보조' });
+  const cancelBtn = screen.getByRole('button', { name: '취소' });
+  const saveBtn = screen.getByRole('button', { name: '노트에 저장' });
+  expect(actionsEl!.contains(aiBtn)).toBe(true);
+  expect(actionsEl!.contains(cancelBtn)).toBe(true);
+  expect(actionsEl!.contains(saveBtn)).toBe(true);
+  expect(actionsEl!.contains(closeEl!)).toBe(false);
+
+  // Save to note is the sole primary filled button; AI assistant uses light variant + aria-pressed.
+  expect(aiBtn.classList.contains('drawio-dialog-assistant-btn')).toBe(true);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('false');
+  expect(aiBtn.getAttribute('data-variant')).toBe('light');
+  expect(aiBtn.hasAttribute('data-active')).toBe(false);
+  expect(cancelBtn.getAttribute('data-variant')).toBe('default');
+  expect(saveBtn.getAttribute('data-variant')).not.toBe('light');
+  expect(saveBtn.getAttribute('data-variant')).not.toBe('default');
+
+  fireEvent.click(aiBtn);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(aiBtn.getAttribute('data-active')).toBe('true');
+  expect(aiBtn.getAttribute('data-variant')).toBe('light');
+  expect(aiBtn.getAttribute('data-variant')).not.toBe('filled');
+  const filledHeaderButtons = Array.from(actionsEl!.querySelectorAll<HTMLButtonElement>('button')).filter(
+    btn => !btn.getAttribute('data-variant') || btn.getAttribute('data-variant') === 'filled',
+  );
+  expect(filledHeaderButtons).toEqual([saveBtn]);
+
+  fireEvent.click(aiBtn);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('false');
+  expect(aiBtn.hasAttribute('data-active')).toBe(false);
+
+  // Preserves exact accessible names in en-US as well.
+  try {
+    await act(async () => { await docmostI18n.changeLanguage('en-US'); });
+    expect(screen.getByRole('dialog', { name: titleEn })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'AI diagram assistant' })).toBe(aiBtn);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBe(cancelBtn);
+    expect(screen.getByRole('button', { name: 'Save to note' })).toBe(saveBtn);
+    expect(screen.getByRole('button', { name: closeEn })).toBe(closeEl);
+  } finally {
+    await act(async () => { await docmostI18n.changeLanguage('ko-KR'); });
+  }
+});
+
+it('declares responsive 2-row diagram header CSS, subtle dark-mode table borders, and rem-scaled panel tabs', () => {
+  const integrationCss = readFileSync(resolve(process.cwd(), 'src/integration.css'), 'utf8');
+  expect(integrationCss).toContain('.drawio-dialog-title');
+  expect(integrationCss).toContain('white-space: nowrap;');
+  expect(integrationCss).toContain('@media (max-width: 480px)');
+  expect(integrationCss).toContain('flex: 1 0 100%;');
+  expect(integrationCss).toContain('.drawio-dialog-assistant-btn[aria-pressed="true"]');
+  expect(integrationCss).toContain('@media (max-width: 420px)');
+
+  const tableCss = readFileSync(resolve(process.cwd(), 'src/vendor/docmost/client/features/editor/styles/table.css'), 'utf8');
+  expect(tableCss).toContain('border: 1px solid #ced4da;');
+  expect(tableCss).toMatch(/@mixin dark\s*\{\s*border-color:\s*var\(--n-line-strong,\s*var\(--mantine-color-dark-4\)\);\s*\}/);
+  expect(tableCss).not.toMatch(/border-color:[^;]*!important/);
+  expect(tableCss).toContain('.column-resize-handle');
+  expect(tableCss).toContain('.selectedCell:after');
+
+  const documentCss = readFileSync(resolve(process.cwd(), 'src/document.css'), 'utf8');
+  expect(documentCss).toMatch(/\[data-chrome="document"\] \.note-panels \[role=tablist\][^{]*\{[^}]*font-size:\s*0\.8125rem/);
+  expect(documentCss).toMatch(/\[data-chrome="document"\] \.note-panels \[role=tab\][^{]*\{[^}]*font-size:\s*0\.8125rem/);
+  expect(documentCss).toMatch(/@media \(max-width: 47\.99em\)[\s\S]*\[data-chrome="document"\] \.note-panels \[role=tablist\][^{]*\{[^}]*font-size:\s*0\.875rem/);
+  expect(documentCss).toMatch(/@media \(max-width: 47\.99em\)[\s\S]*\[data-chrome="document"\] \.note-panels \[role=tab\][^{]*\{[^}]*font-size:\s*0\.875rem/);
+  expect(documentCss).not.toMatch(/\.note-panels \[role=tab(?:list)?\][^{]*\{[^}]*font-size:\s*\d+px/);
+});
+
+it('renders 2-column and 6-column tables in dark mode without overriding explicit cell border colors', async () => {
+  const makeTable = (cols: number) => ({
+    type: 'table',
+    content: [
+      {
+        type: 'tableRow',
+        content: Array.from({ length: cols }, (_, i) => ({
+          type: 'tableHeader',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: `Header ${i + 1}` }] }],
+        })),
+      },
+      {
+        type: 'tableRow',
+        content: Array.from({ length: cols }, (_, i) => ({
+          type: 'tableCell',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: `Value ${i + 1}` }] }],
+        })),
+      },
+    ],
+  });
+
+  render(
+    <MantineProvider env="test" forceColorScheme="dark">
+      <div className="note-gui-root" data-chrome="document" data-mantine-color-scheme="dark">
+        <DocmostPaneProvider>
+          <section className="pane">
+            <FullEditor
+              api={api}
+              pageId="table-note"
+              title="Tables"
+              content={{ type: 'doc', content: [makeTable(2), makeTable(6)] }}
+              editable
+              onTitleChange={vi.fn()}
+              onChange={vi.fn()}
+              onInvalid={vi.fn()}
+            />
+          </section>
+        </DocmostPaneProvider>
+      </div>
+    </MantineProvider>,
+  );
+
+  const tables = await waitFor(() => {
+    const found = document.querySelectorAll('.ProseMirror table');
+    expect(found.length).toBe(2);
+    return found;
+  });
+
+  expect(tables[0].querySelectorAll('th')).toHaveLength(2);
+  expect(tables[0].querySelectorAll('td')).toHaveLength(2);
+  expect(tables[1].querySelectorAll('th')).toHaveLength(6);
+  expect(tables[1].querySelectorAll('td')).toHaveLength(6);
+
+  // Explicit user-set cell border color remains intact on the element.
+  const styledCell = tables[1].querySelector<HTMLTableCellElement>('td')!;
+  styledCell.style.borderColor = 'rgb(225, 29, 72)';
+  expect(styledCell.style.borderColor).toBe('rgb(225, 29, 72)');
 });

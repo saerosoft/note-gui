@@ -289,3 +289,57 @@ it('awaits async Excalidraw assistant apply, serializes only persisted state, an
   expect(updateScene).toHaveBeenCalledTimes(callsBeforeRevoke);
   expect(captured!.getSource()).toBe(beforeSource);
 });
+
+it('renders Excalidraw modal header with direct title/actions/close children, non-filled aria-pressed AI toggle, and single primary Save CTA', async () => {
+  const controller = createAssistantController(
+    { mountDiagramAssistant: () => () => {} },
+    vi.fn(),
+  );
+  render(
+    <NoteAssistantContext.Provider value={controller}>
+      <NotePaneMetaContext.Provider value={{ paneId: 'Left', spaceId: 'space-1', noteId: 'note-1' }}>
+        <DocmostPaneProvider><ExcalidrawView {...props}/></DocmostPaneProvider>
+      </NotePaneMetaContext.Provider>
+    </NoteAssistantContext.Provider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: '드로잉 편집' }));
+  await screen.findByRole('region', { name: 'Canvas' });
+
+  const dialog = screen.getByRole('dialog', { name: 'Excalidraw' });
+  const header = dialog.querySelector<HTMLElement>('.drawio-dialog-header');
+  expect(header).not.toBeNull();
+  const titleEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-title');
+  const actionsEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-header-actions');
+  const closeEl = header!.querySelector<HTMLElement>(':scope > .drawio-dialog-close');
+  expect(titleEl?.textContent).toBe('Excalidraw');
+  expect(actionsEl).not.toBeNull();
+  expect(closeEl?.getAttribute('aria-label')).toBe('Excalidraw 닫기');
+
+  const aiBtn = screen.getByRole('button', { name: 'AI 다이어그램 보조' });
+  const cancelBtn = screen.getByRole('button', { name: '취소' });
+  const saveBtn = screen.getByRole('button', { name: '노트에 저장' });
+  expect(actionsEl!.contains(aiBtn)).toBe(true);
+  expect(actionsEl!.contains(cancelBtn)).toBe(true);
+  expect(actionsEl!.contains(saveBtn)).toBe(true);
+  expect(actionsEl!.contains(closeEl!)).toBe(false);
+
+  expect(aiBtn.classList.contains('drawio-dialog-assistant-btn')).toBe(true);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('false');
+  expect(aiBtn.getAttribute('data-variant')).toBe('light');
+  expect(aiBtn.hasAttribute('data-active')).toBe(false);
+
+  fireEvent.click(aiBtn);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(aiBtn.getAttribute('data-active')).toBe('true');
+  expect(aiBtn.getAttribute('data-variant')).toBe('light');
+  expect(aiBtn.getAttribute('data-variant')).not.toBe('filled');
+  const filledHeaderButtons = Array.from(actionsEl!.querySelectorAll<HTMLButtonElement>('button')).filter(
+    btn => !btn.getAttribute('data-variant') || btn.getAttribute('data-variant') === 'filled',
+  );
+  expect(filledHeaderButtons).toEqual([saveBtn]);
+
+  fireEvent.click(aiBtn);
+  expect(aiBtn.getAttribute('aria-pressed')).toBe('false');
+  expect(aiBtn.hasAttribute('data-active')).toBe(false);
+});

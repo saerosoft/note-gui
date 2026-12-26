@@ -152,15 +152,24 @@ export default function DrawioView(props: NodeViewProps) {
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={!stored.busy} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
       <Modal.Overlay/><Modal.Content>
         <Modal.Header className="drawio-dialog-header">
-          <Modal.Title>{t("Draw diagram")}</Modal.Title>
+          <Modal.Title className="drawio-dialog-title">{t("Draw diagram")}</Modal.Title>
           <Group gap="xs" wrap="nowrap" className="drawio-dialog-header-actions">
             {hasDiagramAssistant && (
-              <Button size="compact-sm" variant={assistantOpen ? "filled" : "light"} onClick={() => setAssistantOpen(value => !value)}>{t("AI diagram assistant")}</Button>
+              <Button
+                size="compact-sm"
+                variant="light"
+                aria-pressed={assistantOpen}
+                data-active={assistantOpen ? "true" : undefined}
+                className="drawio-dialog-assistant-btn"
+                onClick={() => setAssistantOpen(value => !value)}
+              >
+                {t("AI diagram assistant")}
+              </Button>
             )}
             <Button size="compact-sm" variant="default" disabled={stored.busy} onClick={() => void handleClose()}>{t("Cancel")}</Button>
             <Button size="compact-sm" onClick={() => void apply(xml.current)} loading={stored.busy} disabled={!canSave}>{t("Save to note")}</Button>
-            <Modal.CloseButton aria-label={t("Close drawing")} disabled={stored.busy}/>
           </Group>
+          <Modal.CloseButton className="drawio-dialog-close" aria-label={t("Close drawing")} disabled={stored.busy}/>
         </Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace"><LoadingOverlay visible={stored.busy}/>
           <div className="note-diagram-split note-diagram-split-full" data-assistant-open={hasDiagramAssistant && assistantOpen ? "true" : undefined}>

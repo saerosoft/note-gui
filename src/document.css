@@ -170,8 +170,8 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
 [data-chrome="document"] .note-aside-head { margin: 0; padding: 0 8px 0 16px; min-height: 44px; border-bottom: 1px solid var(--n-line); }
 [data-chrome="document"] .note-aside-head[data-bare] { position: absolute; z-index: 1; top: 0; right: 0; min-height: 40px; padding: 0 8px; border: 0; }
 [data-chrome="document"] .note-aside-head[data-bare] h2 { display: none; }
-[data-chrome="document"] .note-panels [role=tablist] { flex-wrap: nowrap; padding: 0 44px 0 8px; }
-[data-chrome="document"] .note-panels [role=tab] { padding: 11px 10px; color: var(--n-muted); font-size: 13px; }
+[data-chrome="document"] .note-panels [role=tablist] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0 44px 0 8px; font-size: 0.8125rem; }
+[data-chrome="document"] .note-panels [role=tab] { flex-shrink: 0; padding: 11px 10px; color: var(--n-muted); font-size: 0.8125rem; }
 [data-chrome="document"] .note-panels [role=tab][data-active] { border-color: var(--n-ink); color: var(--n-ink); font-weight: 600; }
 [data-chrome="document"] .note-panel-content { padding: 14px 16px; }
 .note-versions { gap: 2px !important; }
@@ -204,7 +204,8 @@ button.note-save-status { border-radius: var(--n-radius, 6px); color: var(--n-mu
   [data-chrome="document"] [data-note-editor="body"] h1 { font-size: 22px; }
   [data-chrome="document"] [data-note-editor="body"] h2 { font-size: 19px; }
   [data-chrome="document"] .note-gui-page aside { width: 100%; border: 0; box-shadow: none; }
-  [data-chrome="document"] .note-panels [role=tab] { min-height: 44px; padding-inline: 14px; font-size: 14px; }
+  [data-chrome="document"] .note-panels [role=tablist] { font-size: 0.875rem; }
+  [data-chrome="document"] .note-panels [role=tab] { min-height: 44px; padding-inline: 14px; font-size: 0.875rem; }
   [data-chrome="document"] .note-panel-content { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
   [data-chrome="document"] .note-knowledge-panels { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
   /* Below the text are the tools, right above the keyboard. */

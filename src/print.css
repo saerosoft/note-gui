@@ -2,7 +2,7 @@
 @media print {
   .note-gui-root.note-gui-root {
     color-scheme: light !important; background: #fff !important; color: #000;
-    --mantine-color-text: #000; --mantine-color-body: #fff; --mantine-color-default-border: #d4d4d4;
+    --mantine-color-text: #000; --mantine-color-body: #fff; --mantine-color-default-border: #d4d4d4; --n-line-strong: #d4d4d4;
   }
   .note-gui-root, .note-gui-shell-wrap:not([hidden]), .note-gui-root #main-content, .note-gui-panes, .note-gui-pane-root, .note-gui-pane, .note-gui-page, .note-revision-view, .note-revision-text {
     display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; background: transparent !important;

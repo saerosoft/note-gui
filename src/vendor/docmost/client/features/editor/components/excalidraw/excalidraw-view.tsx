@@ -150,15 +150,24 @@ export default function ExcalidrawView(props: NodeViewProps) {
     <Modal.Root opened={opened && stored.loaded} keepMounted={opened} onClose={() => void handleClose()} fullScreen closeOnEscape={false} zIndex={1400} classNames={{ content: "drawio-dialog", inner: "drawio-dialog-viewport" }}>
       <Modal.Overlay/><Modal.Content>
         <Modal.Header className="drawio-dialog-header">
-          <Modal.Title>Excalidraw</Modal.Title>
+          <Modal.Title className="drawio-dialog-title">Excalidraw</Modal.Title>
           <Group gap="xs" wrap="nowrap" className="drawio-dialog-header-actions">
             {hasDiagramAssistant && (
-              <Button onClick={() => setAssistantOpen(value => !value)} variant={assistantOpen ? "filled" : "light"} size="compact-sm">{t("AI diagram assistant")}</Button>
+              <Button
+                onClick={() => setAssistantOpen(value => !value)}
+                variant="light"
+                size="compact-sm"
+                aria-pressed={assistantOpen}
+                data-active={assistantOpen ? "true" : undefined}
+                className="drawio-dialog-assistant-btn"
+              >
+                {t("AI diagram assistant")}
+              </Button>
             )}
             <Button onClick={() => void handleClose()} variant="default" size="compact-sm" disabled={stored.busy}>{t("Cancel")}</Button>
             <Button onClick={() => void saveData()} size="compact-sm" loading={stored.busy} disabled={!stored.editable || !excalidrawAPI}>{t("Save to note")}</Button>
-            <Modal.CloseButton aria-label={t("Close Excalidraw")} disabled={stored.busy}/>
           </Group>
+          <Modal.CloseButton className="drawio-dialog-close" aria-label={t("Close Excalidraw")} disabled={stored.busy}/>
         </Modal.Header>
         <Modal.Body pos="relative" className="drawio-workspace">
           <LoadingOverlay visible={stored.busy}/>
