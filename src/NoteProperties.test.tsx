@@ -190,3 +190,35 @@ it('retries a torn readback snapshot when the note revision advances during prop
   expect(await screen.findByRole('button', { name: 'Owner 바꾸기: Concurrent' })).toBeTruthy();
   expect(value.onRevision).toHaveBeenLastCalledWith(expect.objectContaining({ revision: 6 }));
 });
+
+it('handles property keys matching Object.prototype members without crashing or polluting prototypes', async () => {
+  const value = fixture();
+  const protoProps: PropertyValue[] = [
+    { id: 'p-to-string', key: 'toString', valueType: 'TEXT', value: 'alpha' },
+    { id: 'p-constructor', key: 'constructor', valueType: 'TEXT', value: 'beta' },
+    { id: 'p-proto', key: '__proto__', valueType: 'TEXT', value: 'gamma' },
+  ];
+  value.properties.mockResolvedValue(protoProps);
+  value.setProperties
+    .mockRejectedValueOnce(new ApiError('Ack lost', 'NETWORK'))
+    .mockImplementation(async (_id: string, [saved]: PropertyValue[]) => {
+      value.properties.mockResolvedValue(protoProps.map(item => item.key === saved.key ? saved : item));
+    });
+  show(value);
+
+  expect(await screen.findByRole('button', { name: 'toString 바꾸기: alpha' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'constructor 바꾸기: beta' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '__proto__ 바꾸기: gamma' })).toBeTruthy();
+
+  // Trigger an uncertain NETWORK write on __proto__ and reconcile via reload without polluting Object.prototype.
+  await write('__proto__', 'delta');
+  expect((await screen.findByRole('alert')).textContent).toContain('Ack lost');
+  expect(({} as Record<string, unknown>).saving).toBeUndefined();
+  expect(Object.prototype.toString).toBeTypeOf('function');
+
+  // Re-press Enter to reconcile and save __proto__.
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '__proto__' }), { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: '__proto__ 바꾸기: delta' })).toBeTruthy();
+  expect(value.setProperties).toHaveBeenCalledTimes(2);
+  expect(({} as Record<string, unknown>).saving).toBeUndefined();
+});

@@ -7,6 +7,7 @@ import { ApiError } from './access';
 import { undoable } from './undoable';
 import { useTranslation } from 'react-i18next';
 import { activeNoteLocale } from './docmost/i18n';
+import { deleteMapEntry, setMapEntry } from './mapState';
 
 /** The line of a property that is not saved yet. The other lines go by their name: a host may give a property another id while it is written. */
 const NEW = '';
@@ -15,12 +16,12 @@ const TYPES = { TEXT: 'Text', NUMBER: 'Number', BOOLEAN: 'Yes/No', DATE: 'Date' 
 /** One line that is being written. `before` is the saved value it started from. */
 interface PropertyEdit { value: PropertyValue; before?: PropertyValue; error?: string; saving?: boolean; uncertain?: boolean; deleting?: boolean }
 export interface PropertyDraft {
-  values: PropertyValue[]; revision: number; edits: Record<string, PropertyEdit>;
+  values: PropertyValue[]; revision: number; edits: ReadonlyMap<string, PropertyEdit>;
   /** Somebody would lose something. */ dirty: boolean; busy: boolean;
   error: string; loaded?: { id: string; revision: number; generation: number };
 }
 export function createPropertyDraft(revision: number): PropertyDraft {
-  return { values: [], revision, edits: {}, dirty: false, busy: false, error: '' };
+  return { values: [], revision, edits: new Map(), dirty: false, busy: false, error: '' };
 }
 const sameValue = (first?: PropertyValue, second?: PropertyValue) => first?.valueType === second?.valueType && first?.value === second?.value;
 const untouched = ({ value, before }: PropertyEdit) => before ? sameValue(value, before) : !value.key.trim() && (!value.value || value.valueType === 'BOOLEAN');
@@ -37,10 +38,10 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
   const write = onDraftChange ?? setLocalDraft;
   const latest = useRef({ state, note }); latest.current = { state, note };
   const update = (transform: (value: PropertyDraft) => Partial<PropertyDraft>) => write(value => {
-    const next = { ...value, ...transform(value) }, edits = Object.values(next.edits);
+    const next = { ...value, ...transform(value) }, edits = [...next.edits.values()];
     return { ...next, dirty: edits.some(edit => !untouched(edit)), busy: edits.some(edit => edit.saving) };
   });
-  const setEdit = (key: string, edit: PropertyEdit | undefined) => update(({ edits }) => { const { [key]: _, ...rest } = edits; return { edits: edit ? { ...rest, [key]: edit } : rest }; });
+  const setEdit = (key: string, edit: PropertyEdit | undefined) => update(({ edits }) => ({ edits: edit ? setMapEntry(edits, key, edit) : deleteMapEntry(edits, key) }));
   const root = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -63,20 +64,20 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
     let alive = true; let sequence = 0;
     async function load(consistent = false) {
       const request = ++sequence, generation = access.generation;
-      const needsConsistent = consistent || attempt > 0 || Boolean(latest.current.state.error) || Object.values(latest.current.state.edits).some(edit => edit.uncertain);
+      const needsConsistent = consistent || attempt > 0 || Boolean(latest.current.state.error) || [...latest.current.state.edits.values()].some(edit => edit.uncertain);
       setLoading(true); update(() => ({ error: '' }));
       try {
         if (needsConsistent) {
           const { now, values } = await readConsistent();
           if (alive && request === sequence && generation === access.generation) {
             update(({ edits }) => {
-              const nextEdits: Record<string, PropertyEdit> = {};
-              for (const [editKey, edit] of Object.entries(edits)) {
+              const nextEdits = new Map<string, PropertyEdit>();
+              for (const [editKey, edit] of edits) {
                 if (edit.uncertain) {
                   const saved = values.find(item => item.key === edit.value.key);
                   if (edit.deleting ? !saved : sameValue(saved, edit.value)) continue;
-                  nextEdits[editKey] = { ...edit, uncertain: false };
-                } else nextEdits[editKey] = edit;
+                  nextEdits.set(editKey, { ...edit, uncertain: false });
+                } else nextEdits.set(editKey, edit);
               }
               return { values, edits: nextEdits, revision: now.revision, error: '', loaded: { id: now.id, revision: now.revision, generation } };
             });
@@ -129,7 +130,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           if (failure instanceof ApiError && failure.code === 'NETWORK') {
             update(({ edits }) => ({
               error: failure.message,
-              edits: { ...edits, [key]: { ...edit, saving: false, uncertain: true, deleting, error: undefined } },
+              edits: setMapEntry(edits, key, { ...edit, saving: false, uncertain: true, deleting, error: undefined }),
             }));
           } else {
             setEdit(key, { ...edit, saving: false, error: (failure as Error).message });
@@ -141,7 +142,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
       done?.();
       // Saved. What cannot be read again is shown as it was sent, and nothing is sent twice.
       update(({ values, edits }) => {
-        const { [key]: _, ...rest } = edits, others = values.filter(value => value.key !== edit.value.key), at = values.findIndex(value => value.key === edit.value.key);
+        const rest = deleteMapEntry(edits, key), others = values.filter(value => value.key !== edit.value.key), at = values.findIndex(value => value.key === edit.value.key);
         return { edits: rest, values: wanted ? [...others.slice(0, at < 0 ? undefined : at), wanted, ...(at < 0 ? [] : others.slice(at))] : others };
       });
       try { const seen = await readConsistent(); if (alive()) show(seen); }
@@ -185,7 +186,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
         if (alive()) {
           update(({ edits }) => ({
             error: (failure as Error).message,
-            edits: { ...edits, [key]: { ...normalized, saving: false, uncertain: true, error: undefined } },
+            edits: setMapEntry(edits, key, { ...normalized, saving: false, uncertain: true, error: undefined }),
           }));
         }
         return;
@@ -194,10 +195,9 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
       const saved = seen.values.find(item => item.key === value.key);
       const wanted = edit.deleting ? undefined : value;
       if (edit.deleting ? !saved : sameValue(saved, wanted)) {
-        update(({ edits }) => {
-          const { [key]: _, ...rest } = edits;
-          return { values: seen.values, edits: rest, revision: seen.now.revision, error: '', loaded: { id: seen.now.id, revision: seen.now.revision, generation } };
-        });
+        update(({ edits }) => ({
+          values: seen.values, edits: deleteMapEntry(edits, key), revision: seen.now.revision, error: '', loaded: { id: seen.now.id, revision: seen.now.revision, generation },
+        }));
         onRevision(seen.now);
         return;
       }
@@ -247,7 +247,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           if (failure instanceof ApiError && failure.code === 'NETWORK') {
             update(({ edits }) => ({
               error: failure.message,
-              edits: { ...edits, [key]: { ...normalized, saving: false, uncertain: true, error: undefined } },
+              edits: setMapEntry(edits, key, { ...normalized, saving: false, uncertain: true, error: undefined }),
             }));
           } else {
             setEdit(key, { ...normalized, saving: false, uncertain: false, error: (failure as Error).message });
@@ -257,7 +257,7 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
       }
       if (!alive()) return;
       update(({ values, edits }) => {
-        const { [key]: _, ...rest } = edits, others = values.filter(item => item.key !== value.key), at = values.findIndex(item => item.key === value.key);
+        const rest = deleteMapEntry(edits, key), others = values.filter(item => item.key !== value.key), at = values.findIndex(item => item.key === value.key);
         return { error: '', edits: rest, values: wanted ? [...others.slice(0, at < 0 ? undefined : at), wanted, ...(at < 0 ? [] : others.slice(at))] : others };
       });
       try { const after = await readConsistent(); if (alive()) show(after); }
@@ -304,14 +304,15 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
   }
   const missing = schemaProperties.filter(item => !state.values.some(value => value.key.toLowerCase() === item.key.toLowerCase()));
   const add = (value: PropertyValue) => setEdit(NEW, { value });
+  const newEdit = state.edits.get(NEW);
   return <div ref={root} className="note-properties" aria-label={t('Note properties')}>
     {state.error && <p role="alert">{state.error} {!loading && <Button size="compact-xs" variant="subtle" onClick={() => setAttempt(value => value + 1)}>{t('Reload properties')}</Button>}</p>}
     {!authorized && !state.error && <p role="status">{t('Loading properties…')}</p>}
     {dirty && <p>{t('Save note body changes before changing properties.')}</p>}
     {authorized && <>
-      {!state.values.length && !state.edits[NEW] && !loading && <p className="context-muted">{t('No properties yet.')}</p>}
+      {!state.values.length && !newEdit && !loading && <p className="context-muted">{t('No properties yet.')}</p>}
       {state.values.map(value => {
-        const { key } = value, edit = state.edits[key];
+        const { key } = value, edit = state.edits.get(key);
         if (edit && !edit.saving) return writing(key, edit);
         const now = edit?.value ?? value, open = () => setEdit(key, { value, before: value });
         return <div key={key} className="note-property" data-line={key} aria-busy={edit?.saving || undefined}>
@@ -321,8 +322,8 @@ export function NoteProperties({ api, note, dirty, draft: suppliedDraft, onDraft
           {note.canEdit && <ActionIcon variant="subtle" color="gray" className="note-property-remove" disabled={!canWrite || edit?.saving || !value.id} aria-label={t('Delete property {{name}}', { name: value.key })} onClick={() => remove(value)}><IconTrash size={15} stroke={1.6}/></ActionIcon>}
         </div>;
       })}
-      {state.edits[NEW] && (state.edits[NEW].saving ? <div className="note-property" aria-busy><span className="note-property-name">{state.edits[NEW].value.key}</span><span className="note-property-value">{shown(state.edits[NEW].value)}</span></div> : writing(NEW, state.edits[NEW]))}
-      {canWrite && !state.edits[NEW] && state.values.length < 100 && <Group gap={6} data-line={NEW}>
+      {newEdit && (newEdit.saving ? <div className="note-property" aria-busy><span className="note-property-name">{newEdit.value.key}</span><span className="note-property-value">{shown(newEdit.value)}</span></div> : writing(NEW, newEdit))}
+      {canWrite && !newEdit && state.values.length < 100 && <Group gap={6} data-line={NEW}>
         <Button size="compact-sm" variant="subtle" onClick={() => add({ key: '', valueType: 'TEXT', value: '' })}>{t('Add property')}</Button>
         {missing.length > 0 && <span className="context-muted">{t('Workspace properties')}</span>}
         {missing.map(item => <Button key={item.key} size="compact-xs" variant="light" onClick={() => add({ key: item.key, valueType: item.valueType, value: item.valueType === 'BOOLEAN' ? 'false' : '' })}>+ {item.key}</Button>)}
